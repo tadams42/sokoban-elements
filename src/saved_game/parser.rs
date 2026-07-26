@@ -1,8 +1,8 @@
 // Regenerate grammar:
 //
 // ```
-// peginator-cli --railroad sokoban-files/src/saved_game/grammar.peg > sokoban-files/doc/img/saved_game_text_grammar.svg
-// peginator-cli sokoban-files/src/saved_game/grammar.peg | rustfmt +nightly > sokoban-files/src/saved_game/grammar.rs
+// peginator-cli --railroad src/saved_game/grammar.peg > doc/img/saved_game_text_grammar.svg
+// peginator-cli src/saved_game/grammar.peg | rustfmt +nightly > src/saved_game/grammar.rs
 // ```
 //
 // Grammar is similar to following [pegsh](http://phrogz.net/js/pegsh/) grammar:

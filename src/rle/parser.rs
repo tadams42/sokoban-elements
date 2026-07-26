@@ -1,8 +1,8 @@
 // Regenerate grammar:
 //
 // ```
-// peginator-cli --railroad sokoban-files/src/rle/grammar.peg > sokoban-files/doc/img/rle_grammar.svg
-// peginator-cli sokoban-files/src/rle/grammar.peg | rustfmt +nightly > sokoban-files/src/rle/grammar.rs
+// peginator-cli --railroad src/rle/grammar.peg > doc/img/rle_grammar.svg
+// peginator-cli src/rle/grammar.peg | rustfmt +nightly > src/rle/grammar.rs
 // ```
 //
 // Grammar described by these rules is similar to following Peg.JS grammar

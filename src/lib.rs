@@ -19,6 +19,7 @@
 
 mod direction;
 mod game_board;
+mod io;
 mod piece_id;
 mod plus_id;
 mod puzzle;
@@ -32,6 +33,9 @@ mod utilities;
 pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
 pub use game_board::{
     BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter, ParsedBoard,
+};
+pub use io::{
+    FileFormat, IoReadError, IoReadErrorKind, IoWriteError, ReaderSettings, WriterSettings,
 };
 pub use piece_id::{
     BoxID, GoalID, MAX_BOXES_COUNT, MAX_PUSHERS_COUNT, PieceIdError, PieceIdErrorKind, PusherID,

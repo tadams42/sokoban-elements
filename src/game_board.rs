@@ -108,6 +108,8 @@ impl GameBoard {
         }
     }
 
+    pub fn tessellation(&self) -> Tessellation { self.tessellation }
+
     /// Parses board string in context of given [Tessellation].
     ///
     /// # Examples
@@ -260,6 +262,12 @@ impl GameBoard {
             .flatten()
             .filter(|&&x| x.has_goal())
             .count()
+    }
+
+    pub fn is_blank(&self) -> bool {
+        self.data
+            .iter()
+            .all(|row| row.iter().all(|tile| *tile == TileKind::Floor))
     }
 
     /// Row major iterator over `((x, y), tile)` pairs of this board.
