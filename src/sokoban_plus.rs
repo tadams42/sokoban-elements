@@ -1,0 +1,711 @@
+use std::error::Error;
+use std::fmt::{Display, Formatter};
+use std::num::ParseIntError;
+use std::rc::Rc;
+use std::str::FromStr;
+
+use ahash::AHashMap;
+use itertools::Itertools;
+use regex::Regex;
+
+use crate::config::MAX_BOXES_COUNT;
+use crate::{BoxID, GoalID, PlusID};
+
+/// Data for `Sokoban+` variant of game rules.
+///
+/// # `Sokoban+` rules
+///
+/// `Sokoban+` is slightly modified variant of game rules that changes game victory conditions.
+///
+/// In addition to [regular game piece identifiers](crate::BoxID), boxes and goals get additional
+/// identifier, called `Sokoban+ ID`. This identifier can be a number, a color or any other kind a
+/// of "tag".
+///
+/// Game objective then becomes the following: board is considered solved only when each box is
+/// paired with goal having "tag" equal to tag of that box.
+///
+/// For example, any goal tagged with `Sokoban+ ID` of `9` must be paired with any box also tagged
+/// as `9`.
+///
+/// Multiple boxes and goals may share same `Sokoban+ ID`, but the number of boxes with one
+/// `Sokoban+ ID` must be equal to the number of goals with that same `Sokoban+ ID`.
+///
+/// Not all boxes and goals must have `Sokoban+ ID`. Box that doesn't have `Sokoban+ ID`, may be
+/// paired with any goal that also doesn't have it.
+///
+/// For example:
+///
+/// | game piece ID | box Sokoban+ ID | goal Sokoban+ ID |
+/// | ------------- | --------------- | ---------------- |
+/// | 0             | Some(42)        | Some(42)         |
+/// | 1             | None            | Some(24)         |
+/// | 2             | None            | None             |
+/// | 3             | Some(24)        | None             |
+///
+/// - box `0` must be paired with goal `0`
+/// - box `1` must be paired with either goal `2` or goal `3`
+/// - box `2` must be paired with either goal `2` or goal `3`
+/// - box `3` must be paired with goal `1`
+///
+/// `Sokoban+` IDs for boxes and goals are defined by two sequences of integers called `boxorder`
+/// and `goalorder`. `SokobanPlus` abstracts away working directly with `boxorder` and `goalorder`.
+/// Instead, it provides API for
+///
+/// - [parsing Sokoban+ IDs](SokobanPlus::parsed()) from strings
+/// - editing [PlusID](crate::PlusID) of individual game pieces directly
+/// - exporting `boxorder` and `goalorder` back into strings
+///
+/// Individual `Sokoban+ ID` is implemented by [PlusID].
+///
+/// # Examples
+///
+/// `boxorder` and `goalorder` serialization / deserialization:
+///
+/// ```rust
+/// use sokoban_files::*;
+///
+/// # fn main() -> Result<(), SokobanPlusSyntaxError> {
+/// let sokoban_plus = SokobanPlus::parsed("1 4 3 5", "5 3 4 1")?;
+///
+/// let boxorder = sokoban_plus.boxorder();
+/// let goalorder = sokoban_plus.goalorder();
+///
+/// assert_eq!(boxorder, "1 4 3 5");
+/// assert_eq!(goalorder, "5 3 4 1");
+/// #     Ok(())
+/// # }
+/// ```
+///
+/// editing `Sokoban+ IDs`:
+///
+/// ```rust
+/// use sokoban_files::*;
+///
+/// # fn main() -> Result<(), PieceIdError> {
+/// let mut sokoban_plus = SokobanPlus::new();
+///
+/// let box_id = BoxID::from(1_u8);
+/// let plus_id = Some(PlusID::new(42)?);
+///
+/// sokoban_plus.set_box_plus_id(box_id, plus_id);
+/// #     Ok(())
+/// # }
+/// ```
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SokobanPlus {
+    boxorder:  AHashMap<u16, u16>,
+    goalorder: AHashMap<u16, u16>,
+}
+
+impl SokobanPlus {
+    const EXPLICIT_NO_PLUS_ID: u16 = 0;
+    const LEGACY_EXPLICIT_NO_PLUS_ID: u16 = 99;
+
+    /// Constructs "empty" `Sokoban+` instance where no boxes and no goals have `Sokoban+ ID`.
+    pub fn new() -> Self {
+        Self {
+            boxorder:  AHashMap::default(),
+            goalorder: AHashMap::default(),
+        }
+    }
+
+    /// Parses serialized `Sokoban+` data.
+    ///
+    /// Each parsed [PlusID](crate::PlusID) must be integer in range `[0, PlusID::MAX]`. Other than
+    /// that, parser doesn't enforce validation on `Sokoban+` data. It is perfectly fine to parse
+    /// `boxorder` and `goalorder` that specify incomplete `Sokoban+ IDs`.
+    ///
+    /// For example, it will successfully parse `boxorder` and/or `goalorder` which define more
+    /// `Sokoban+ IDs` than there are boxes on the board, or more IDs for boxes than IDs for goals.
+    ///
+    /// To check validity of `SokobanPlus` at any time do it explicitly, using
+    /// [is_playable()](SokobanPlus::is_playable()).
+    ///
+    /// # Grammar
+    ///
+    /// `Sokoban+ IDs` for some puzzle are expressed as two sequences of integers called `boxorder`
+    /// and `goalorder`.
+    ///
+    /// - if zero is present in either `boxorder` or `goalorder`, it marks a box/goal that has no
+    ///   `Sokoban+ ID`
+    /// - if `boxorder` or `goalorder` contains less `Sokoban+ IDs` than there are boxes/goals on
+    ///   game board, then remaining game pieces get no `Sokoban+ ID` - as if they'd been marked
+    ///   with `0`
+    ///
+    /// For example, `boxorder = "13 24 0 122 1"` maps `Sokoban+` IDs for game with 7 boxes as
+    /// following:
+    ///
+    /// | box ID | Sokoban+ ID |
+    /// | ------ | ----------- |
+    /// | 0      | Some(13)    |
+    /// | 1      | Some(24)    |
+    /// | 2      | None        |
+    /// | 3      | Some(122)   |
+    /// | 4      | Some(1)     |
+    /// | 5      | None        |
+    /// | 6      | None        |
+    ///
+    /// `boxorder` and `goalorder` may explicitly state that some piece doesn't have `Sokoban+ ID`
+    /// using value `0` or omitting `Sokoban+ ID` for trailing positions. For example, following
+    /// sequences:
+    ///
+    /// - `boxorder = "42 0 0 24"`
+    /// - `goalorder = "42 24"`
+    ///
+    /// assign `Sokoban+ IDs` like this:
+    ///
+    /// | box/goal ID | box Sokoban+ ID | goal Sokoban+ ID |
+    /// | ----------- | --------------- | ---------------- |
+    /// | 0           | Some(42)        | Some(42)         |
+    /// | 1           | None            | Some(24)         |
+    /// | 2           | None            | None             |
+    /// | 3           | Some(24)        | None             |
+    ///
+    /// Note that [type implementing Sokoban+ ID](crate::PlusID) doesn't allow value `0`. Instead of
+    /// using value `0`, `SokobanPlus` uses `None`.
+    pub fn parsed(boxorder: &str, goalorder: &str) -> Result<Self, SokobanPlusSyntaxError> {
+        Self::parsed_impl(boxorder, goalorder, false)
+    }
+
+    /// Same as [parsed()](SokobanPlus::parsed()), but with legacy behavior.
+    ///
+    /// For historical reasons, `Sokoban+` requires treating ID number `99` specially. In some old
+    /// puzzles, `99` was used to represent `this piece doesn't have a Sokoban+ ID` value.
+    ///
+    /// For example, when parse by this method, these `Sokoban+` sequences:
+    ///
+    /// - `boxorder= 42 99 99 24`
+    /// - `goalorder = 42 24`
+    ///
+    /// are interpreted as following:
+    ///
+    /// | box/goal ID | box Sokoban+ ID | goal Sokoban+ ID |
+    /// | ----------- | --------------- | ---------------- |
+    /// | 0           | Some(42)        | Some(42)         |
+    /// | 1           | None            | Some(24)         |
+    /// | 2           | None            | None             |
+    /// | 3           | Some(24)        | None             |
+    ///
+    /// This optional legacy behavior may be selected only when parsing `boxorder` and `goalorder`.
+    ///
+    /// Editing `SokobanPlus` and exporting to `boxorder` and `goalorder` will not treat `99`
+    /// specially:
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), PieceIdError> {
+    /// let mut sokoban_plus = SokobanPlus::new();
+    ///
+    /// let box0 = BoxID::from(0_u8);
+    /// let box1 = BoxID::from(1_u8);
+    /// let plus_id = Some(PlusID::try_from(99_u16)?);
+    ///
+    /// sokoban_plus.set_box_plus_id(box0, None);
+    /// sokoban_plus.set_box_plus_id(box1, plus_id);
+    ///
+    /// assert_eq!(sokoban_plus.get_box_plus_id(box0), None);
+    /// assert_eq!(sokoban_plus.get_box_plus_id(box1), plus_id);
+    ///
+    /// let boxorder = sokoban_plus.boxorder();
+    /// assert_eq!(boxorder, "0 99");
+    /// #     Ok(())
+    /// # }
+    /// ```
+    ///
+    /// Therefore, to set [PlusID](crate::PlusID) of a piece to "doesn't have Sokoban+ ID" value,
+    /// use `None`, not `99`. Setting it to `99` will designate `Sokoban+ ID` of 99 to given piece
+    /// ID.
+    pub fn parsed_legacy(boxorder: &str, goalorder: &str) -> Result<Self, SokobanPlusSyntaxError> {
+        Self::parsed_impl(boxorder, goalorder, true)
+    }
+
+    fn parsed_impl(
+        boxorder: &str, goalorder: &str, treat_99_as_plus_id: bool,
+    ) -> Result<Self, SokobanPlusSyntaxError> {
+        let boxorder =
+            Self::parse_ids(boxorder, SokobanPlusInputKind::Boxorder, treat_99_as_plus_id)?;
+        let goalorder =
+            Self::parse_ids(goalorder, SokobanPlusInputKind::Goalorder, treat_99_as_plus_id)?;
+
+        if boxorder.is_empty() && goalorder.is_empty() {
+            return Ok(Self::new());
+        }
+
+        let mut retv = SokobanPlus::new();
+
+        let mut process_ids = |data: Vec<Option<PlusID>>,
+                               input_kind: SokobanPlusInputKind|
+         -> Result<(), SokobanPlusSyntaxError> {
+            for (idx, plus_id) in data.iter().enumerate() {
+                if input_kind == SokobanPlusInputKind::Boxorder {
+                    let box_id = BoxID::try_from(idx).map_err(|_| {
+                        SokobanPlusSyntaxError(Box::new(ErrorPayload {
+                            kind: SokobanPlusSyntaxErrorKind::TooManyPlusIDs,
+                            input_kind,
+                            pos: 0,
+                            source: None,
+                        }))
+                    })?;
+                    retv.set_box_plus_id(box_id, *plus_id);
+                } else {
+                    let goal_id = GoalID::try_from(idx).map_err(|_| {
+                        SokobanPlusSyntaxError(Box::new(ErrorPayload {
+                            kind: SokobanPlusSyntaxErrorKind::TooManyPlusIDs,
+                            input_kind,
+                            pos: 0,
+                            source: None,
+                        }))
+                    })?;
+                    retv.set_goal_plus_id(goal_id, *plus_id);
+                }
+            }
+
+            Ok(())
+        };
+
+        process_ids(boxorder, SokobanPlusInputKind::Boxorder)?;
+        process_ids(goalorder, SokobanPlusInputKind::Goalorder)?;
+
+        Ok(retv)
+    }
+
+    pub fn boxorder(&self) -> String {
+        let data = Self::pieces_order(&self.boxorder);
+        Self::print(&data, true)
+    }
+
+    pub fn goalorder(&self) -> String {
+        let data = Self::pieces_order(&self.goalorder);
+        Self::print(&data, true)
+    }
+
+    pub fn is_empty(&self) -> bool { self.boxorder.is_empty() && self.goalorder.is_empty() }
+
+    /// Validates current state of [SokobanPlus] instance.
+    ///
+    /// Validity rules are:
+    ///
+    /// - `boxorder` and `goalorder` must define ids for equal number of boxes and goals. Having ie.
+    ///   `boxorder = "1 2 3"` and `goalorder = "1 2 3 4"` is invalid.
+    /// - `boxorder` and `goalorder` must assign equivalent sets of `Sokoban+` IDs. Having ie.
+    ///   `boxorder = "1 1 3 3"` and `goalorder = "1 1 1 3"` is invalid.
+    /// - `boxorder` and `goalorder` can't define more `Sokoban+` IDs than there are actual boxes
+    ///   and goals on the game board (`for_boxes_count`).
+    ///
+    /// `SokobanPlus` does not enforce validity rules. For example, it is perfectly fine to
+    /// [parse](SokobanPlus::parsed()) invalid `SokobanPlus` and it is also perfectly fine to export
+    /// invalid `boxorder` and `goalorder`.
+    ///
+    /// This method is relevant only when starting puzzle solving session (either automated or
+    /// interactive) with `Sokoban+` rules enabled for that session.
+    pub fn is_playable(&self, for_boxes_count: usize) -> Result<(), SokobanPlusNotPlayableError> {
+        let b: Vec<u16> = self.boxorder.values().sorted().copied().collect();
+        let g: Vec<u16> = self.goalorder.values().sorted().copied().collect();
+
+        let more_boxes_ids_than_boxes = b.len() > for_boxes_count;
+        let more_goals_ids_than_goals = g.len() > for_boxes_count;
+        let count_of_boxes_and_goals_ids_not_equal = b != g;
+
+        if more_boxes_ids_than_boxes
+            || more_goals_ids_than_goals
+            || count_of_boxes_and_goals_ids_not_equal
+        {
+            Err(SokobanPlusNotPlayableError {
+                more_boxes_ids_than_boxes,
+                more_goals_ids_than_goals,
+                count_of_boxes_and_goals_ids_not_equal,
+                boxes_count: for_boxes_count,
+                goals_count: for_boxes_count,
+                boxes_ids_count: b.len(),
+                goals_ids_count: g.len(),
+            })
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn get_box_plus_id(&self, box_id: BoxID) -> Option<PlusID> {
+        self.boxorder
+            .get(&box_id.into())
+            .map(|val| PlusID::try_from(*val).ok())?
+    }
+
+    pub fn get_goal_plus_id(&self, goal_id: GoalID) -> Option<PlusID> {
+        self.goalorder
+            .get(&goal_id.into())
+            .map(|val| PlusID::try_from(*val).ok())?
+    }
+
+    pub fn set_box_plus_id(&mut self, box_id: BoxID, box_plus_id: Option<PlusID>) {
+        if let Some(plus_id) = box_plus_id {
+            self.boxorder.insert(box_id.into(), plus_id.into());
+        } else {
+            self.boxorder.remove(&box_id.into());
+        }
+    }
+
+    pub fn set_goal_plus_id(&mut self, goal_id: GoalID, goal_plus_id: Option<PlusID>) {
+        if let Some(plus_id) = goal_plus_id {
+            self.goalorder.insert(goal_id.into(), plus_id.into());
+        } else {
+            self.goalorder.remove(&goal_id.into());
+        }
+    }
+
+    fn print(data: &[u16], treat_99_as_plus_id: bool) -> String {
+        data.iter()
+            .map(|v| {
+                if !treat_99_as_plus_id
+                    && (*v == Self::LEGACY_EXPLICIT_NO_PLUS_ID || *v == Self::EXPLICIT_NO_PLUS_ID)
+                {
+                    format!("{}", Self::LEGACY_EXPLICIT_NO_PLUS_ID)
+                } else {
+                    format!("{}", v)
+                }
+            })
+            .join(" ")
+    }
+
+    fn pieces_order(data: &AHashMap<u16, u16>) -> Rc<[u16]> {
+        if data.is_empty() {
+            return Rc::new([]);
+        }
+
+        if let Some(min_key) = data.keys().min() {
+            let min_key = *min_key;
+
+            let values_sorted_by_key = data
+                .iter()
+                .sorted_by(|kv1, kv2| (*(kv1.0)).cmp(kv2.0))
+                .map(|(_k, v)| *v);
+
+            Rc::from_iter(
+                std::iter::repeat_n(Self::EXPLICIT_NO_PLUS_ID, usize::from(min_key))
+                    .chain(values_sorted_by_key),
+            )
+        } else {
+            Rc::new([])
+        }
+    }
+
+    fn parse_ids(
+        data: &str, kind: SokobanPlusInputKind, treat_99_as_plus_id: bool,
+    ) -> Result<Vec<Option<PlusID>>, SokobanPlusSyntaxError> {
+        let re = match Regex::new(r"[ \t,:;]+") {
+            Ok(r) => r,
+            Err(_) => {
+                unreachable!("internal bug, failed to create Regex instance from valid regex")
+            }
+        };
+
+        let mut retv: Vec<Option<PlusID>> = Vec::default();
+
+        let mut last_end = 0;
+
+        // Find all matches of the separator regex in the haystack
+        for mat in re.find_iter(data) {
+            let start = mat.start();
+            let end = mat.end();
+
+            // The text between the last match end and the current match start is a part of Sokoban+
+            // ID
+            if last_end != start {
+                // println!("- Part: \"{}\" at position {}", part, last_end);
+                retv.push(Self::parse_and_normalize_plus_id(
+                    &data[last_end..start],
+                    kind,
+                    treat_99_as_plus_id,
+                    last_end,
+                )?);
+            }
+
+            // Update the last_end to the end of the current match (the separator)
+            last_end = end;
+        }
+
+        // After the loop, the remaining text from the last_end to the end of the haystack is the
+        // last part
+        if last_end < data.len() {
+            retv.push(Self::parse_and_normalize_plus_id(
+                &data[last_end..],
+                kind,
+                treat_99_as_plus_id,
+                last_end,
+            )?);
+        }
+
+        Ok(retv)
+    }
+
+    fn parse_and_normalize_plus_id(
+        data: &str, input_kind: SokobanPlusInputKind, treat_99_as_plus_id: bool, pos: usize,
+    ) -> Result<Option<PlusID>, SokobanPlusSyntaxError> {
+        let raw_plus_id: u16 = u16::from_str(data).map_err(|e| {
+            SokobanPlusSyntaxError(Box::new(ErrorPayload {
+                kind: SokobanPlusSyntaxErrorKind::ParseIntError,
+                pos,
+                input_kind,
+                source: Some(e),
+            }))
+        })?;
+
+        let normalized_raw_plus_id =
+            if raw_plus_id == Self::LEGACY_EXPLICIT_NO_PLUS_ID && !treat_99_as_plus_id {
+                Self::EXPLICIT_NO_PLUS_ID
+            } else {
+                raw_plus_id
+            };
+
+        if normalized_raw_plus_id == Self::EXPLICIT_NO_PLUS_ID {
+            Ok(None)
+        } else {
+            match PlusID::new(normalized_raw_plus_id) {
+                Ok(new_plus_id) => Ok(Some(new_plus_id)),
+                Err(_) => {
+                    unreachable!(
+                        "internal bug, failed to create PlusID instance from already validated u16"
+                    )
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+enum SokobanPlusInputKind {
+    Boxorder,
+    Goalorder,
+}
+
+/// Variants of input for [SokobanPlusSyntaxError]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum SokobanPlusSyntaxErrorKind {
+    ParseIntError,
+    TooManyPlusIDs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ErrorPayload {
+    pos:        usize,
+    input_kind: SokobanPlusInputKind,
+    kind:       SokobanPlusSyntaxErrorKind,
+    source:     Option<ParseIntError>,
+}
+
+/// [`std::Error`](std::error::Error) when parsing [SokobanPlus].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SokobanPlusSyntaxError(Box<ErrorPayload>);
+
+impl SokobanPlusSyntaxError {
+    pub fn kind(&self) -> SokobanPlusSyntaxErrorKind { self.0.kind }
+}
+
+impl Display for SokobanPlusSyntaxError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        let input_kind_s = match self.0.input_kind {
+            SokobanPlusInputKind::Boxorder => "boxorder",
+            SokobanPlusInputKind::Goalorder => "goalorder",
+        };
+
+        match self.0.kind {
+            SokobanPlusSyntaxErrorKind::ParseIntError => {
+                write!(
+                    f,
+                    "failed parsing Sokoban+ IDs from {} at {}",
+                    input_kind_s, self.0.pos
+                )
+            }
+
+            SokobanPlusSyntaxErrorKind::TooManyPlusIDs => {
+                write!(
+                    f,
+                    "Sokoban+ {} can't assign more Sokoban+ IDs than maximum allowed number of {} ({})",
+                    input_kind_s,
+                    match self.0.input_kind {
+                        SokobanPlusInputKind::Boxorder => "boxes",
+                        SokobanPlusInputKind::Goalorder => "goals",
+                    },
+                    MAX_BOXES_COUNT
+                )
+            }
+        }
+    }
+}
+
+impl Error for SokobanPlusSyntaxError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &self.0.source {
+            Some(ref_box_dyn) => Some(ref_box_dyn),
+            None => None,
+        }
+    }
+}
+
+/// [`std::Error`](std::error::Error) when validating [SokobanPlus].
+///
+/// It aggregates validation errors into single struct having boolean flag for each error cause.
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct SokobanPlusNotPlayableError {
+    /// Number of `Sokoban+ IDs`for boxes is not equal to number od `Sokoban+ IDs` for goals.
+    pub more_boxes_ids_than_boxes: bool,
+
+    /// Number of `Sokoban+ IDs`for boxes is not equal to number od `Sokoban+ IDs` for goals.
+    pub more_goals_ids_than_goals: bool,
+
+    /// Tried to validate [SokobanPlus] against game board that doesn't have equal count of boxes
+    /// and goals
+    pub count_of_boxes_and_goals_ids_not_equal: bool,
+
+    boxes_count:     usize,
+    goals_count:     usize,
+    boxes_ids_count: usize,
+    goals_ids_count: usize,
+}
+
+impl Display for SokobanPlusNotPlayableError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        let mut msgs: Vec<String> = Vec::default();
+
+        if self.count_of_boxes_and_goals_ids_not_equal {
+            msgs.push(
+            format!(
+                "boxorder and goalorder must define Sokoban+ IDs for same number of boxes ({}) and goals ({})",
+                self.boxes_ids_count, self.goals_ids_count
+            ));
+        }
+
+        if self.more_boxes_ids_than_boxes {
+            msgs.push(format!(
+                "boxorder defines more Sokoban+ IDs ({}) than there are boxes on board ({})",
+                self.boxes_ids_count, self.boxes_count
+            ));
+        }
+
+        if self.more_goals_ids_than_goals {
+            msgs.push(format!(
+                "goalorder defines more Sokoban+ IDs ({}) than there are goals on board ({})",
+                self.goals_ids_count, self.goals_count
+            ));
+        }
+
+        write!(f, "{}", msgs.join("; "))
+    }
+}
+
+impl Error for SokobanPlusNotPlayableError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::PieceIdError;
+
+    #[test]
+    fn it_can_be_constructed_from_boxorder_and_goalorder() -> Result<(), SokobanPlusSyntaxError> {
+        let sokoban_plus = SokobanPlus::parsed("1 2 3 4 5 6", "6 5 4 3 2 1")?;
+
+        assert_eq!(sokoban_plus.boxorder(), "1 2 3 4 5 6");
+        assert_eq!(sokoban_plus.goalorder(), "6 5 4 3 2 1");
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_correctly_persists_sokoban_plus_ids() -> Result<(), SokobanPlusSyntaxError> {
+        let sokoban_plus = SokobanPlus::parsed("1 1 1 2 2 3", "0 3 2 2 1 1 1")?;
+
+        assert_eq!(sokoban_plus.boxorder.get(&0), Some(&1));
+        assert_eq!(sokoban_plus.boxorder.get(&1), Some(&1));
+        assert_eq!(sokoban_plus.boxorder.get(&2), Some(&1));
+        assert_eq!(sokoban_plus.boxorder.get(&3), Some(&2));
+        assert_eq!(sokoban_plus.boxorder.get(&4), Some(&2));
+        assert_eq!(sokoban_plus.boxorder.get(&5), Some(&3));
+        assert_eq!(sokoban_plus.boxorder.get(&6), None);
+
+        assert_eq!(sokoban_plus.goalorder.get(&0), None);
+        assert_eq!(sokoban_plus.goalorder.get(&1), Some(&3));
+        assert_eq!(sokoban_plus.goalorder.get(&2), Some(&2));
+        assert_eq!(sokoban_plus.goalorder.get(&3), Some(&2));
+        assert_eq!(sokoban_plus.goalorder.get(&4), Some(&1));
+        assert_eq!(sokoban_plus.goalorder.get(&5), Some(&1));
+        assert_eq!(sokoban_plus.goalorder.get(&6), Some(&1));
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_can_handle_legacy_default_plus_id() -> Result<(), SokobanPlusSyntaxError> {
+        let sokoban_plus = SokobanPlus::parsed("99 99 3", "99 3 99")?;
+        assert_eq!(sokoban_plus.boxorder.get(&0), None);
+        assert_eq!(sokoban_plus.boxorder.get(&1), None);
+        assert_eq!(sokoban_plus.boxorder.get(&2), Some(&3));
+        assert_eq!(sokoban_plus.boxorder.get(&3), None);
+
+        assert_eq!(sokoban_plus.goalorder.get(&0), None);
+        assert_eq!(sokoban_plus.goalorder.get(&1), Some(&3));
+        assert_eq!(sokoban_plus.goalorder.get(&2), None);
+        assert_eq!(sokoban_plus.goalorder.get(&3), None);
+
+        let sokoban_plus = SokobanPlus::parsed_legacy("99 99 3", "99 3 99")?;
+        assert_eq!(sokoban_plus.boxorder.get(&0), Some(&99));
+        assert_eq!(sokoban_plus.boxorder.get(&1), Some(&99));
+        assert_eq!(sokoban_plus.boxorder.get(&2), Some(&3));
+        assert_eq!(sokoban_plus.boxorder.get(&3), None);
+
+        assert_eq!(sokoban_plus.goalorder.get(&0), Some(&99));
+        assert_eq!(sokoban_plus.goalorder.get(&1), Some(&3));
+        assert_eq!(sokoban_plus.goalorder.get(&2), Some(&99));
+        assert_eq!(sokoban_plus.goalorder.get(&3), None);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_can_validate_that_plus_ids_sets_are_equal() -> Result<(), SokobanPlusSyntaxError> {
+        let sokoban_plus = SokobanPlus::parsed("1 1 2 2", "1 1 2 2 2")?;
+
+        assert!(sokoban_plus.is_playable(42).is_err());
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_allows_being_created_from_blank_strings() -> Result<(), SokobanPlusSyntaxError> {
+        let result = SokobanPlus::parsed("", "")?;
+        assert!(result.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn it_setter_doesnt_treat_99_specially() -> Result<(), PieceIdError> {
+        let mut sokoban_plus = SokobanPlus::default();
+
+        let piece_id = BoxID::from(2_u8);
+        let plus_id = Some(PlusID::try_from(99_u16)?);
+
+        sokoban_plus.set_box_plus_id(piece_id, plus_id);
+
+        assert_eq!(sokoban_plus.boxorder.get(&2), Some(&99));
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_prints_correct_boxorder_and_goalorder() -> Result<(), PieceIdError> {
+        let mut sokoban_plus = SokobanPlus::new();
+
+        let box_id = BoxID::from(1_u8);
+        let goal_id = GoalID::from(3_u8);
+        let plus_id = Some(PlusID::try_from(42_u16)?);
+
+        sokoban_plus.set_box_plus_id(box_id, plus_id);
+        sokoban_plus.set_goal_plus_id(goal_id, plus_id);
+
+        let boxorder = sokoban_plus.boxorder();
+        let goalorder = sokoban_plus.goalorder();
+        assert_eq!(boxorder, "0 42");
+        assert_eq!(goalorder, "0 0 0 42");
+
+        Ok(())
+    }
+}

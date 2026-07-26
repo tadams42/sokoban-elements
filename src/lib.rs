@@ -3,6 +3,7 @@ mod direction;
 mod game_variant;
 mod piece_id;
 mod plus_id;
+mod sokoban_plus;
 mod tile;
 
 pub use config::{
@@ -12,4 +13,7 @@ pub use direction::Direction;
 pub use game_variant::GameVariant;
 pub use piece_id::{BoxID, GoalID, PieceIdError, PieceIdErrorKind, PusherID};
 pub use plus_id::PlusID;
+pub use sokoban_plus::{
+    SokobanPlus, SokobanPlusNotPlayableError, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind,
+};
 pub use tile::{Tile, TileKind, TileShape};
