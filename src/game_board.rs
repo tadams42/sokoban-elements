@@ -1,3 +1,6 @@
+use std::iter::FusedIterator;
+use std::ops::{Index, IndexMut};
+
 use crate::{GameVariant, TileKind};
 
 mod errors;
@@ -35,7 +38,7 @@ use parsing_trioban::TriobanBoardParser;
 ///
 /// Board data is always width-normalized: all rows have exactly [width()](GameBoard::width())
 /// tiles. Rows shorter than board width are padded with [TileKind::Floor](crate::TileKind::Floor)
-/// when parsing.
+/// when parsing. This is what makes indexing by linear board position well defined.
 ///
 /// [BoxID](crate::BoxID), [GoalID](crate::GoalID), [PusherID](crate::PusherID) and
 /// [PlusID](crate::PlusID) restrict numeric IDs that they can
@@ -65,6 +68,27 @@ use parsing_trioban::TriobanBoardParser;
 /// .join("\n");
 ///
 /// let mut board = GameBoard::parsed(&board_text, GameVariant::Sokoban)?;
+///
+/// assert_eq!(board.width(), 19);
+/// assert_eq!(board.height(), 11);
+///
+/// // tiles are read by (x, y)...
+/// assert_eq!(board[(4, 0)], TileKind::Wall);
+///
+/// // ... or by linear board position: y * width + x
+/// let position: usize = 4;
+/// assert_eq!(board[position], TileKind::Wall);
+///
+/// // short rows are padded with floor tiles
+/// assert_eq!(board[(18, 0)], TileKind::Floor);
+///
+/// // tiles are writable
+/// board[(4, 0)] = TileKind::Floor;
+/// assert_eq!(board[(4, 0)], TileKind::Floor);
+///
+/// // iteration is row major over ((x, y), tile) pairs
+/// assert_eq!(board.iter().count(), board.width() * board.height());
+/// assert_eq!(board.iter().next(), Some(((0, 0), TileKind::Floor)));
 ///
 /// # Ok(())
 /// # }
@@ -236,6 +260,21 @@ impl GameBoard {
             .count()
     }
 
+    /// Row major iterator over `((x, y), tile)` pairs of this board.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// let board = GameBoard::new(3, 2, GameVariant::Sokoban);
+    ///
+    /// let positions: Vec<(usize, usize)> = board.iter().map(|(position, _)| position).collect();
+    ///
+    /// assert_eq!(positions, vec![(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]);
+    /// ```
+    pub fn iter(&self) -> GameBoardIter<'_> { GameBoardIter::new(self) }
+
     pub fn reverse_rows(&mut self) {
         match self.game_variant {
             GameVariant::Sokoban => SokobanBoardParser::reverse_rows(&mut self.data),
@@ -317,6 +356,150 @@ impl GameBoard {
     }
 }
 
+// ----------------------------------------
+// Index
+// ----------------------------------------
+
+impl Index<(usize, usize)> for GameBoard {
+    type Output = TileKind;
+
+    /// `index` is `(x, y)`
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is outside of board.
+    #[allow(clippy::panic)]
+    fn index(&self, index: (usize, usize)) -> &Self::Output {
+        self.data
+            .get(index.1)
+            .and_then(|row| row.get(index.0))
+            .unwrap_or_else(|| panic!("Invalid GameBoard index {index:?}!"))
+    }
+}
+
+impl IndexMut<(usize, usize)> for GameBoard {
+    /// `index` is `(x, y)`
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is outside of board.
+    #[allow(clippy::panic)]
+    fn index_mut(&mut self, index: (usize, usize)) -> &mut Self::Output {
+        self.data
+            .get_mut(index.1)
+            .and_then(|row| row.get_mut(index.0))
+            .unwrap_or_else(|| panic!("Invalid GameBoard index {index:?}!"))
+    }
+}
+
+impl Index<usize> for GameBoard {
+    type Output = TileKind;
+
+    /// `index` is linear board position: `y * width + x`
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is outside of board.
+    #[allow(clippy::panic)]
+    fn index(&self, index: usize) -> &Self::Output {
+        let width = self.width();
+        if width == 0 {
+            panic!("Invalid GameBoard index {index}!");
+        }
+
+        self.data
+            .get(index_y(index, width))
+            .and_then(|row| row.get(index_x(index, width)))
+            .unwrap_or_else(|| panic!("Invalid GameBoard index {index}!"))
+    }
+}
+
+impl IndexMut<usize> for GameBoard {
+    /// `index` is linear board position: `y * width + x`
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is outside of board.
+    #[allow(clippy::panic)]
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        let width = self.width();
+        if width == 0 {
+            panic!("Invalid GameBoard index {index}!");
+        }
+
+        self.data
+            .get_mut(index_y(index, width))
+            .and_then(|row| row.get_mut(index_x(index, width)))
+            .unwrap_or_else(|| panic!("Invalid GameBoard index {index}!"))
+    }
+}
+
+// ----------------------------------------
+// Iterator
+// ----------------------------------------
+
+/// Row major iterator over `((x, y), tile)` pairs of [GameBoard](crate::GameBoard).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameBoardIter<'a> {
+    src:    &'a GameBoard,
+    width:  usize,
+    height: usize,
+    x:      usize,
+    y:      usize,
+}
+
+impl<'a> GameBoardIter<'a> {
+    fn new(src: &'a GameBoard) -> Self {
+        Self {
+            src,
+            width: src.width(),
+            height: src.height(),
+            x: 0,
+            y: 0,
+        }
+    }
+}
+
+impl Iterator for GameBoardIter<'_> {
+    type Item = ((usize, usize), TileKind);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.x >= self.width || self.y >= self.height {
+            return None;
+        }
+
+        let position = (self.x, self.y);
+        let tile = self.src[position];
+
+        self.x += 1;
+        if self.x == self.width {
+            self.x = 0;
+            self.y += 1;
+        }
+
+        Some((position, tile))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let total = self.width * self.height;
+        let consumed = index_1d(self.x, self.y, self.width).unwrap_or(total);
+        let remaining = total.saturating_sub(consumed);
+
+        (remaining, Some(remaining))
+    }
+}
+
+impl ExactSizeIterator for GameBoardIter<'_> {}
+
+impl FusedIterator for GameBoardIter<'_> {}
+
+impl<'a> IntoIterator for &'a GameBoard {
+    type IntoIter = GameBoardIter<'a>;
+    type Item = ((usize, usize), TileKind);
+
+    fn into_iter(self) -> Self::IntoIter { self.iter() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,7 +541,23 @@ mod tests {
 
         assert_eq!(board.width(), 7);
         assert_eq!(board.height(), 3);
-        assert!(board.data.iter().all(|row| row.len() == board.width()));
+        assert_eq!(board.iter().count(), 21);
+
+        // row 0 is only 3 characters long in board text
+        assert_eq!(board[(6, 0)], TileKind::Floor);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_reads_tiles_by_x_and_y() -> Result<(), BoardSyntaxError> {
+        let board = board()?;
+
+        assert_eq!(board[(0, 0)], TileKind::Floor);
+        assert_eq!(board[(4, 0)], TileKind::Wall);
+        assert_eq!(board[(5, 2)], TileKind::Box);
+        assert_eq!(board[(16, 6)], TileKind::Goal);
+        assert_eq!(board[(11, 8)], TileKind::Pusher);
 
         Ok(())
     }
@@ -388,19 +587,140 @@ mod tests {
     }
 
     #[test]
+    fn when_indexed_by_position_it_matches_indexing_by_x_and_y() -> Result<(), BoardSyntaxError> {
+        let board = board()?;
+
+        for y in 0..board.height() {
+            for x in 0..board.width() {
+                assert_eq!(board[(x, y)], board[y * board.width() + x]);
+            }
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_writes_tiles_by_x_and_y() -> Result<(), BoardSyntaxError> {
+        let mut board = board()?;
+        let boxes_count = board.boxes_count();
+
+        assert_eq!(board[(0, 0)], TileKind::Floor);
+
+        board[(0, 0)] = TileKind::Box;
+
+        assert_eq!(board[(0, 0)], TileKind::Box);
+        assert_eq!(board.boxes_count(), boxes_count + 1);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_writes_tiles_by_linear_position() -> Result<(), BoardSyntaxError> {
+        let mut board = board()?;
+        let position: usize = 4;
+
+        assert_eq!(board[position], TileKind::Wall);
+
+        board[position] = TileKind::Goal;
+
+        assert_eq!(board[position], TileKind::Goal);
+        assert_eq!(board[(4, 0)], TileKind::Goal);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_iterates_tiles_in_row_major_order() -> Result<(), BoardSyntaxError> {
+        let small = GameBoard::new(3, 2, GameVariant::Sokoban);
+        let positions: Vec<(usize, usize)> = small.iter().map(|(position, _)| position).collect();
+
+        assert_eq!(positions, vec![(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]);
+
+        let board = board()?;
+
+        assert_eq!(board.iter().next().map(|(position, _)| position), Some((0, 0)));
+        assert_eq!(
+            board.iter().last().map(|(position, _)| position),
+            Some((board.width() - 1, board.height() - 1))
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_iterates_over_all_tiles() -> Result<(), BoardSyntaxError> {
+        let board = board()?;
+        let total = board.width() * board.height();
+
+        assert_eq!(board.iter().count(), total);
+        assert_eq!(board.iter().len(), total);
+        assert_eq!(board.iter().size_hint(), (total, Some(total)));
+
+        let mut it = board.iter();
+        it.next();
+        assert_eq!(it.size_hint(), (total - 1, Some(total - 1)));
+        assert_eq!(it.len(), total - 1);
+
+        let mut visited: usize = 0;
+        for (position, tile) in &board {
+            assert_eq!(board[position], tile);
+            visited += 1;
+        }
+        assert_eq!(visited, total);
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_board_is_empty_it_iterates_nothing() -> Result<(), BoardSyntaxError> {
+        let board = GameBoard::parsed("", GameVariant::Sokoban)?;
+
+        assert_eq!(board.width(), 0);
+        assert_eq!(board.height(), 0);
+        assert!(board.iter().next().is_none());
+        assert_eq!(board.iter().len(), 0);
+
+        Ok(())
+    }
+
+    #[test]
     fn when_board_is_resized_rows_stay_width_normalized() -> Result<(), BoardSyntaxError> {
         let mut board = board()?;
 
         board.resize(1, -1, 1, -1);
         assert!(board.data.iter().all(|row| row.len() == board.width()));
+        assert_eq!(board.iter().count(), board.width() * board.height());
 
         board.trim();
         assert!(board.data.iter().all(|row| row.len() == board.width()));
+        assert_eq!(board.iter().count(), board.width() * board.height());
 
         board.reverse_columns();
         board.reverse_rows();
         assert!(board.data.iter().all(|row| row.len() == board.width()));
 
         Ok(())
+    }
+
+    #[test]
+    #[should_panic(expected = "Invalid GameBoard index")]
+    fn it_panics_when_x_and_y_are_out_of_bounds() {
+        let board = GameBoard::new(3, 3, GameVariant::Sokoban);
+        let _ = board[(0, board.height())];
+    }
+
+    #[test]
+    #[should_panic(expected = "Invalid GameBoard index")]
+    fn it_panics_when_position_is_out_of_bounds() {
+        let board = GameBoard::new(3, 3, GameVariant::Sokoban);
+        let _ = board[board.width() * board.height()];
+    }
+
+    #[test]
+    #[should_panic(expected = "Invalid GameBoard index")]
+    fn when_board_is_empty_indexing_by_position_panics() {
+        let board = GameBoard::new(0, 0, GameVariant::Sokoban);
+        let position: usize = 0;
+        let _ = board[position];
     }
 }

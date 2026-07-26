@@ -29,7 +29,9 @@ mod tile;
 mod utilities;
 
 pub use direction::Direction;
-pub use game_board::{BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, ParsedBoard};
+pub use game_board::{
+    BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter, ParsedBoard,
+};
 pub use game_variant::GameVariant;
 pub use piece_id::{
     BoxID, GoalID, MAX_BOXES_COUNT, MAX_PUSHERS_COUNT, PieceIdError, PieceIdErrorKind, PusherID,
