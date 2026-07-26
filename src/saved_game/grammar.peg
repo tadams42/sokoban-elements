@@ -1,0 +1,28 @@
+@export
+SavedGame = { sections:Section }+$;
+
+Section  = @:Jump | @:PusherSelection | @:Steps;
+
+Steps = @:StepsContents;
+
+@string
+StepsContents = { Move | Push | CurrentPos }+;
+
+PusherSelection = '{' @:PusherSelectionContents '}';
+
+@string
+PusherSelectionContents = { Move | CurrentPos };
+
+Jump = '[' @:JumpContents ']';
+
+@string
+JumpContents = { Move | CurrentPos };
+
+@char
+Move = 'l' | 'u' | 'r' | 'd' | 'n' | 'e' | 's' | 'w';
+
+@char
+Push = 'L' | 'U' | 'R' | 'D' | 'N' | 'E' | 'S' | 'W';
+
+@char
+CurrentPos = '*';

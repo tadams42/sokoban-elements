@@ -1,3 +1,5 @@
+use crate::{Direction, TileShape};
+
 /// Sokoban game variants.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum GameVariant {
@@ -108,4 +110,64 @@ pub enum GameVariant {
     ///
     /// ![Octoban puzzle](../static.files/sokoban-files/img/octoban_example_board.png)
     Octoban,
+}
+
+static SOKOBAN_KNOWN_DIRECTIONS: [Direction; 4] = [
+    Direction::Left,
+    Direction::Up,
+    Direction::Right,
+    Direction::Down,
+];
+static SOKOBAN_TILE_SHAPES: [TileShape; 1] = [TileShape::Square];
+
+static TRIOBAN_KNOWN_DIRECTIONS: [Direction; 6] = [
+    Direction::Left,
+    Direction::Right,
+    Direction::NorthEast,
+    Direction::NorthWest,
+    Direction::SouthEast,
+    Direction::SouthWest,
+];
+static TRIOBAN_TILE_SHAPES: [TileShape; 2] = [TileShape::TriangleUp, TileShape::TriangleDown];
+
+static HEXOBAN_KNOWN_DIRECTIONS: [Direction; 6] = [
+    Direction::Left,
+    Direction::Right,
+    Direction::NorthEast,
+    Direction::NorthWest,
+    Direction::SouthEast,
+    Direction::SouthWest,
+];
+static HEXOBAN_TILE_SHAPES: [TileShape; 1] = [TileShape::Hexagon];
+
+static OCTOBAN_KNOWN_DIRECTIONS: [Direction; 8] = [
+    Direction::Left,
+    Direction::Right,
+    Direction::Up,
+    Direction::Down,
+    Direction::NorthEast,
+    Direction::NorthWest,
+    Direction::SouthEast,
+    Direction::SouthWest,
+];
+static OCTOBAN_TILE_SHAPES: [TileShape; 2] = [TileShape::Square, TileShape::Octagon];
+
+impl GameVariant {
+    pub fn known_directions(&self) -> &'static [Direction] {
+        match self {
+            GameVariant::Sokoban => &SOKOBAN_KNOWN_DIRECTIONS,
+            GameVariant::Trioban => &TRIOBAN_KNOWN_DIRECTIONS,
+            GameVariant::Octoban => &OCTOBAN_KNOWN_DIRECTIONS,
+            GameVariant::Hexoban => &HEXOBAN_KNOWN_DIRECTIONS,
+        }
+    }
+
+    pub fn tile_shapes(&self) -> &'static [TileShape] {
+        match self {
+            GameVariant::Sokoban => &SOKOBAN_TILE_SHAPES,
+            GameVariant::Trioban => &TRIOBAN_TILE_SHAPES,
+            GameVariant::Octoban => &OCTOBAN_TILE_SHAPES,
+            GameVariant::Hexoban => &HEXOBAN_TILE_SHAPES,
+        }
+    }
 }

@@ -1,0 +1,359 @@
+<svg class="railroad" viewBox="0 0 451 679" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<style type="text/css">
+
+    svg.railroad {
+        background-color: hsl(30, 20%, 95%);
+        background-size: 15px 15px;
+        background-image: linear-gradient(to right, rgba(30, 30, 30, .05) 1px, transparent 1px),
+                          linear-gradient(to bottom, rgba(30, 30, 30, .05) 1px, transparent 1px);
+    }
+
+    svg.railroad path {
+        stroke-width: 3px;
+        stroke: black;
+        fill: transparent;
+    }
+
+    svg.railroad .debug {
+        stroke-width: 1px;
+        stroke: red;
+    }
+
+    svg.railroad text {
+        font: 14px monospace;
+        text-anchor: middle;
+    }
+
+    svg.railroad .nonterminal text {
+        font-weight: bold;
+    }
+
+    svg.railroad text.comment {
+        font: italic 12px monospace;
+    }
+
+    svg.railroad rect {
+        stroke-width: 3px;
+        stroke: black;
+        fill:hsl(-290, 70%, 90%);
+    }
+
+    svg.railroad g.labeledbox > rect {
+        stroke-width: 1px;
+        stroke: grey;
+        stroke-dasharray: 5px;
+        fill:rgba(90, 90, 150, .1);
+    }</style>
+<svg class="railroad" viewBox="0 0 431 659" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="verticalgrid">
+<g class="sequence">
+<path d=" M 20 57 v 20 m 10 -20 v 20 m -10 -10 h 20"/>
+<text class="comment" x="65" y="72">
+Rle</text>
+<g class="choice">
+<path d=" M 91 67 h 0 m 170 0 h 0"/>
+<g class="sequence">
+<g class="repeat">
+<path d=" M 91 67 h 12 m 92 0 h 12 m -12 0 a 12 12 0 0 1 12 12 v 5 a 12 12 0 0 1 -12 12 m 0 0 h -92 m 49 0 l 5 -5 m 0 10 l -5 -5 m -49 0 a 12 12 0 0 1 -12 -12 v -5 a 12 12 0 0 1 12 -12"/>
+<g/>
+<g class="choice">
+<path d=" M 103 67 h 0 m 92 0 h 0"/>
+<g class="sequence">
+<g class="labeledbox">
+<rect height="66" width="92" x="103" y="20"/>
+<path d=" M 103 67 h 8 m 76 0 h 8"/>
+<text class="comment" x="144" y="43">
+sections</text>
+<g class="nonterminal">
+<rect height="22" width="76" x="111" y="56"/>
+<text x="149" y="72">
+Section</text>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g class="nonterminal">
+<rect height="22" width="44" x="217" y="56"/>
+<text x="239" y="72">
+EOI</text>
+</g>
+<path d=" M 207 67 h 10"/>
+</g>
+</g>
+<path d=" M 271 67 h 20 m -10 -10 v 20 m 10 -20 v 20"/>
+<path d=" M 40 67 h 10"/>
+<path d=" M 81 67 h 10"/>
+<path d=" M 261 67 h 10"/>
+</g>
+<g class="sequence">
+<path d=" M 20 119 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5 m 10 0 h 5"/>
+<text class="comment" x="74" y="124">
+Section</text>
+<g class="choice">
+<path d=" M 114 119 h 24 m 60 0 h 48"/>
+<g class="sequence">
+<g class="nonterminal">
+<rect height="22" width="60" x="138" y="108"/>
+<text x="168" y="124">
+Chars</text>
+</g>
+</g>
+<path d=" M 114 119 a 12 12 0 0 1 12 12 v 9 m 108 0 v -9 a 12 12 0 0 1 12 -12"/>
+<path d=" M 126 140 v 33 m 108 0 v -33"/>
+<path d=" M 126 140 v 0 a 12 12 0 0 0 12 12 m 84 0 h 0 a 12 12 0 0 0 12 -12 v 0"/>
+<g class="sequence">
+<g class="nonterminal">
+<rect height="22" width="84" x="138" y="141"/>
+<text x="180" y="157">
+RleChunk</text>
+</g>
+</g>
+<path d=" M 126 173 v 0 a 12 12 0 0 0 12 12 m 60 0 h 24 a 12 12 0 0 0 12 -12 v 0"/>
+<g class="sequence">
+<g class="nonterminal">
+<rect height="22" width="60" x="138" y="174"/>
+<text x="168" y="190">
+Group</text>
+</g>
+</g>
+</g>
+<path d=" M 256 119 h 5 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5"/>
+<path d=" M 35 119 h 10"/>
+<path d=" M 104 119 h 10"/>
+<path d=" M 246 119 h 10"/>
+</g>
+<g class="sequence">
+<path d=" M 20 219 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5 m 10 0 h 5"/>
+<text class="comment" x="92" y="224">
+CharsOrGroup</text>
+<g class="choice">
+<path d=" M 149 219 h 24 m 60 0 h 24"/>
+<g class="sequence">
+<g class="nonterminal">
+<rect height="22" width="60" x="173" y="208"/>
+<text x="203" y="224">
+Chars</text>
+</g>
+</g>
+<path d=" M 149 219 a 12 12 0 0 1 12 12 v 9 m 84 0 v -9 a 12 12 0 0 1 12 -12"/>
+<path d=" M 161 240 v 0 a 12 12 0 0 0 12 12 m 60 0 h 0 a 12 12 0 0 0 12 -12 v 0"/>
+<g class="sequence">
+<g class="nonterminal">
+<rect height="22" width="60" x="173" y="241"/>
+<text x="203" y="257">
+Group</text>
+</g>
+</g>
+</g>
+<path d=" M 267 219 h 5 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5"/>
+<path d=" M 35 219 h 10"/>
+<path d=" M 139 219 h 10"/>
+<path d=" M 257 219 h 10"/>
+</g>
+<g class="sequence">
+<path d=" M 20 322 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5 m 10 0 h 5"/>
+<text class="comment" x="78" y="327">
+RleChunk</text>
+<g class="choice">
+<path d=" M 121 322 h 0 m 242 0 h 0"/>
+<g class="sequence">
+<g class="labeledbox">
+<rect height="66" width="100" x="121" y="275"/>
+<path d=" M 121 322 h 8 m 84 0 h 8"/>
+<text class="comment" x="151" y="298">
+count</text>
+<g class="nonterminal">
+<rect height="22" width="84" x="129" y="311"/>
+<text x="171" y="327">
+RleCount</text>
+</g>
+</g>
+<g class="labeledbox">
+<rect height="66" width="132" x="231" y="275"/>
+<path d=" M 231 322 h 8 m 116 0 h 8"/>
+<text class="comment" x="258" y="298">
+data</text>
+<g class="nonterminal">
+<rect height="22" width="116" x="239" y="311"/>
+<text x="297" y="327">
+CharsOrGroup</text>
+</g>
+</g>
+<path d=" M 221 322 h 10"/>
+</g>
+</g>
+<path d=" M 373 322 h 5 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5"/>
+<path d=" M 35 322 h 10"/>
+<path d=" M 111 322 h 10"/>
+<path d=" M 363 322 h 10"/>
+</g>
+<g class="sequence">
+<path d=" M 20 364 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5 m 10 0 h 5"/>
+<text class="comment" x="67" y="369">
+Group</text>
+<g class="choice">
+<path d=" M 100 364 h 0 m 176 0 h 0"/>
+<g class="sequence">
+<g class="terminal">
+<rect height="22" rx="10" ry="10" width="28" x="100" y="353"/>
+<text x="114" y="369">
+(</text>
+</g>
+<g class="repeat">
+<path d=" M 138 364 h 12 m 76 0 h 12 m -12 0 a 12 12 0 0 1 12 12 v 0 a 12 12 0 0 1 -12 12 m 0 0 h -76 m 41 0 l 5 -5 m 0 10 l -5 -5 m -41 0 a 12 12 0 0 1 -12 -12 v 0 a 12 12 0 0 1 12 -12"/>
+<g/>
+<g class="choice">
+<path d=" M 150 364 h 0 m 76 0 h 0"/>
+<g class="sequence">
+<g class="nonterminal">
+<rect height="22" width="76" x="150" y="353"/>
+<text x="188" y="369">
+Section</text>
+</g>
+</g>
+</g>
+</g>
+<g class="terminal">
+<rect height="22" rx="10" ry="10" width="28" x="248" y="353"/>
+<text x="262" y="369">
+)</text>
+</g>
+<path d=" M 128 364 h 10"/>
+<path d=" M 238 364 h 10"/>
+</g>
+</g>
+<path d=" M 286 364 h 5 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5"/>
+<path d=" M 35 364 h 10"/>
+<path d=" M 90 364 h 10"/>
+<path d=" M 276 364 h 10"/>
+</g>
+<g class="sequence">
+<path d=" M 20 449 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5 m 10 0 h 5"/>
+<text class="comment" x="67" y="454">
+Chars</text>
+<g class="choice">
+<path d=" M 100 449 h 0 m 306 0 h 0"/>
+<g class="sequence">
+<g class="repeat">
+<path d=" M 100 449 h 12 m 282 0 h 12 m -12 0 a 12 12 0 0 1 12 12 v 5 a 12 12 0 0 1 -12 12 m 0 0 h -282 m 144 0 l 5 -5 m 0 10 l -5 -5 m -144 0 a 12 12 0 0 1 -12 -12 v -5 a 12 12 0 0 1 12 -12"/>
+<g/>
+<g class="choice">
+<path d=" M 112 449 h 0 m 282 0 h 0"/>
+<g class="sequence">
+<g class="labeledbox">
+<rect height="68" width="204" x="112" y="400"/>
+<path d=" M 112 449 h 8 m 188 0 h 8"/>
+<g class="nonterminal">
+<rect height="22" width="124" x="120" y="408"/>
+<text x="182" y="424">
+ReservedChars</text>
+</g>
+<g class="nonterminal">
+<rect height="22" width="188" x="120" y="438"/>
+<text x="214" y="454">
+Inverse of the above</text>
+</g>
+</g>
+<g class="labeledbox">
+<rect height="66" width="68" x="326" y="402"/>
+<path d=" M 326 449 h 8 m 52 0 h 8"/>
+<text class="comment" x="353" y="425">
+body</text>
+<g class="nonterminal">
+<rect height="22" width="52" x="334" y="438"/>
+<text x="360" y="454">
+char</text>
+</g>
+</g>
+<path d=" M 316 449 h 10"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+<path d=" M 416 449 h 5 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5"/>
+<path d=" M 35 449 h 10"/>
+<path d=" M 90 449 h 10"/>
+<path d=" M 406 449 h 10"/>
+</g>
+<g class="sequence">
+<path d=" M 20 501 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5 m 10 0 h 5"/>
+<text class="comment" x="78" y="506">
+RleCount</text>
+<g class="choice">
+<path d=" M 121 501 h 0 m 84 0 h 0"/>
+<g class="sequence">
+<g class="repeat">
+<path d=" M 121 501 h 12 m 60 0 h 12 m -12 0 a 12 12 0 0 1 12 12 v 0 a 12 12 0 0 1 -12 12 m 0 0 h -60 m 33 0 l 5 -5 m 0 10 l -5 -5 m -33 0 a 12 12 0 0 1 -12 -12 v 0 a 12 12 0 0 1 12 -12"/>
+<g/>
+<g class="choice">
+<path d=" M 133 501 h 0 m 60 0 h 0"/>
+<g class="sequence">
+<g class="nonterminal">
+<rect height="22" width="60" x="133" y="490"/>
+<text x="163" y="506">
+Digit</text>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<path d=" M 215 501 h 5 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5"/>
+<path d=" M 35 501 h 10"/>
+<path d=" M 111 501 h 10"/>
+<path d=" M 205 501 h 10"/>
+</g>
+<g class="sequence">
+<path d=" M 20 548 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5 m 10 0 h 5"/>
+<text class="comment" x="95" y="553">
+ReservedChars</text>
+<g class="choice">
+<path d=" M 156 548 h 24 m 28 0 h 56 m -25 0 l -5 -5 m 0 10 l 5 -5 m 25 0"/>
+<g class="terminal">
+<rect height="22" rx="10" ry="10" width="28" x="180" y="537"/>
+<text x="194" y="553">
+(</text>
+</g>
+<path d=" M 156 548 a 12 12 0 0 1 12 12 v 9 m 84 0 v -9 a 12 12 0 0 1 12 -12"/>
+<path d=" M 168 569 v 33 m 84 0 v -33"/>
+<path d=" M 168 569 v 0 a 12 12 0 0 0 12 12 m 28 0 h 32 a 12 12 0 0 0 12 -12 v 0"/>
+<g class="terminal">
+<rect height="22" rx="10" ry="10" width="28" x="180" y="570"/>
+<text x="194" y="586">
+)</text>
+</g>
+<path d=" M 168 602 v 0 a 12 12 0 0 0 12 12 m 60 0 h 0 a 12 12 0 0 0 12 -12 v 0"/>
+<g class="nonterminal">
+<rect height="22" width="60" x="180" y="603"/>
+<text x="210" y="619">
+Digit</text>
+</g>
+</g>
+<path d=" M 274 548 h 5 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5"/>
+<path d=" M 35 548 h 10"/>
+<path d=" M 146 548 h 10"/>
+<path d=" M 264 548 h 10"/>
+</g>
+<g class="sequence">
+<path d=" M 20 648 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5 m 10 0 h 5"/>
+<text class="comment" x="67" y="653">
+Digit</text>
+<g class="choice">
+<path d=" M 100 648 h 0 m 52 0 h 0"/>
+<g class="terminal">
+<rect height="22" rx="10" ry="10" width="52" x="100" y="637"/>
+<text x="126" y="653">
+0..9</text>
+</g>
+</g>
+<path d=" M 162 648 h 5 a 5 5 0 0 1 5 -5 a 5 5 0 0 1 5 5 a 5 5 0 0 1 -5 5 a 5 5 0 0 1 -5 -5"/>
+<path d=" M 35 648 h 10"/>
+<path d=" M 90 648 h 10"/>
+<path d=" M 152 648 h 10"/>
+</g>
+</g>
+</svg>
+</svg>
+
