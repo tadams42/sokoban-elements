@@ -174,7 +174,7 @@ impl GameBoard {
     /// ::   omitted.                                             ::
     /// ```
     ///
-    /// - [RLE grammar](../static.files/sokoban_files/img/rle_grammar.svg)
+    /// - [RLE grammar](../static.files/sokoban-files/img/rle_grammar.svg)
     pub fn parsed(printed_board: &str, variant: GameVariant) -> Result<Self, BoardSyntaxError> {
         Ok(Self {
             data:         match variant {

@@ -1,0 +1,180 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+```sh
+cargo +nightly fmt                              # ALWAYS nightly - see below
+cargo test                                      # lib tests + doctests
+cargo test game_board::tests                    # one module
+cargo test it_pads_short_rows                   # substring filter - may match several tests
+cargo test game_board::tests::it_pads_short_rows_to_board_width -- --exact   # exactly one
+cargo test --doc                                # doctests only
+cargo clippy --all-targets --all-features
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --open
+```
+
+**Formatting requires nightly.** `.rustfmt.toml` relies on nightly-only options (`fn_single_line`,
+`group_imports`, `imports_granularity`, `struct_field_align_threshold`, `wrap_comments`,
+`format_code_in_doc_comments`, `reorder_impl_items`). Plain `cargo fmt` on stable prints a
+`can't set ...` warning per option and then **reformats anyway with them dropped**, mangling the
+whole repo while exiting 0. Always `cargo +nightly fmt`, then `git diff --stat` to confirm only
+intended files changed.
+
+`cargo +nightly fmt` also rewrites four files with pre-existing import-grouping drift —
+`src/rle.rs`, `src/rle/grammar.rs`, `src/saved_game/grammar.rs`,
+`src/saved_game/saved_game_errors.rs`. `cargo +nightly fmt --check` therefore fails on a clean
+checkout. Revert those four (`git checkout --`) to keep a change focused, unless cleaning up
+formatting is the actual task.
+
+After `cargo clean --doc` or deleting `target/doc` by hand, run `touch build.rs` — otherwise the
+build script doesn't re-run and doc images vanish (see `build.rs`).
+
+## Architecture
+
+### Flat public API over private modules
+
+Every module in `src/lib.rs` is private; the public surface is a flat set of re-exports. Inside the
+crate, refer to types as `crate::TileKind`, never by module path. Doc examples use
+`use sokoban_files::*;`. A new public type must be added to the `pub use` list in `src/lib.rs` or it
+is unnameable by callers.
+
+### Four game variants, two different dispatch patterns
+
+`GameVariant` is `Sokoban | Hexoban | Trioban | Octoban`, and nearly every text operation varies by
+variant. The two subsystems dispatch differently — match the local pattern rather than unifying
+them:
+
+- **`src/game_board/`** — traits with default method bodies (`BoardParser`, `BoardPrinter`,
+  `BoardResizer`, all in `src/game_board/parser.rs`) plus four unit-struct implementors in
+  `parsing_<variant>.rs`. `parsing_sokoban.rs`, `parsing_trioban.rs` and `parsing_octoban.rs` are
+  *empty* impls that inherit every default; only `parsing_hexoban.rs` overrides (and is ~2000 lines,
+  because hex boards are stored in a dense "internal" form and converted to/from the printed
+  "external" form via `HexobanHelper::convert_to_internal` / `convert_to_external`). Shared
+  behavior therefore belongs in a trait default in `parser.rs`; Hexoban usually needs a matching
+  override.
+- **`src/saved_game/`** — plain structs with inherent associated functions
+  (`<Variant>MovesParser::direction_to_char` / `char_to_direction`), dispatched by an explicit
+  `match variant` in `src/saved_game/parser.rs`. No trait involved.
+
+`GameBoard` and `SavedGame` themselves each `match self.game_variant` to pick an implementor, so
+adding a variant means touching every such match.
+
+### GameBoard data model and its invariant
+
+`ParsedBoard = Vec<Vec<TileKind>>`, row-major: outer `Vec` is rows (y), inner is columns (x). Origin
+`(0, 0)` is top-left, Y grows downward.
+
+**Rows are always width-normalized** — every row has exactly `width()` tiles, with short parsed rows
+padded using `TileKind::Floor`. This is load-bearing, not incidental:
+
+- `BoardResizer` methods `assert!(... .all_equal(), "expects width-normalized board data")`, and
+  they are reachable from public `resize()` / `trim()` / `reverse_columns()`.
+- `Index<usize>` (linear `y * width + x`) relies on it *silently*: `pos % width` is always in range,
+  so on ragged data the only bounds check is the row lookup, and an out-of-range column returns the
+  **wrong tile** instead of panicking.
+
+`GameBoard` supports `Index`/`IndexMut` for both `(x, y)` and linear `usize`, and `iter()` /
+`for .. in &board` yielding row-major `((x, y), TileKind)` pairs. Tiles are returned by copy
+(`TileKind` is `Copy`).
+
+Note `TileShape` is *not* stored per tile — it is derived from position by
+`GameVariant::tile_shape_from_pos(x, y)`.
+
+### Text formats and generated PEG parsers
+
+Run-length encoding (`Rle`) is a preprocessing step shared by board and saved-game parsing. Both RLE
+and saved-game syntax are PEG grammars parsed with `peginator`.
+
+`src/rle/grammar.rs` and `src/saved_game/grammar.rs` are **generated — never edit them by hand**.
+Edit the corresponding `grammar.peg` and regenerate; the exact commands (including the railroad-
+diagram SVG for the docs) are recorded at the top of `src/rle/parser.rs` and
+`src/saved_game/parser.rs`. They are run from the directory *above* the crate root.
+
+### Error type convention
+
+Each fallible subsystem pairs a public `XxxErrorKind` enum with a `XxxError(Box<ErrorPayload>)`
+newtype exposing `kind()`, a hand-written `Display`, and `Error::source`. The `Box` keeps the error
+small in `Result`. Follow this shape for new errors rather than deriving from a helper crate — there
+is no `thiserror`/`anyhow` dependency.
+
+### ID newtypes
+
+`BoxID`, `GoalID`, `PusherID` (`src/piece_id.rs`) and `PlusID` (`src/plus_id.rs`) are bounded
+newtypes whose trait impls are generated by local `macro_rules!` (`implement_piece_id!`,
+`implement_plus_id_construct_from_int!`). Conversions are `From<u8>` (always valid) and
+`TryFrom<u16>` (checked against `MAX_BOXES_COUNT` / `MAX_PUSHERS_COUNT`). Reverse-direction
+`PartialEq` impls are deliberately omitted — see the comment in `src/piece_id.rs` citing std's
+cross-crate considerations.
+
+### Doc assets via build.rs
+
+`build.rs` copies `doc/img` and `doc/puzzles` into `<target>/doc/static.files/sokoban-files/`, so doc
+comments can link them as `../static.files/sokoban-files/img/foo.png`. The directory is the package
+name **verbatim, with the hyphen** — `sokoban_files` (underscore) 404s, and one such stale link
+survives at `src/game_board.rs:177`. `doc/puzzles` holds real `.sok` files; nothing in `src/`
+currently reads them.
+
+## Conventions
+
+### Lints shape the code
+
+`src/lib.rs` warns on `clippy::panic`, `unwrap_used`, `unwrap_in_result`, `expect_used`,
+`as_conversions`, `default_numeric_fallback`, `cast_*`, and more. Consequences in practice:
+
+- No bare `panic!` / `.unwrap()` / `.expect()` in library code. Prefer `unwrap_or_else`, `ok_or`,
+  `checked_*`. Where panicking is genuinely the contract (e.g. `Index` impls), annotate the method
+  with `#[allow(clippy::panic)]` rather than relaxing the crate lint.
+- Bind numeric literals with an explicit type (`let position: usize = 4;`) instead of relying on
+  integer fallback.
+- Use `usize::from` / `TryFrom` instead of `as`.
+- `.clippy.toml` permits `unwrap`/`expect` in tests, so tests need no ceremony.
+
+Clippy is not warning-free at baseline — around ten warnings spread across unused items and
+generated grammar code. When judging whether a change is clean, diff warnings against the pre-change
+state rather than expecting zero.
+
+### Tests
+
+Inline `#[cfg(test)] mod tests` at the bottom of the file under test — there is no `tests/`
+directory. `use super::*;`, stock `#[test]` with `assert!` / `assert_eq!` /
+`assert!(matches!(..))`; the only dev-dependency is `indoc` (used for multi-line board fixtures).
+No `rstest`, no `pretty_assertions`. Tests return `Result<(), XxxError>` and use `?` rather than
+unwrapping, ending in `Ok(())`. Names are prose-style `it_*` / `when_*`. Private state is in scope,
+so a test may reach for it (e.g. `board.data`) where that state *is* what's being asserted — an
+internal invariant, say — but not otherwise.
+
+Board fixtures whose rows have meaningful leading spaces are better built as an array plus
+`.join("\n")` than with `indoc!`.
+
+### Docs
+
+`///` on public items, with `# Usage` / `# Examples` / `# Grammar` / `# Todo` headings. Intra-doc
+links use the explicit-path form: `[TileKind](crate::TileKind)`. Doc examples are compiled and run,
+and use the hidden-`main` pattern:
+
+````rust
+/// ```rust
+/// use sokoban_files::*;
+///
+/// # fn main() -> Result<(), BoardSyntaxError> {
+/// let board = GameBoard::parsed(&board_text, GameVariant::Sokoban)?;
+/// #     Ok(())
+/// # }
+/// ```
+````
+
+File-format specification quotes use a non-Rust `sok_file_format` fence so they aren't compiled.
+`# Todo` sections are used as in-code design notes and are worth reading before changing nearby
+behavior — several describe known rough edges (e.g. Trioban/Octoban resizing shifting board layout).
+
+Crate-level documentation is `README.md`, included via `#![doc = include_str!("../README.md")]`, so
+edits there change the rendered crate docs. It describes the game variants (grid tessellations),
+rules variants (Classic / Multiban / Sokoban+), and solving modes (forward / reverse, including jump
+rules) that the types in this crate model.
+
+### Git
+
+Conventional-commit subjects (`feat:`, `fix:`, `refactor:`, `docs:`) with type names in backticks.
+`main` tracks `origin/main`.

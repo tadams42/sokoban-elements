@@ -2,7 +2,7 @@
 name = "sokoban-files"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-2.0-only"
 authors = ["tadams42"]
 readme = "README.md"
 keywords = ["sokoban", "hexoban", "trioban", "octoban", "multiban"]
