@@ -33,7 +33,8 @@ use parsing_trioban::TriobanBoardParser;
 /// and goals. When implementing game engines or game solvers, you'll want to validate parsed
 /// `GameBoard` against concrete engine or solver requirement.
 ///
-/// PieceID](crate::PieceID) and [PlusID](crate::PlusID) restrict numeric IDs that they can
+/// [BoxID](crate::BoxID), [GoalID](crate::GoalID), [PusherID](crate::PusherID) and
+/// [PlusID](crate::PlusID) restrict numeric IDs that they can
 /// represent. Having `GameBoard` with more pushers, boxes or goals than these can represent is
 /// possible, but you will not be able to represent ids of it's pieces. Again and by design, there
 /// is no mechanism in `GameBoard` to prevent this situation.
