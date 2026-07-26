@@ -14,7 +14,7 @@ pub enum BoardSyntaxErrorKind {
         y:     usize,
     },
 
-    /// Layout of parsed [Hexoban](crate::GameVariant::Hexoban) game board doesn't match any of
+    /// Layout of parsed [Hexoban](crate::Tessellation::Hexoban) game board doesn't match any of
     /// supported layout schemes.
     InvalidHexobanLayout { x: usize, y: usize },
 

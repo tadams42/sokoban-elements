@@ -18,7 +18,7 @@ use parser::Parser;
 pub use solving_mode::SolvingMode;
 pub use step::Step;
 
-use crate::GameVariant;
+use crate::Tessellation;
 
 /// Sequence of pusher steps with accompanying metadata (ie. title, author, etc..).
 ///
@@ -34,8 +34,8 @@ use crate::GameVariant;
 /// # use sokoban_files::*;
 /// #
 /// # fn main() -> Result<(), SavedGameSyntaxError> {
-/// let saved_game: SavedGame = SavedGame::parsed("llRRddsssSSSnNN", GameVariant::Hexoban)?;
-/// let saved_game: SavedGame = SavedGame::parsed("nlLNrr", GameVariant::Trioban)?;
+/// let saved_game: SavedGame = SavedGame::parsed("llRRddsssSSSnNN", Tessellation::Hexoban)?;
+/// let saved_game: SavedGame = SavedGame::parsed("nlLNrr", Tessellation::Trioban)?;
 ///
 /// assert_eq!(saved_game[3].direction(), Direction::NorthEast);
 /// assert_eq!(saved_game[3], Step::PushOrPull(Direction::NorthEast));
@@ -50,7 +50,7 @@ use crate::GameVariant;
 pub struct SavedGame {
     solving_mode: SolvingMode,
     steps:        Vec<Step>,
-    game_variant: GameVariant,
+    tessellation: Tessellation,
 
     pub title:     String,
     pub solved_by: String,
@@ -87,7 +87,7 @@ pub(crate) fn is_saved_game_line(line: &str) -> bool {
 
 impl SavedGame {
     /// Constructs SavedGame from parsed string of moves in context of
-    /// [GameVariant](crate::GameVariant).
+    /// [Tessellation](crate::Tessellation).
     ///
     /// # Examples
     ///
@@ -95,7 +95,7 @@ impl SavedGame {
     /// # use sokoban_files::*;
     /// #
     /// # fn main() -> Result<(), SavedGameSyntaxError> {
-    /// let saved_game: SavedGame = SavedGame::parsed("lurdLurd", GameVariant::Sokoban)?;
+    /// let saved_game: SavedGame = SavedGame::parsed("lurdLurd", Tessellation::Sokoban)?;
     /// #     Ok(())
     /// # }
     /// ```
@@ -115,11 +115,11 @@ impl SavedGame {
     /// | Current position    | '*'                                    |
     ///
     /// Mapping between characters and movement direction depends on
-    /// [GameVariant](crate::GameVariant) context and is not the same in every
-    /// [GameVariant](crate::GameVariant). Also, not all [GameVariant](crate::GameVariant)s use all
-    /// movement characters, so this method may return error if it finds legal movement character
-    /// but in wrong game variant context. Ie. [Sokoban](crate::GameVariant::Sokoban) will return
-    /// error for character `'W'`.
+    /// [Tessellation](crate::Tessellation) context and is not the same in every
+    /// [Tessellation](crate::Tessellation). Also, not all [Tessellation](crate::Tessellation)s use
+    /// all movement characters, so this method may return error if it finds legal movement
+    /// character but in wrong game tessellation context. Ie.
+    /// [Sokoban](crate::Tessellation::Sokoban) will return error for character `'W'`.
     ///
     /// Savegame strings mostly follow [SokobanYASC](https://sourceforge.net/projects/sokobanyasc/)
     /// specification:
@@ -160,12 +160,12 @@ impl SavedGame {
     ///
     /// - [Moves grammar](../static.files/sokoban-files/img/saved_game_text_grammar.svg)
     /// - [RLE grammar](../static.files/sokoban-files/img/rle_grammar.svg)
-    pub fn parsed(data: &str, variant: GameVariant) -> Result<Self, SavedGameSyntaxError> {
-        let (steps, is_reverse, current_idx) = Parser::parse(data, variant)?;
+    pub fn parsed(data: &str, tessellation: Tessellation) -> Result<Self, SavedGameSyntaxError> {
+        let (steps, is_reverse, current_idx) = Parser::parse(data, tessellation)?;
 
         Ok(Self {
             steps,
-            game_variant: variant,
+            tessellation,
             solving_mode: if is_reverse {
                 SolvingMode::Reverse
             } else {
@@ -179,7 +179,7 @@ impl SavedGame {
     }
 
     /// Constructs new [SavedGame] from sequence of [Step], validating each of them in context of
-    /// given game variant.
+    /// given game tessellation.
     ///
     /// - if `data` contains [Step::Jump], marks created [SavedGame] as [SolvingMode::Reverse]
     /// - if `data` doesn't contain [Step::Jump] uses value of `solving_mode` argument
@@ -201,14 +201,14 @@ impl SavedGame {
     /// ];
     ///
     /// let saved_game: SavedGame =
-    ///     SavedGame::from_steps(&moves, GameVariant::Sokoban, Some(SolvingMode::Forward))?;
+    ///     SavedGame::from_steps(&moves, Tessellation::Sokoban, Some(SolvingMode::Forward))?;
     ///
     /// assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
     /// #     Ok(())
     /// # }
     /// ```
     pub fn from_steps(
-        data: &[Step], variant: GameVariant, solving_mode: Option<SolvingMode>,
+        data: &[Step], tessellation: Tessellation, solving_mode: Option<SolvingMode>,
     ) -> Result<Self, SavedGameEditError> {
         let mut is_reverse = false;
 
@@ -226,38 +226,38 @@ impl SavedGame {
                 is_reverse = true;
             }
 
-            if !variant.known_directions().contains(&step.direction()) {
+            if !tessellation.known_directions().contains(&step.direction()) {
                 return Err(SavedGameEditError::InvalidStepDirection {
                     input: *step,
-                    variant,
+                    tessellation,
                     position: idx,
                 });
             }
         }
 
         Ok(Self {
-            steps:            data.to_vec(),
-            game_variant:     variant,
-            solving_mode:     if is_reverse {
+            steps: data.to_vec(),
+            tessellation,
+            solving_mode: if is_reverse {
                 SolvingMode::Reverse
             } else {
                 solving_mode.unwrap_or_default()
             },
             current_move_idx: 0,
-            title:            String::new(),
-            solved_by:        String::new(),
-            notes:            String::new(),
+            title: String::new(),
+            solved_by: String::new(),
+            notes: String::new(),
         })
     }
 
     /// Serializes [steps()](SavedGame::steps()) into saved game string.
     pub fn printed_steps(&self) -> String {
-        Parser::print(&self.steps, self.game_variant, self.solving_mode)
+        Parser::print(&self.steps, self.tessellation, self.solving_mode)
     }
 
     pub fn solving_mode(&self) -> SolvingMode { self.solving_mode }
 
-    pub fn game_variant(&self) -> GameVariant { self.game_variant }
+    pub fn tessellation(&self) -> Tessellation { self.tessellation }
 
     pub fn steps(&self) -> &[Step] { &self.steps }
 
@@ -320,11 +320,11 @@ impl Index<usize> for SavedGame {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Direction, GameVariant};
+    use crate::{Direction, Tessellation};
 
     #[test]
     fn it_can_be_constructed_from_char_data() -> Result<(), SavedGameSyntaxError> {
-        let saved_game: SavedGame = SavedGame::parsed("lurdLURD", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("lurdLURD", Tessellation::Sokoban)?;
         assert_eq!(saved_game.len(), 8);
         assert_eq!(saved_game.moves_count(), 4);
         assert_eq!(saved_game.pushes_count(), 4);
@@ -336,18 +336,18 @@ mod tests {
     #[test]
     fn it_correctly_recognizes_reverse_mode_saved_games_in_char_data()
     -> Result<(), SavedGameSyntaxError> {
-        let saved_game: SavedGame = SavedGame::parsed("lurdLURD", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("lurdLURD", Tessellation::Sokoban)?;
         assert_eq!(saved_game.solving_mode(), SolvingMode::Forward);
 
-        let saved_game: SavedGame = SavedGame::parsed("[]", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("[]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
         assert_eq!(saved_game.jumps_count(), 0);
 
-        let saved_game: SavedGame = SavedGame::parsed("lurd[]", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("lurd[]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
         assert_eq!(saved_game.jumps_count(), 0);
 
-        let saved_game: SavedGame = SavedGame::parsed("l[u]rd[]", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("l[u]rd[]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
         assert_eq!(saved_game.jumps_count(), 1);
 
@@ -356,16 +356,16 @@ mod tests {
 
     #[test]
     fn it_correctly_counts_jumps() -> Result<(), SavedGameSyntaxError> {
-        let saved_game: SavedGame = SavedGame::parsed("[lurd]", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("[lurd]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.jumps_count(), 1);
 
-        let saved_game: SavedGame = SavedGame::parsed("[][lurd]", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("[][lurd]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.jumps_count(), 1);
 
-        let saved_game: SavedGame = SavedGame::parsed("[lurd][lurd]", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("[lurd][lurd]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.jumps_count(), 1);
 
-        let saved_game: SavedGame = SavedGame::parsed("[lurd]l[lurd]", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("[lurd]l[lurd]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.jumps_count(), 2);
 
         Ok(())
@@ -380,7 +380,7 @@ mod tests {
             Step::Jump(Direction::Down),
         ];
 
-        let saved_game: SavedGame = SavedGame::from_steps(&moves, GameVariant::Sokoban, None)?;
+        let saved_game: SavedGame = SavedGame::from_steps(&moves, Tessellation::Sokoban, None)?;
 
         assert_eq!(saved_game.moves_count(), 1);
         assert_eq!(saved_game.pushes_count(), 2);
@@ -398,7 +398,7 @@ mod tests {
             Step::PushOrPull(Direction::Right),
         ];
 
-        let saved_game: SavedGame = SavedGame::from_steps(&moves, GameVariant::Sokoban, None)?;
+        let saved_game: SavedGame = SavedGame::from_steps(&moves, Tessellation::Sokoban, None)?;
         assert_eq!(saved_game.solving_mode, SolvingMode::Forward);
 
         Ok(())
@@ -414,7 +414,7 @@ mod tests {
         ];
 
         let saved_game: SavedGame =
-            SavedGame::from_steps(&moves, GameVariant::Sokoban, Some(SolvingMode::Reverse))?;
+            SavedGame::from_steps(&moves, Tessellation::Sokoban, Some(SolvingMode::Reverse))?;
         assert_eq!(saved_game.solving_mode, SolvingMode::Reverse);
 
         Ok(())
@@ -431,7 +431,7 @@ mod tests {
         ];
 
         let saved_game: SavedGame =
-            SavedGame::from_steps(&moves, GameVariant::Sokoban, Some(SolvingMode::Forward))?;
+            SavedGame::from_steps(&moves, Tessellation::Sokoban, Some(SolvingMode::Forward))?;
         assert_eq!(saved_game.solving_mode, SolvingMode::Reverse);
 
         Ok(())
@@ -439,15 +439,15 @@ mod tests {
 
     #[test]
     fn it_can_convert_steps_to_string() -> Result<(), SavedGameSyntaxError> {
-        let saved_game: SavedGame = SavedGame::parsed("lurdllurd", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("lurdllurd", Tessellation::Sokoban)?;
         let converted = saved_game.printed_steps();
         assert_eq!(converted, "lurdllurd");
 
-        let saved_game: SavedGame = SavedGame::parsed("lur{dllu}rd", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("lur{dllu}rd", Tessellation::Sokoban)?;
         let converted = saved_game.printed_steps();
         assert_eq!(converted, "lur{dllu}rd");
 
-        let saved_game: SavedGame = SavedGame::parsed("lur[dllu]rd", GameVariant::Sokoban)?;
+        let saved_game: SavedGame = SavedGame::parsed("lur[dllu]rd", Tessellation::Sokoban)?;
         let converted = saved_game.printed_steps();
         assert_eq!(converted, "[]lur[dllu]rd");
 
@@ -463,7 +463,7 @@ mod tests {
             Step::PushOrPull(Direction::Right),
         ];
         let saved_game: SavedGame =
-            SavedGame::from_steps(&moves, GameVariant::Sokoban, Some(SolvingMode::Reverse))?;
+            SavedGame::from_steps(&moves, Tessellation::Sokoban, Some(SolvingMode::Reverse))?;
         let converted = saved_game.printed_steps();
         assert_eq!(converted, "[]LuR");
 
@@ -474,7 +474,7 @@ mod tests {
             Step::PushOrPull(Direction::Right),
         ];
         let saved_game: SavedGame =
-            SavedGame::from_steps(&moves, GameVariant::Sokoban, Some(SolvingMode::Reverse))?;
+            SavedGame::from_steps(&moves, Tessellation::Sokoban, Some(SolvingMode::Reverse))?;
         let converted = saved_game.printed_steps();
         assert_eq!(converted, "[l]LuR");
 

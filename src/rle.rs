@@ -5,9 +5,10 @@ mod grammar;
 
 mod parser;
 
-use parser::Parser;
 use std::error::Error;
 use std::fmt::{Display, Formatter};
+
+use parser::Parser;
 
 /// String run-length encoding and decoding specialized for game boards and saved games.
 ///

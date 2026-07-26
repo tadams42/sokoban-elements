@@ -40,26 +40,26 @@ crate, refer to types as `crate::TileKind`, never by module path. Doc examples u
 `use sokoban_files::*;`. A new public type must be added to the `pub use` list in `src/lib.rs` or it
 is unnameable by callers.
 
-### Four game variants, two different dispatch patterns
+### Four game tessellations, two different dispatch patterns
 
-`GameVariant` is `Sokoban | Hexoban | Trioban | Octoban`, and nearly every text operation varies by
-variant. The two subsystems dispatch differently — match the local pattern rather than unifying
+`Tessellation` is `Sokoban | Hexoban | Trioban | Octoban`, and nearly every text operation varies by
+tessellation. The two subsystems dispatch differently — match the local pattern rather than unifying
 them:
 
 - **`src/game_board/`** — traits with default method bodies (`BoardParser`, `BoardPrinter`,
   `BoardResizer`, all in `src/game_board/parser.rs`) plus four unit-struct implementors in
-  `parsing_<variant>.rs`. `parsing_sokoban.rs`, `parsing_trioban.rs` and `parsing_octoban.rs` are
+  `parsing_<tessellation>.rs`. `parsing_sokoban.rs`, `parsing_trioban.rs` and `parsing_octoban.rs` are
   *empty* impls that inherit every default; only `parsing_hexoban.rs` overrides (and is ~2000 lines,
   because hex boards are stored in a dense "internal" form and converted to/from the printed
   "external" form via `HexobanHelper::convert_to_internal` / `convert_to_external`). Shared
   behavior therefore belongs in a trait default in `parser.rs`; Hexoban usually needs a matching
   override.
 - **`src/saved_game/`** — plain structs with inherent associated functions
-  (`<Variant>MovesParser::direction_to_char` / `char_to_direction`), dispatched by an explicit
-  `match variant` in `src/saved_game/parser.rs`. No trait involved.
+  (`<Tessellation>MovesParser::direction_to_char` / `char_to_direction`), dispatched by an explicit
+  `match tessellation` in `src/saved_game/parser.rs`. No trait involved.
 
-`GameBoard` and `SavedGame` themselves each `match self.game_variant` to pick an implementor, so
-adding a variant means touching every such match.
+`GameBoard` and `SavedGame` themselves each `match self.tessellation` to pick an implementor, so
+adding a tessellation means touching every such match.
 
 ### GameBoard data model and its invariant
 
@@ -80,7 +80,7 @@ padded using `TileKind::Floor`. This is load-bearing, not incidental:
 (`TileKind` is `Copy`).
 
 Note `TileShape` is *not* stored per tile — it is derived from position by
-`GameVariant::tile_shape_from_pos(x, y)`.
+`Tessellation::tile_shape_from_pos(x, y)`.
 
 ### Text formats and generated PEG parsers
 
@@ -159,7 +159,7 @@ and use the hidden-`main` pattern:
 /// use sokoban_files::*;
 ///
 /// # fn main() -> Result<(), BoardSyntaxError> {
-/// let board = GameBoard::parsed(&board_text, GameVariant::Sokoban)?;
+/// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
 /// #     Ok(())
 /// # }
 /// ```
@@ -170,7 +170,7 @@ File-format specification quotes use a non-Rust `sok_file_format` fence so they 
 behavior — several describe known rough edges (e.g. Trioban/Octoban resizing shifting board layout).
 
 Crate-level documentation is `README.md`, included via `#![doc = include_str!("../README.md")]`, so
-edits there change the rendered crate docs. It describes the game variants (grid tessellations),
+edits there change the rendered crate docs. It describes the game tessellations (grid tessellations),
 rules variants (Classic / Multiban / Sokoban+), and solving modes (forward / reverse, including jump
 rules) that the types in this crate model.
 

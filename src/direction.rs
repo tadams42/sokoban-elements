@@ -5,12 +5,12 @@ use itertools::Itertools;
 
 /// Direction of movement.
 ///
-/// Not all directions are legal (or even supported) by all [GameVariant](crate::GameVariant)s.
+/// Not all directions are legal (or even supported) by all [Tessellation](crate::Tessellation)s.
 ///
-/// For example, in [Sokoban](crate::GameVariant::Sokoban), it is completely illegal to make a move
+/// For example, in [Sokoban](crate::Tessellation::Sokoban), it is completely illegal to make a move
 /// in north-west direction.
 ///
-/// On the other hand, in [Octoban](crate::GameVariant::Octoban) it is allowed to try making a
+/// On the other hand, in [Octoban](crate::Tessellation::Octoban) it is allowed to try making a
 /// north-west move, but success will depend on concrete board position. If that concrete position
 /// happens to be square, then that move is not allowed.
 ///

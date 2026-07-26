@@ -2,7 +2,7 @@ use crate::{Direction, TileShape};
 
 /// Sokoban game variants.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub enum GameVariant {
+pub enum Tessellation {
     /// Classic Sokoban game variant.
     ///
     /// Game board is grid of squares.
@@ -152,30 +152,30 @@ static OCTOBAN_KNOWN_DIRECTIONS: [Direction; 8] = [
 ];
 static OCTOBAN_TILE_SHAPES: [TileShape; 2] = [TileShape::Square, TileShape::Octagon];
 
-impl GameVariant {
+impl Tessellation {
     pub fn known_directions(&self) -> &'static [Direction] {
         match self {
-            GameVariant::Sokoban => &SOKOBAN_KNOWN_DIRECTIONS,
-            GameVariant::Trioban => &TRIOBAN_KNOWN_DIRECTIONS,
-            GameVariant::Octoban => &OCTOBAN_KNOWN_DIRECTIONS,
-            GameVariant::Hexoban => &HEXOBAN_KNOWN_DIRECTIONS,
+            Tessellation::Sokoban => &SOKOBAN_KNOWN_DIRECTIONS,
+            Tessellation::Trioban => &TRIOBAN_KNOWN_DIRECTIONS,
+            Tessellation::Octoban => &OCTOBAN_KNOWN_DIRECTIONS,
+            Tessellation::Hexoban => &HEXOBAN_KNOWN_DIRECTIONS,
         }
     }
 
     pub fn tile_shapes(&self) -> &'static [TileShape] {
         match self {
-            GameVariant::Sokoban => &SOKOBAN_TILE_SHAPES,
-            GameVariant::Trioban => &TRIOBAN_TILE_SHAPES,
-            GameVariant::Octoban => &OCTOBAN_TILE_SHAPES,
-            GameVariant::Hexoban => &HEXOBAN_TILE_SHAPES,
+            Tessellation::Sokoban => &SOKOBAN_TILE_SHAPES,
+            Tessellation::Trioban => &TRIOBAN_TILE_SHAPES,
+            Tessellation::Octoban => &OCTOBAN_TILE_SHAPES,
+            Tessellation::Hexoban => &HEXOBAN_TILE_SHAPES,
         }
     }
 
     pub const fn tile_shape_from_pos(&self, x: usize, y: usize) -> TileShape {
         match self {
-            GameVariant::Hexoban => TileShape::Square,
-            GameVariant::Sokoban => TileShape::Square,
-            GameVariant::Octoban => {
+            Tessellation::Hexoban => TileShape::Square,
+            Tessellation::Sokoban => TileShape::Square,
+            Tessellation::Octoban => {
                 let parity = (x + (y % 2)) % 2;
                 if parity == 0 {
                     TileShape::Octagon
@@ -183,7 +183,7 @@ impl GameVariant {
                     TileShape::Square
                 }
             }
-            GameVariant::Trioban => {
+            Tessellation::Trioban => {
                 let parity = (x + (y % 2)) % 2;
                 if parity == 0 {
                     TileShape::TriangleDown

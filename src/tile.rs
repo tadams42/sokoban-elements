@@ -1,15 +1,15 @@
 /// Shape of single game board tile.
 ///
-/// In different [GameVariant](crate::GameVariant)s, board tiles have different shapes.
+/// In different [Tessellation](crate::Tessellation)s, board tiles have different shapes.
 ///
 /// Shape of board tile can also depend on position of that tile on game board.
 ///
-/// For example, in [Trioban](crate::GameVariant::Trioban), origin of coordinate system is triangle
+/// For example, in [Trioban](crate::Tessellation::Trioban), origin of coordinate system is triangle
 /// pointing upwards. Shape of all other triangles depends on orientation of origin and may be
 /// either triangle pointing upwards or triangle pointing downwards.
 ///
-/// In [Octoban](crate::GameVariant::Octoban) variant, board is laid on alternating squares and
-/// octagons. Again, shape of each tile depends on position of that tile.
+/// In [Octoban](crate::Tessellation::Octoban) tessellation, board is laid on alternating squares
+/// and octagons. Again, shape of each tile depends on position of that tile.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TileShape {
     Square,

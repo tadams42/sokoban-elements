@@ -26,7 +26,7 @@ use super::parsing_sokoban::SokobanMovesParser;
 use super::parsing_trioban::TriobanMovesParser;
 use super::{SavedGameSyntaxError, SavedGameSyntaxErrorKind};
 use crate::rle::Rle;
-use crate::{Direction, GameVariant, SolvingMode, Step};
+use crate::{Direction, SolvingMode, Step, Tessellation};
 
 pub struct Parser {}
 
@@ -110,7 +110,7 @@ impl Parser {
             || (ch == Self::CURRENT_POSITION)
     }
 
-    pub fn print(steps: &[Step], variant: GameVariant, solving_mode: SolvingMode) -> String {
+    pub fn print(steps: &[Step], tessellation: Tessellation, solving_mode: SolvingMode) -> String {
         let key_jump: u8 = 1;
         let key_pusher_change: u8 = 2;
         let key_other: u8 = 3;
@@ -131,7 +131,7 @@ impl Parser {
                     .copied()
                     .map(|s| {
                         Self::direction_to_char(
-                            variant,
+                            tessellation,
                             s.direction(),
                             matches!(s, Step::PushOrPull(_)),
                         )
@@ -140,7 +140,7 @@ impl Parser {
                                 "Bug: failed to convert already validated Step direction \
                                     {:?} for tessellation {:?} into character representation.",
                                 s.direction(),
-                                variant
+                                tessellation
                             )
                         })
                     })
@@ -174,7 +174,7 @@ impl Parser {
     /// Returns [Step] sequence, is parsed savegame reverse and position of
     /// current move marker.
     pub fn parse(
-        input: &str, tessellation: GameVariant,
+        input: &str, tessellation: Tessellation,
     ) -> Result<(Vec<Step>, bool, usize), SavedGameSyntaxError> {
         let decoded = Rle::decode(input, true).map_err(|e| {
             SavedGameSyntaxError::new_with_source(
@@ -214,39 +214,47 @@ impl Parser {
     }
 
     fn direction_to_char(
-        variant: GameVariant, direction: Direction, is_box_pushed: bool,
+        tessellation: Tessellation, direction: Direction, is_box_pushed: bool,
     ) -> Option<char> {
-        match variant {
-            GameVariant::Sokoban => SokobanMovesParser::direction_to_char(direction, is_box_pushed),
-            GameVariant::Hexoban => HexobanMovesParser::direction_to_char(direction, is_box_pushed),
-            GameVariant::Trioban => TriobanMovesParser::direction_to_char(direction, is_box_pushed),
-            GameVariant::Octoban => OctobanMovesParser::direction_to_char(direction, is_box_pushed),
+        match tessellation {
+            Tessellation::Sokoban => {
+                SokobanMovesParser::direction_to_char(direction, is_box_pushed)
+            }
+            Tessellation::Hexoban => {
+                HexobanMovesParser::direction_to_char(direction, is_box_pushed)
+            }
+            Tessellation::Trioban => {
+                TriobanMovesParser::direction_to_char(direction, is_box_pushed)
+            }
+            Tessellation::Octoban => {
+                OctobanMovesParser::direction_to_char(direction, is_box_pushed)
+            }
         }
     }
 
     fn char_to_direction(
-        variant: GameVariant, move_char: char,
+        tessellation: Tessellation, move_char: char,
     ) -> Result<Direction, SavedGameSyntaxError> {
-        match variant {
-            GameVariant::Sokoban => SokobanMovesParser::char_to_direction(move_char),
-            GameVariant::Hexoban => HexobanMovesParser::char_to_direction(move_char),
-            GameVariant::Trioban => TriobanMovesParser::char_to_direction(move_char),
-            GameVariant::Octoban => OctobanMovesParser::char_to_direction(move_char),
+        match tessellation {
+            Tessellation::Sokoban => SokobanMovesParser::char_to_direction(move_char),
+            Tessellation::Hexoban => HexobanMovesParser::char_to_direction(move_char),
+            Tessellation::Trioban => TriobanMovesParser::char_to_direction(move_char),
+            Tessellation::Octoban => OctobanMovesParser::char_to_direction(move_char),
         }
         .ok_or(SavedGameSyntaxError::new(
             SavedGameSyntaxErrorKind::InvalidStepCharacter {
-                variant,
+                tessellation,
                 input: move_char,
             },
         ))
     }
 
     fn process_moves(
-        variant: GameVariant, data: &str, dest: &mut Vec<Step>,
+        tessellation: Tessellation, data: &str, dest: &mut Vec<Step>,
     ) -> Result<bool, SavedGameSyntaxError> {
         for chr in data.chars() {
             if chr != Self::CURRENT_POSITION && !chr.is_whitespace() {
-                let direction = Self::char_to_direction(variant, chr)?;
+                let direction = Self::char_to_direction(tessellation, chr)?;
                 dest.push(if chr.is_uppercase() {
                     Step::PushOrPull(direction)
                 } else {
@@ -259,11 +267,11 @@ impl Parser {
     }
 
     fn process_jump(
-        variant: GameVariant, data: &str, dest: &mut Vec<Step>,
+        tessellation: Tessellation, data: &str, dest: &mut Vec<Step>,
     ) -> Result<bool, SavedGameSyntaxError> {
         for chr in data.chars() {
             if chr != Self::CURRENT_POSITION && !chr.is_whitespace() {
-                let direction = Self::char_to_direction(variant, chr)?;
+                let direction = Self::char_to_direction(tessellation, chr)?;
                 dest.push(Step::Jump(direction))
             }
         }
@@ -271,11 +279,11 @@ impl Parser {
     }
 
     fn process_pusher_selection(
-        variant: GameVariant, data: &str, dest: &mut Vec<Step>,
+        tessellation: Tessellation, data: &str, dest: &mut Vec<Step>,
     ) -> Result<bool, SavedGameSyntaxError> {
         for chr in data.chars() {
             if chr != Self::CURRENT_POSITION && !chr.is_whitespace() {
-                let direction = Self::char_to_direction(variant, chr)?;
+                let direction = Self::char_to_direction(tessellation, chr)?;
                 dest.push(Step::PusherChange(direction))
             }
         }
@@ -303,7 +311,7 @@ mod tests {
     #[test]
     fn it_parses_saved_game_string() -> Result<(), SavedGameSyntaxError> {
         let input = "[drlu]rulD[]{lurd}";
-        let (parsed, _, _) = Parser::parse(input, GameVariant::Sokoban)?;
+        let (parsed, _, _) = Parser::parse(input, Tessellation::Sokoban)?;
 
         for (idx, direction) in [
             Direction::Down,
@@ -360,11 +368,11 @@ mod tests {
     #[test]
     fn it_correctly_finds_current_move_position() -> Result<(), SavedGameSyntaxError> {
         let input = "[drlu]rul*D[]{lurd}";
-        let (_, _, current_idx) = Parser::parse(input, GameVariant::Sokoban)?;
+        let (_, _, current_idx) = Parser::parse(input, Tessellation::Sokoban)?;
         assert_eq!(current_idx, 7);
 
         let input = "[drlu]\t\r    rul*D[]{lurd}";
-        let (_, _, current_idx) = Parser::parse(input, GameVariant::Sokoban)?;
+        let (_, _, current_idx) = Parser::parse(input, Tessellation::Sokoban)?;
         assert_eq!(current_idx, 7);
 
         Ok(())
@@ -373,21 +381,21 @@ mod tests {
     #[test]
     fn it_forbids_pushes_in_jumps() {
         let input = "[lurD]";
-        let parse_result = Parser::parse(input, GameVariant::Sokoban);
+        let parse_result = Parser::parse(input, Tessellation::Sokoban);
         assert!(parse_result.is_err());
     }
 
     #[test]
     fn it_forbids_pushes_in_pusher_selection() {
         let input = "{lurD}";
-        let parse_result = Parser::parse(input, GameVariant::Sokoban);
+        let parse_result = Parser::parse(input, Tessellation::Sokoban);
         assert!(parse_result.is_err());
     }
 
     #[test]
     fn it_ignores_spaces_in_input() -> Result<(), SavedGameSyntaxError> {
         let input = "\t\r   l \t u\t\r rd \t\r\t\r";
-        let (parsed, _, _) = Parser::parse(input, GameVariant::Sokoban)?;
+        let (parsed, _, _) = Parser::parse(input, Tessellation::Sokoban)?;
 
         for (idx, direction) in [
             Direction::Left,

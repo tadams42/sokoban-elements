@@ -44,12 +44,13 @@ impl peginator_generated::PegParserAdvanced<()> for SavedGame {
     dead_code
 )]
 mod peginator_generated {
-    use super::*;
     use peginator::*;
     pub use peginator::{
         IndentedTracer, ParseError, ParseGlobal, ParseSettings, ParseState, ParseTracer, PegParser,
         PegParserAdvanced, PegPosition,
     };
+
+    use super::*;
     #[derive(Default)]
     pub struct ParseCache<'a> {
         _please_dont_complain: std::marker::PhantomData<&'a ()>,

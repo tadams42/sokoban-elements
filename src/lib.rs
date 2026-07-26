@@ -19,13 +19,13 @@
 
 mod direction;
 mod game_board;
-mod game_variant;
 mod piece_id;
 mod plus_id;
 mod puzzle;
 mod rle;
 mod saved_game;
 mod sokoban_plus;
+mod tessellation;
 mod tile;
 mod utilities;
 
@@ -33,7 +33,6 @@ pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
 pub use game_board::{
     BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter, ParsedBoard,
 };
-pub use game_variant::GameVariant;
 pub use piece_id::{
     BoxID, GoalID, MAX_BOXES_COUNT, MAX_PUSHERS_COUNT, PieceIdError, PieceIdErrorKind, PusherID,
 };
@@ -46,4 +45,5 @@ pub use saved_game::{
 pub use sokoban_plus::{
     SokobanPlus, SokobanPlusNotPlayableError, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind,
 };
+pub use tessellation::Tessellation;
 pub use tile::{TileKind, TileShape};

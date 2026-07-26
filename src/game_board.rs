@@ -1,7 +1,7 @@
 use std::iter::FusedIterator;
 use std::ops::{Index, IndexMut};
 
-use crate::{GameVariant, TileKind};
+use crate::{Tessellation, TileKind};
 
 mod errors;
 mod parser;
@@ -19,7 +19,7 @@ use parsing_octoban::OctobanBoardParser;
 use parsing_sokoban::SokobanBoardParser;
 use parsing_trioban::TriobanBoardParser;
 
-/// Parsed game board for some [GameVariant](crate::GameVariant).
+/// Parsed game board for some [Tessellation](crate::Tessellation).
 ///
 /// Encapsulates game board as 2D matrix of [TileKind](crate::TileKind).
 ///
@@ -67,7 +67,7 @@ use parsing_trioban::TriobanBoardParser;
 /// ]
 /// .join("\n");
 ///
-/// let mut board = GameBoard::parsed(&board_text, GameVariant::Sokoban)?;
+/// let mut board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
 ///
 /// assert_eq!(board.width(), 19);
 /// assert_eq!(board.height(), 11);
@@ -96,19 +96,19 @@ use parsing_trioban::TriobanBoardParser;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameBoard {
     data:         ParsedBoard,
-    game_variant: GameVariant,
+    tessellation: Tessellation,
 }
 
 impl GameBoard {
-    pub fn new(width: usize, height: usize, variant: GameVariant) -> Self {
+    pub fn new(width: usize, height: usize, tessellation: Tessellation) -> Self {
         let row = vec![TileKind::Floor; width];
         Self {
-            data:         std::iter::repeat_n(row, height).collect(),
-            game_variant: variant,
+            data: std::iter::repeat_n(row, height).collect(),
+            tessellation,
         }
     }
 
-    /// Parses board string in context of given [GameVariant].
+    /// Parses board string in context of given [Tessellation].
     ///
     /// # Examples
     ///
@@ -133,7 +133,7 @@ impl GameBoard {
     /// ]
     /// .join("\n");
     ///
-    /// let board = GameBoard::parsed(&board_text, GameVariant::Sokoban)?;
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
     /// #     Ok(())
     /// # }
     /// ```
@@ -175,20 +175,22 @@ impl GameBoard {
     /// ```
     ///
     /// - [RLE grammar](../static.files/sokoban-files/img/rle_grammar.svg)
-    pub fn parsed(printed_board: &str, variant: GameVariant) -> Result<Self, BoardSyntaxError> {
+    pub fn parsed(
+        printed_board: &str, tessellation: Tessellation,
+    ) -> Result<Self, BoardSyntaxError> {
         Ok(Self {
-            data:         match variant {
-                GameVariant::Sokoban => SokobanBoardParser::parse(printed_board),
-                GameVariant::Hexoban => HexobanBoardParser::parse(printed_board),
-                GameVariant::Trioban => TriobanBoardParser::parse(printed_board),
-                GameVariant::Octoban => OctobanBoardParser::parse(printed_board),
+            data: match tessellation {
+                Tessellation::Sokoban => SokobanBoardParser::parse(printed_board),
+                Tessellation::Hexoban => HexobanBoardParser::parse(printed_board),
+                Tessellation::Trioban => TriobanBoardParser::parse(printed_board),
+                Tessellation::Octoban => OctobanBoardParser::parse(printed_board),
             }?,
-            game_variant: variant,
+            tessellation,
         })
     }
 
     pub fn parsed_from_tiles(
-        data: &[TileKind], width: usize, height: usize, variant: GameVariant,
+        data: &[TileKind], width: usize, height: usize, tessellation: Tessellation,
     ) -> Result<Self, BoardSyntaxError> {
         if data.len() != width * height {
             return Err(BoardSyntaxError::new(
@@ -210,17 +212,17 @@ impl GameBoard {
         }
 
         Ok(Self {
-            data:         body,
-            game_variant: variant,
+            data: body,
+            tessellation,
         })
     }
 
     pub fn printed(&self, visible_floor: bool) -> String {
-        match self.game_variant {
-            GameVariant::Sokoban => SokobanBoardParser::print(&self.data, visible_floor),
-            GameVariant::Trioban => TriobanBoardParser::print(&self.data, visible_floor),
-            GameVariant::Hexoban => HexobanBoardParser::print(&self.data, visible_floor),
-            GameVariant::Octoban => OctobanBoardParser::print(&self.data, visible_floor),
+        match self.tessellation {
+            Tessellation::Sokoban => SokobanBoardParser::print(&self.data, visible_floor),
+            Tessellation::Trioban => TriobanBoardParser::print(&self.data, visible_floor),
+            Tessellation::Hexoban => HexobanBoardParser::print(&self.data, visible_floor),
+            Tessellation::Octoban => OctobanBoardParser::print(&self.data, visible_floor),
         }
     }
 
@@ -267,7 +269,7 @@ impl GameBoard {
     /// ```rust
     /// use sokoban_files::*;
     ///
-    /// let board = GameBoard::new(3, 2, GameVariant::Sokoban);
+    /// let board = GameBoard::new(3, 2, Tessellation::Sokoban);
     ///
     /// let positions: Vec<(usize, usize)> = board.iter().map(|(position, _)| position).collect();
     ///
@@ -276,20 +278,20 @@ impl GameBoard {
     pub fn iter(&self) -> GameBoardIter<'_> { GameBoardIter::new(self) }
 
     pub fn reverse_rows(&mut self) {
-        match self.game_variant {
-            GameVariant::Sokoban => SokobanBoardParser::reverse_rows(&mut self.data),
-            GameVariant::Trioban => TriobanBoardParser::reverse_rows(&mut self.data),
-            GameVariant::Hexoban => HexobanBoardParser::reverse_rows(&mut self.data),
-            GameVariant::Octoban => OctobanBoardParser::reverse_rows(&mut self.data),
+        match self.tessellation {
+            Tessellation::Sokoban => SokobanBoardParser::reverse_rows(&mut self.data),
+            Tessellation::Trioban => TriobanBoardParser::reverse_rows(&mut self.data),
+            Tessellation::Hexoban => HexobanBoardParser::reverse_rows(&mut self.data),
+            Tessellation::Octoban => OctobanBoardParser::reverse_rows(&mut self.data),
         }
     }
 
     pub fn reverse_columns(&mut self) {
-        match self.game_variant {
-            GameVariant::Sokoban => SokobanBoardParser::reverse_columns(&mut self.data),
-            GameVariant::Trioban => TriobanBoardParser::reverse_columns(&mut self.data),
-            GameVariant::Hexoban => HexobanBoardParser::reverse_columns(&mut self.data),
-            GameVariant::Octoban => OctobanBoardParser::reverse_columns(&mut self.data),
+        match self.tessellation {
+            Tessellation::Sokoban => SokobanBoardParser::reverse_columns(&mut self.data),
+            Tessellation::Trioban => TriobanBoardParser::reverse_columns(&mut self.data),
+            Tessellation::Hexoban => HexobanBoardParser::reverse_columns(&mut self.data),
+            Tessellation::Octoban => OctobanBoardParser::reverse_columns(&mut self.data),
         }
     }
 
@@ -305,8 +307,8 @@ impl GameBoard {
             return;
         }
 
-        match self.game_variant {
-            GameVariant::Sokoban => {
+        match self.tessellation {
+            Tessellation::Sokoban => {
                 SokobanBoardParser::resize(
                     &mut self.data,
                     cols_left,
@@ -315,7 +317,7 @@ impl GameBoard {
                     rows_bottom,
                 )
             }
-            GameVariant::Trioban => {
+            Tessellation::Trioban => {
                 TriobanBoardParser::resize(
                     &mut self.data,
                     cols_left,
@@ -324,7 +326,7 @@ impl GameBoard {
                     rows_bottom,
                 )
             }
-            GameVariant::Hexoban => {
+            Tessellation::Hexoban => {
                 HexobanBoardParser::resize(
                     &mut self.data,
                     cols_left,
@@ -333,7 +335,7 @@ impl GameBoard {
                     rows_bottom,
                 )
             }
-            GameVariant::Octoban => {
+            Tessellation::Octoban => {
                 OctobanBoardParser::resize(
                     &mut self.data,
                     cols_left,
@@ -347,11 +349,11 @@ impl GameBoard {
 
     /// Removes all "outer" rows and columns that are floor-only.
     pub fn trim(&mut self) {
-        match self.game_variant {
-            GameVariant::Sokoban => SokobanBoardParser::trim(&mut self.data),
-            GameVariant::Trioban => TriobanBoardParser::trim(&mut self.data),
-            GameVariant::Hexoban => HexobanBoardParser::trim(&mut self.data),
-            GameVariant::Octoban => OctobanBoardParser::trim(&mut self.data),
+        match self.tessellation {
+            Tessellation::Sokoban => SokobanBoardParser::trim(&mut self.data),
+            Tessellation::Trioban => TriobanBoardParser::trim(&mut self.data),
+            Tessellation::Hexoban => HexobanBoardParser::trim(&mut self.data),
+            Tessellation::Octoban => OctobanBoardParser::trim(&mut self.data),
         }
     }
 }
@@ -524,7 +526,7 @@ mod tests {
     }
 
     fn board() -> Result<GameBoard, BoardSyntaxError> {
-        GameBoard::parsed(&board_text(), GameVariant::Sokoban)
+        GameBoard::parsed(&board_text(), Tessellation::Sokoban)
     }
 
     #[test]
@@ -539,7 +541,8 @@ mod tests {
 
     #[test]
     fn it_pads_short_rows_to_board_width() -> Result<(), BoardSyntaxError> {
-        let board = GameBoard::parsed(&["###", "#@#####", "###"].join("\n"), GameVariant::Sokoban)?;
+        let board =
+            GameBoard::parsed(&["###", "#@#####", "###"].join("\n"), Tessellation::Sokoban)?;
 
         assert_eq!(board.width(), 7);
         assert_eq!(board.height(), 3);
@@ -580,7 +583,7 @@ mod tests {
                 .all(|line| line.chars().count() == board.width())
         );
         assert_eq!(
-            GameBoard::parsed(&printed, GameVariant::Sokoban)?,
+            GameBoard::parsed(&printed, Tessellation::Sokoban)?,
             board,
             "printing with visible floor must round trip"
         );
@@ -633,7 +636,7 @@ mod tests {
 
     #[test]
     fn it_iterates_tiles_in_row_major_order() -> Result<(), BoardSyntaxError> {
-        let small = GameBoard::new(3, 2, GameVariant::Sokoban);
+        let small = GameBoard::new(3, 2, Tessellation::Sokoban);
         let positions: Vec<(usize, usize)> = small.iter().map(|(position, _)| position).collect();
 
         assert_eq!(positions, vec![(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]);
@@ -675,7 +678,7 @@ mod tests {
 
     #[test]
     fn when_board_is_empty_it_iterates_nothing() -> Result<(), BoardSyntaxError> {
-        let board = GameBoard::parsed("", GameVariant::Sokoban)?;
+        let board = GameBoard::parsed("", Tessellation::Sokoban)?;
 
         assert_eq!(board.width(), 0);
         assert_eq!(board.height(), 0);
@@ -707,21 +710,21 @@ mod tests {
     #[test]
     #[should_panic(expected = "Invalid GameBoard index")]
     fn it_panics_when_x_and_y_are_out_of_bounds() {
-        let board = GameBoard::new(3, 3, GameVariant::Sokoban);
+        let board = GameBoard::new(3, 3, Tessellation::Sokoban);
         let _ = board[(0, board.height())];
     }
 
     #[test]
     #[should_panic(expected = "Invalid GameBoard index")]
     fn it_panics_when_position_is_out_of_bounds() {
-        let board = GameBoard::new(3, 3, GameVariant::Sokoban);
+        let board = GameBoard::new(3, 3, Tessellation::Sokoban);
         let _ = board[board.width() * board.height()];
     }
 
     #[test]
     #[should_panic(expected = "Invalid GameBoard index")]
     fn when_board_is_empty_indexing_by_position_panics() {
-        let board = GameBoard::new(0, 0, GameVariant::Sokoban);
+        let board = GameBoard::new(0, 0, Tessellation::Sokoban);
         let position: usize = 0;
         let _ = board[position];
     }
@@ -748,7 +751,7 @@ mod tests {
                               -----------
                               #######----"};
 
-        let board = GameBoard::parsed(&src, GameVariant::Sokoban)?;
+        let board = GameBoard::parsed(&src, Tessellation::Sokoban)?;
         assert_eq!(board.width(), 11);
         assert_eq!(board.height(), 10);
         assert_eq!(board.printed(true), result);
@@ -792,7 +795,7 @@ mod tests {
                               #######----"};
 
         for src in [src1, src2] {
-            let board = GameBoard::parsed(&src, GameVariant::Sokoban)?;
+            let board = GameBoard::parsed(&src, Tessellation::Sokoban)?;
             assert_eq!(board.width(), 11);
             assert_eq!(board.height(), 6);
             assert_eq!(board.printed(true), result);
@@ -838,7 +841,7 @@ mod tests {
                               #######-------"};
 
         for src in [src1, src2] {
-            let board = GameBoard::parsed(&src, GameVariant::Sokoban)?;
+            let board = GameBoard::parsed(&src, Tessellation::Sokoban)?;
             assert_eq!(board.width(), 14);
             assert_eq!(board.height(), 7);
             assert_eq!(board.printed(true), result);
@@ -878,7 +881,7 @@ mod tests {
                                   #     #########
                                   #######"};
 
-        let mut board = GameBoard::parsed(src, GameVariant::Sokoban)?;
+        let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
 
         board.resize(-2, -3, -2, -3);
 
@@ -920,7 +923,7 @@ mod tests {
                               ------------------------
                               ------------------------"};
 
-        let mut board = GameBoard::parsed(src, GameVariant::Sokoban)?;
+        let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
 
         board.resize(2, 3, 2, 3);
 
@@ -962,7 +965,7 @@ mod tests {
                               ----#-----#########
                               ----#######--------"};
 
-        let mut board = GameBoard::parsed(src, GameVariant::Sokoban)?;
+        let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
 
         board.trim();
 
@@ -999,7 +1002,7 @@ mod tests {
                               ----#---#----------
                               ----#####----------"};
 
-        let mut board = GameBoard::parsed(src, GameVariant::Sokoban)?;
+        let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
 
         board.reverse_rows();
 
@@ -1036,7 +1039,7 @@ mod tests {
                               #########-----#----
                               --------#######----"};
 
-        let mut board = GameBoard::parsed(src, GameVariant::Sokoban)?;
+        let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
 
         board.reverse_columns();
 

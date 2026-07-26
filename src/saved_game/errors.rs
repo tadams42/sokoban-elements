@@ -4,15 +4,15 @@ use std::fmt::{Display, Formatter};
 use peginator::ParseError;
 
 use super::Step;
-use crate::GameVariant;
+use crate::Tessellation;
 
 /// [`std::Error`](std::error::Error) when editing [SavedGame](crate::SavedGame).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SavedGameEditError {
     InvalidStepDirection {
-        input:    Step,
-        variant:  GameVariant,
-        position: usize,
+        input:        Step,
+        tessellation: Tessellation,
+        position:     usize,
     },
 }
 
@@ -21,15 +21,15 @@ impl Display for SavedGameEditError {
         match self {
             Self::InvalidStepDirection {
                 input,
-                variant,
+                tessellation,
                 position,
             } => {
                 write!(
                     f,
-                    "pusher Step at {} with direction {:?} is invalid in context of {:?} game variant",
+                    "pusher Step at {} with direction {:?} is invalid in context of {:?} game tessellation",
                     position,
                     input.direction(),
-                    variant
+                    tessellation
                 )
             }
         }
@@ -43,7 +43,10 @@ impl Error for SavedGameEditError {}
 pub enum SavedGameSyntaxErrorKind {
     RleDecodingFailed,
     ParsingFailed,
-    InvalidStepCharacter { input: char, variant: GameVariant },
+    InvalidStepCharacter {
+        input:        char,
+        tessellation: Tessellation,
+    },
 }
 
 #[derive(Debug)]
@@ -115,11 +118,14 @@ impl Display for SavedGameSyntaxError {
                 )
             }
 
-            SavedGameSyntaxErrorKind::InvalidStepCharacter { input, variant } => {
+            SavedGameSyntaxErrorKind::InvalidStepCharacter {
+                input,
+                tessellation,
+            } => {
                 write!(
                     f,
-                    "{:?} variant doesn't recognize '{}' as valid SavedGame step character",
-                    variant, input
+                    "{:?} tessellation doesn't recognize '{}' as valid SavedGame step character",
+                    tessellation, input
                 )
             }
         }
