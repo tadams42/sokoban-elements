@@ -74,6 +74,14 @@ Any combination of game rules and game grid can also be played in two different 
    Jumping after first pull can be optionally enabled if that helps searching for board
    solution.
 
+## Dev notes
+
+- use `cargo +nightly fmt` to format the code
+- use `cargo check --workspace` and `cargo clippy --no-deps` to lint the code
+- `cargo clippy` skips re-linting files unchanged since the last build (incremental cache); to get a
+  fresh lint of all local source without recompiling dependencies use
+  `cargo clean -p sokoban-files && cargo clippy --no-deps`
+
 [SokobanYASC]: https://sourceforge.net/projects/sokobanyasc/
 [Wikipedia Sokoban rules]: https://en.wikipedia.org/wiki/Sokoban#Rules
 [Sokoban for Windows]: https://www.sourcecode.se/sokoban/

@@ -22,6 +22,7 @@ mod game_board;
 mod game_variant;
 mod piece_id;
 mod plus_id;
+mod puzzle;
 mod rle;
 mod saved_game;
 mod sokoban_plus;
@@ -37,6 +38,7 @@ pub use piece_id::{
     BoxID, GoalID, MAX_BOXES_COUNT, MAX_PUSHERS_COUNT, PieceIdError, PieceIdErrorKind, PusherID,
 };
 pub use plus_id::PlusID;
+pub use puzzle::{Collection, Puzzle};
 pub use saved_game::{
     SavedGame, SavedGameEditError, SavedGameSyntaxError, SavedGameSyntaxErrorKind, SolvingMode,
     Step,
