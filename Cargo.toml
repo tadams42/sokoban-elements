@@ -9,6 +9,7 @@ keywords = ["sokoban", "hexoban", "trioban", "octoban", "multiban"]
 categories = ["games"]
 
 [dependencies]
+itertools = "0.15.0"
 
 [build-dependencies]
 fs_extra = "1.3.0"

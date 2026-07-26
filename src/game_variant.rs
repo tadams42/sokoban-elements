@@ -5,14 +5,14 @@ pub enum GameVariant {
     ///
     /// Game board is grid of squares.
     ///
-    /// Mapping of movement directions to characters:
+    /// [Direction](crate::Direction) <-> character mapping:
     ///
-    /// | Direction | Characters |
-    /// | --------- | ---------- |
-    /// | LEFT      | `l`, `L`   |
-    /// | RIGHT     | `r`, `R`   |
-    /// | UP        | `u`, `U`   |
-    /// | DOWN      | `d`, `D`   |
+    /// | Direction          | Characters |
+    /// | ------------------ | ---------- |
+    /// | `Direction::Left`  | `l`, `L`   |
+    /// | `Direction::Right` | `r`, `R`   |
+    /// | `Direction::Up`    | `u`, `U`   |
+    /// | `Direction::Down`  | `d`, `D`   |
     ///
     /// Example board
     ///
@@ -39,16 +39,16 @@ pub enum GameVariant {
     /// As long as encoding of single board is consistent, all methods handle any scheme
     /// transparently - parsing of board strings 'Just Works ™'.
     ///
-    /// Mapping of movement directions to characters:
+    /// [Direction](crate::Direction) <-> character mapping:
     ///
-    /// | Direction  | Characters |
-    /// | ---------- | ---------- |
-    /// | LEFT       | `l`, `L`   |
-    /// | RIGHT      | `r`, `R`   |
-    /// | NORTH-WEST | `u`, `U`   |
-    /// | SOUTH-WEST | `d`, `D`   |
-    /// | NORTH-EAST | `n`, `N`   |
-    /// | SOUTH-EAST | `s`, `S`   |
+    /// | Direction              | Characters |
+    /// | ---------------------- | ---------- |
+    /// | `Direction::Left`      | `l`, `L`   |
+    /// | `Direction::Right`     | `r`, `R`   |
+    /// | `Direction::NorthWest` | `u`, `U`   |
+    /// | `Direction::SouthWest` | `d`, `D`   |
+    /// | `Direction::NorthEast` | `n`, `N`   |
+    /// | `Direction::SouthEast` | `s`, `S`   |
     ///
     /// Example board
     ///
@@ -63,16 +63,16 @@ pub enum GameVariant {
     ///
     /// ![Trioban movement](../static.files/sokoban-files/img/trioban_am.png)
     ///
-    /// Mapping of movement directions to characters:
+    /// [Direction](crate::Direction) <-> character mapping:
     ///
-    /// | Direction  | Characters |
-    /// | ---------- | ---------- |
-    /// | LEFT       | `l`, `L`   |
-    /// | RIGHT      | `r`, `R`   |
-    /// | NORTH-WEST | `u`, `U`   |
-    /// | SOUTH-WEST | `s`, `S`   |
-    /// | NORTH-EAST | `n`, `N`   |
-    /// | SOUTH-EAST | `d`, `D`   |
+    /// | Direction              | Characters |
+    /// | ---------------------- | ---------- |
+    /// | `Direction::Left`      | `l`, `L`   |
+    /// | `Direction::Right`     | `r`, `R`   |
+    /// | `Direction::NorthWest` | `u`, `U`   |
+    /// | `Direction::SouthWest` | `s`, `S`   |
+    /// | `Direction::NorthEast` | `n`, `N`   |
+    /// | `Direction::SouthEast` | `d`, `D`   |
     ///
     /// Example board
     ///
@@ -86,22 +86,23 @@ pub enum GameVariant {
     ///
     /// ![Octoban coordinates](../static.files/sokoban-files/img/octoban_coordinates.png)
     ///
-    /// This game variant allows usage of all 8 directions of movement. Depending on current pusher
-    /// position, some of these directions may not result in successful move or may even be invalid
-    /// (ie. trying to move north-west while standing on square tile).
+    /// This game variant allows usage of all 8 directions of movement from
+    /// [Direction](crate::Direction). Depending on current pusher position, some of these
+    /// directions may not result in successful move or may even be invalid (ie. trying to move
+    /// north-west while standing on square tile).
     ///
-    /// Mapping of movement directions to characters:
+    /// [Direction](crate::Direction) <-> character mapping:
     ///
-    /// | Direction  | Characters |
-    /// | ---------- | ---------- |
-    /// | UP         | `u`, `U`   |
-    /// | NORTH-EAST | `n`, `N`   |
-    /// | RIGHT      | `r`, `R`   |
-    /// | SOUTH-EAST | `e`, `E`   |
-    /// | DOWN       | `d`, `D`   |
-    /// | SOUTH-WEST | `s`, `S`   |
-    /// | LEFT       | `l`, `L`   |
-    /// | NORTH-WEST | `w`, `W`   |
+    /// | Direction              | Characters |
+    /// | ---------------------- | ---------- |
+    /// | `Direction::Up`        | `u`, `U`   |
+    /// | `Direction::NorthEast` | `n`, `N`   |
+    /// | `Direction::Right`     | `r`, `R`   |
+    /// | `Direction::SouthEast` | `e`, `E`   |
+    /// | `Direction::Down`      | `d`, `D`   |
+    /// | `Direction::SouthWest` | `s`, `S`   |
+    /// | `Direction::Left`      | `l`, `L`   |
+    /// | `Direction::NorthWest` | `w`, `W`   |
     ///
     /// Example board
     ///
