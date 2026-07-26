@@ -195,15 +195,21 @@ impl GameBoard {
         }
     }
 
-    pub fn width(&self) -> usize { self.data.len() }
-
-    pub fn height(&self) -> usize {
+    /// Number of board columns.
+    ///
+    /// Returns `0` for empty board.
+    pub fn width(&self) -> usize {
         if self.data.is_empty() {
             0
         } else {
             self.data[0].len()
         }
     }
+
+    /// Number of board rows.
+    ///
+    /// Returns `0` for empty board.
+    pub fn height(&self) -> usize { self.data.len() }
 
     pub fn pushers_count(&self) -> usize {
         self.data
@@ -303,5 +309,18 @@ impl GameBoard {
             GameVariant::Hexoban => HexobanBoardParser::trim(&mut self.data),
             GameVariant::Octoban => OctobanBoardParser::trim(&mut self.data),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_reports_width_and_height_of_non_square_board() {
+        let board = GameBoard::new(3, 2, GameVariant::Sokoban);
+
+        assert_eq!(board.width(), 3);
+        assert_eq!(board.height(), 2);
     }
 }
