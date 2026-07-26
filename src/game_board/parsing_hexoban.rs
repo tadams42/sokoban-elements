@@ -133,7 +133,7 @@ impl HexobanHelper {
                 let (width, _) = Self::width_height(body);
                 if width > 0 {
                     let row = index_y(pos, width);
-                    row % 2 == 0
+                    row.is_multiple_of(2)
                 } else {
                     false
                 }

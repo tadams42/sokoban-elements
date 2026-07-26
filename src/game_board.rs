@@ -502,6 +502,8 @@ impl<'a> IntoIterator for &'a GameBoard {
 
 #[cfg(test)]
 mod tests {
+    use indoc::indoc;
+
     use super::*;
 
     fn board_text() -> String {
@@ -722,5 +724,326 @@ mod tests {
         let board = GameBoard::new(0, 0, GameVariant::Sokoban);
         let position: usize = 0;
         let _ = board[position];
+    }
+
+    #[test]
+    fn it_carefully_preserves_original_newlines() -> Result<(), BoardSyntaxError> {
+        let src: String = [
+            " ##########\n    \n\n",
+            " ## @ *   #\n\n",
+            "##  $ ####\n\n",
+            "# $.+ #\n\n",
+            "#######\n\n",
+        ]
+        .join("");
+
+        let result = indoc! {"-##########
+                              -----------
+                              -----------
+                              -##-@-*---#
+                              -----------
+                              ##--$-####-
+                              -----------
+                              #-$.+-#----
+                              -----------
+                              #######----"};
+
+        let board = GameBoard::parsed(&src, GameVariant::Sokoban)?;
+        assert_eq!(board.width(), 11);
+        assert_eq!(board.height(), 10);
+        assert_eq!(board.printed(true), result);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_correctly_parses_board_with_internal_blank_rows() -> Result<(), BoardSyntaxError> {
+        // ```
+        // ::   The first and the last non-empty square in each row  ::
+        // ::   must be a wall or a box on a goal. An empty interior ::
+        // ::   row is written with at least one "-" or "_".         ::
+        // ```
+        //
+        // Notice that our parser is correct even without that one "-" or "_"
+
+        let src1: String = [
+            " ##########\n    \n",
+            " ## @ *   #\n",
+            "##  $ ####\n",
+            "# $.+ #\n",
+            "#######\n",
+        ]
+        .join("");
+
+        let src2: String = [
+            " ##########\n  - \n",
+            " ## @ *   #\n",
+            "##  $ ####\n",
+            "# $.+ #\n",
+            "#######\n",
+        ]
+        .join("");
+
+        let result = indoc! {"-##########
+                              -----------
+                              -##-@-*---#
+                              ##--$-####-
+                              #-$.+-#----
+                              #######----"};
+
+        for src in [src1, src2] {
+            let board = GameBoard::parsed(&src, GameVariant::Sokoban)?;
+            assert_eq!(board.width(), 11);
+            assert_eq!(board.height(), 6);
+            assert_eq!(board.printed(true), result);
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_parses_rle_encoded_board() -> Result<(), BoardSyntaxError> {
+        // ```
+        // ::   The first and the last non-empty square in each row  ::
+        // ::   must be a wall or a box on a goal. An empty interior ::
+        // ::   row is written with at least one "-" or "_".         ::
+        // ```
+        //
+        // Notice that our parser can go even without that on "-" or "_"
+
+        let src1: String = [
+            " ##########   |",
+            " ## @ *   #|",
+            "##  $ ####|",
+            "# $.+ #|||",
+            "#######   |",
+        ]
+        .join("");
+
+        let src2: String = [
+            " ##########   |",
+            " ## @ *   #|",
+            "##  $ ####|",
+            "# $.+ #|||",
+            "#######   |",
+        ]
+        .join("");
+
+        let result = indoc! {"-##########---
+                              -##-@-*---#---
+                              ##--$-####----
+                              #-$.+-#-------
+                              --------------
+                              --------------
+                              #######-------"};
+
+        for src in [src1, src2] {
+            let board = GameBoard::parsed(&src, GameVariant::Sokoban)?;
+            assert_eq!(board.width(), 14);
+            assert_eq!(board.height(), 7);
+            assert_eq!(board.printed(true), result);
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_it_can_shrink_game_board() -> Result<(), BoardSyntaxError> {
+        let src = indoc! {"------------------------
+                           ------------------------
+                           ------#####-------------
+                           ------#---#-------------
+                           ------#$--#-------------
+                           ----###--$##------------
+                           ----#--$-$-#------------
+                           --###-#-##-#---######---
+                           --#---#-##-#####--..#---
+                           --#-$--$----------..#---
+                           --#####-###-#@##--..#---
+                           ------#-----#########---
+                           ------#######-----------
+                           ------------------------
+                           ------------------------
+                           ------------------------"};
+
+        let result = indoc! {"    #####
+                                  #   #
+                                  #$  #
+                                ###  $##
+                                #  $ $ #
+                              ### # ## #   ######
+                              #   # ## #####  ..#
+                              # $  $          ..#
+                              ##### ### #@##  ..#
+                                  #     #########
+                                  #######"};
+
+        let mut board = GameBoard::parsed(src, GameVariant::Sokoban)?;
+
+        board.resize(-2, -3, -2, -3);
+
+        assert_eq!(board.width(), 19);
+        assert_eq!(board.height(), 11);
+        assert_eq!(board.printed(false), result);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_it_can_enlarge_game_board() -> Result<(), BoardSyntaxError> {
+        let src = indoc! {"    #####
+                               #   #
+                               #$  #
+                             ###  $##
+                             #  $ $ #
+                           ### # ## #   ######
+                           #   # ## #####  ..#
+                           # $  $          ..#
+                           ##### ### #@##  ..#
+                               #     #########
+                               #######"};
+
+        let result = indoc! {"------------------------
+                              ------------------------
+                              ------#####-------------
+                              ------#---#-------------
+                              ------#$--#-------------
+                              ----###--$##------------
+                              ----#--$-$-#------------
+                              --###-#-##-#---######---
+                              --#---#-##-#####--..#---
+                              --#-$--$----------..#---
+                              --#####-###-#@##--..#---
+                              ------#-----#########---
+                              ------#######-----------
+                              ------------------------
+                              ------------------------
+                              ------------------------"};
+
+        let mut board = GameBoard::parsed(src, GameVariant::Sokoban)?;
+
+        board.resize(2, 3, 2, 3);
+
+        assert_eq!(board.width(), 24);
+        assert_eq!(board.height(), 16);
+        assert_eq!(board.printed(true), result);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_trims_empty_outer_rows_and_columns() -> Result<(), BoardSyntaxError> {
+        let src = indoc! {"------------------------
+                           ------------------------
+                           ------#####-------------
+                           ------#---#-------------
+                           ------#$--#-------------
+                           ----###--$##------------
+                           ----#--$-$-#------------
+                           --###-#-##-#---######---
+                           --#---#-##-#####--..#---
+                           --#-$--$----------..#---
+                           --#####-###-#@##--..#---
+                           ------#-----#########---
+                           ------#######-----------
+                           ------------------------
+                           ------------------------
+                           ------------------------"};
+
+        let result = indoc! {"----#####----------
+                              ----#---#----------
+                              ----#$--#----------
+                              --###--$##---------
+                              --#--$-$-#---------
+                              ###-#-##-#---######
+                              #---#-##-#####--..#
+                              #-$--$----------..#
+                              #####-###-#@##--..#
+                              ----#-----#########
+                              ----#######--------"};
+
+        let mut board = GameBoard::parsed(src, GameVariant::Sokoban)?;
+
+        board.trim();
+
+        assert_eq!(board.printed(true), result);
+        assert_eq!(board.width(), 19);
+        assert_eq!(board.height(), 11);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_mirrors_board_up_down() -> Result<(), BoardSyntaxError> {
+        let src = indoc! {"    #####
+                               #   #
+                               #$  #
+                             ###  $##
+                             #  $ $ #
+                           ### # ## #   ######
+                           #   # ## #####  ..#
+                           # $  $          ..#
+                           ##### ### #@##  ..#
+                               #     #########
+                               #######"};
+
+        let result = indoc! {"----#######--------
+                              ----#-----#########
+                              #####-###-#@##--..#
+                              #-$--$----------..#
+                              #---#-##-#####--..#
+                              ###-#-##-#---######
+                              --#--$-$-#---------
+                              --###--$##---------
+                              ----#$--#----------
+                              ----#---#----------
+                              ----#####----------"};
+
+        let mut board = GameBoard::parsed(src, GameVariant::Sokoban)?;
+
+        board.reverse_rows();
+
+        assert_eq!(board.width(), 19);
+        assert_eq!(board.height(), 11);
+        assert_eq!(board.printed(true), result);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_mirrors_board_left_right() -> Result<(), BoardSyntaxError> {
+        let src = indoc! {"    #####
+                               #   #
+                               #$  #
+                             ###  $##
+                             #  $ $ #
+                           ### # ## #   ######
+                           #   # ## #####  ..#
+                           # $  $          ..#
+                           ##### ### #@##  ..#
+                               #     #########
+                               #######"};
+
+        let result = indoc! {"----------#####----
+                              ----------#---#----
+                              ----------#--$#----
+                              ---------##$--###--
+                              ---------#-$-$--#--
+                              ######---#-##-#-###
+                              #..--#####-##-#---#
+                              #..----------$--$-#
+                              #..--##@#-###-#####
+                              #########-----#----
+                              --------#######----"};
+
+        let mut board = GameBoard::parsed(src, GameVariant::Sokoban)?;
+
+        board.reverse_columns();
+
+        assert_eq!(board.width(), 19);
+        assert_eq!(board.height(), 11);
+        assert_eq!(board.printed(true), result);
+
+        Ok(())
     }
 }

@@ -75,7 +75,7 @@ impl ParserCommon {
 /// Tests if `input` contains only characters that are valid in game board strings.
 ///
 /// This method doesn't test if `input` is a valid game board. The only way to do that is
-/// to actually [parse](Puzzle::parsed()) it.
+/// to actually [parse](GameBoard::parsed()) it.
 pub(crate) fn is_board_line(line: &str) -> bool {
     !line
         .chars()
@@ -410,12 +410,6 @@ pub trait BoardResizer {
         }
     }
 
-    /// # Todo
-    ///
-    /// - row and column removal must make sure that they don't remove to 0x0 -> because Size2D can
-    ///   only represent 1x1 minimal board size
-    /// - this maybe is not responsibility of BoardResizer because it works with any sizes (usize)
-    ///   and instead should be responsibility of Puzzle (which it is, but needs test coverage)
     fn resize(
         body: &mut ParsedBoard, cols_left: i8, cols_right: i8, rows_top: i8, rows_bottom: i8,
     ) {

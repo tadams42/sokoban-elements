@@ -1,8 +1,10 @@
-use super::Step;
-use crate::GameVariant;
-use peginator::ParseError;
 use std::error::Error;
 use std::fmt::{Display, Formatter};
+
+use peginator::ParseError;
+
+use super::Step;
+use crate::GameVariant;
 
 /// [`std::Error`](std::error::Error) when editing [SavedGame](crate::SavedGame).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

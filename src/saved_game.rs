@@ -1,9 +1,9 @@
+mod errors;
 mod parser;
 mod parsing_hexoban;
 mod parsing_octoban;
 mod parsing_sokoban;
 mod parsing_trioban;
-mod saved_game_errors;
 mod solving_mode;
 mod step;
 
@@ -12,9 +12,9 @@ mod grammar;
 
 use std::ops::Index;
 
+pub use errors::{SavedGameEditError, SavedGameSyntaxError, SavedGameSyntaxErrorKind};
 use itertools::Itertools;
 use parser::Parser;
-pub use saved_game_errors::{SavedGameEditError, SavedGameSyntaxError, SavedGameSyntaxErrorKind};
 pub use solving_mode::SolvingMode;
 pub use step::Step;
 
