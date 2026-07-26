@@ -125,7 +125,7 @@ pub trait BoardParser {
         .split('\n')
         .map(|s| s.to_string())
         .collect();
-        let max_width = lines.iter().map(|s| s.len()).max().unwrap_or(0);
+        let max_width = lines.iter().map(|s| s.chars().count()).max().unwrap_or(0);
 
         let mut body: ParsedBoard = Vec::with_capacity(lines.len());
         for (row_idx, line) in lines.iter().enumerate() {
@@ -133,6 +133,9 @@ pub trait BoardParser {
             for (col_idx, ch) in line.chars().enumerate() {
                 row.push(Self::tile_kind_from_char(ch, row_idx, col_idx)?);
             }
+            // Board data is always width-normalized: shorter rows are padded with floor tiles. See
+            // `GameBoard` docs.
+            row.resize(max_width, TileKind::Floor);
             body.push(row);
         }
 

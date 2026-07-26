@@ -33,6 +33,10 @@ use parsing_trioban::TriobanBoardParser;
 /// and goals. When implementing game engines or game solvers, you'll want to validate parsed
 /// `GameBoard` against concrete engine or solver requirement.
 ///
+/// Board data is always width-normalized: all rows have exactly [width()](GameBoard::width())
+/// tiles. Rows shorter than board width are padded with [TileKind::Floor](crate::TileKind::Floor)
+/// when parsing.
+///
 /// [BoxID](crate::BoxID), [GoalID](crate::GoalID), [PusherID](crate::PusherID) and
 /// [PlusID](crate::PlusID) restrict numeric IDs that they can
 /// represent. Having `GameBoard` with more pushers, boxes or goals than these can represent is
@@ -65,6 +69,7 @@ use parsing_trioban::TriobanBoardParser;
 /// # Ok(())
 /// # }
 /// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameBoard {
     data:         ParsedBoard,
     game_variant: GameVariant,
@@ -316,11 +321,86 @@ impl GameBoard {
 mod tests {
     use super::*;
 
-    #[test]
-    fn it_reports_width_and_height_of_non_square_board() {
-        let board = GameBoard::new(3, 2, GameVariant::Sokoban);
+    fn board_text() -> String {
+        [
+            "    #####",
+            "    #   #",
+            "    #$  #",
+            "  ###  $##",
+            "  #  $ $ #",
+            "### # ## #   ######",
+            "#   # ## #####  ..#",
+            "# $  $          ..#",
+            "##### ### #@##  ..#",
+            "    #     #########",
+            "    #######",
+        ]
+        .join("\n")
+    }
 
-        assert_eq!(board.width(), 3);
-        assert_eq!(board.height(), 2);
+    fn board() -> Result<GameBoard, BoardSyntaxError> {
+        GameBoard::parsed(&board_text(), GameVariant::Sokoban)
+    }
+
+    #[test]
+    fn it_reports_width_and_height_of_non_square_board() -> Result<(), BoardSyntaxError> {
+        let board = board()?;
+
+        assert_eq!(board.width(), 19);
+        assert_eq!(board.height(), 11);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_pads_short_rows_to_board_width() -> Result<(), BoardSyntaxError> {
+        let board = GameBoard::parsed(&["###", "#@#####", "###"].join("\n"), GameVariant::Sokoban)?;
+
+        assert_eq!(board.width(), 7);
+        assert_eq!(board.height(), 3);
+        assert!(board.data.iter().all(|row| row.len() == board.width()));
+
+        Ok(())
+    }
+
+    /// Width-normalization pads short rows with floor tiles. Printing without visible floor trims
+    /// them back, so it round trips to original board text. Printing with visible floor renders
+    /// them, so all printed lines have equal length.
+    #[test]
+    fn when_rows_are_padded_only_visible_floor_printing_shows_it() -> Result<(), BoardSyntaxError> {
+        let board = board()?;
+
+        assert_eq!(board.printed(false), board_text());
+
+        let printed = board.printed(true);
+        assert!(
+            printed
+                .split('\n')
+                .all(|line| line.chars().count() == board.width())
+        );
+        assert_eq!(
+            GameBoard::parsed(&printed, GameVariant::Sokoban)?,
+            board,
+            "printing with visible floor must round trip"
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_board_is_resized_rows_stay_width_normalized() -> Result<(), BoardSyntaxError> {
+        let mut board = board()?;
+
+        board.resize(1, -1, 1, -1);
+        assert!(board.data.iter().all(|row| row.len() == board.width()));
+
+        board.trim();
+        assert!(board.data.iter().all(|row| row.len() == board.width()));
+
+        board.reverse_columns();
+        board.reverse_rows();
+        assert!(board.data.iter().all(|row| row.len() == board.width()));
+
+        Ok(())
     }
 }
