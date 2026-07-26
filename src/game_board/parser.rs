@@ -105,6 +105,17 @@ pub(crate) fn index_1d(x: usize, y: usize, width: usize) -> Option<usize> {
     y.checked_mul(width)?.checked_add(x)
 }
 
+/// Asserts the board data invariant that all rows are of equal length.
+///
+/// Board editing primitives rely on it and are only ever reachable through
+/// [GameBoard](crate::GameBoard), which upholds it.
+pub(crate) fn assert_width_normalized(body: &ParsedBoard) {
+    assert!(
+        body.iter().map(|row| row.len()).all_equal(),
+        "expects width-normalized board data"
+    );
+}
+
 pub trait BoardParser {
     fn parse(board: &str) -> Result<ParsedBoard, BoardSyntaxError> {
         if is_blank(board) {
@@ -254,18 +265,12 @@ pub trait BoardPrinter {
 ///   - does it also radically change board?
 pub trait BoardResizer {
     fn width(body: &ParsedBoard) -> usize {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
         if body.is_empty() { 0 } else { body[0].len() }
     }
 
     fn height(body: &ParsedBoard) -> usize {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         body.len()
     }
@@ -281,40 +286,28 @@ pub trait BoardResizer {
     }
 
     fn add_column_left(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
         for row in body {
             row.insert(0, TileKind::Floor);
         }
     }
 
     fn add_column_right(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
         for row in body {
             row.push(TileKind::Floor);
         }
     }
 
     fn remove_row_top(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
         if !body.is_empty() {
             body.remove(0);
         }
     }
 
     fn remove_row_bottom(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
         body.pop();
     }
 
@@ -328,10 +321,7 @@ pub trait BoardResizer {
     }
 
     fn remove_column_right(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
         for row in body {
             row.pop();
         }
@@ -359,10 +349,7 @@ pub trait BoardResizer {
     }
 
     fn trim_right(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
         Self::reverse_columns(body);
         Self::trim_left(body);
         Self::reverse_columns(body);
@@ -393,18 +380,12 @@ pub trait BoardResizer {
     }
 
     fn reverse_rows(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
         body.reverse();
     }
 
     fn reverse_columns(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
         for row in body {
             row.reverse();
         }

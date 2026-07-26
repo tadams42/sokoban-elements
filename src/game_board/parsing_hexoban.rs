@@ -1,8 +1,7 @@
-use itertools::Itertools;
-
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 use super::parser::{
-    BoardParser, BoardPrinter, BoardResizer, ParsedBoard, index_1d, index_x, index_y,
+    BoardParser, BoardPrinter, BoardResizer, ParsedBoard, assert_width_normalized, index_1d,
+    index_x, index_y,
 };
 use crate::TileKind;
 use crate::rle::Rle;
@@ -123,10 +122,7 @@ impl HexobanHelper {
     }
 
     pub fn is_type1(body: &ParsedBoard) -> bool {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         if let Some(pos) = Self::find_rightmost_non_floor(body) {
             if pos > 0 {
@@ -146,10 +142,7 @@ impl HexobanHelper {
     }
 
     pub fn add_column_left(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         for row in body {
             row.insert(0, TileKind::Floor);
@@ -157,10 +150,7 @@ impl HexobanHelper {
     }
 
     pub fn add_column_right(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         for row in body {
             row.push(TileKind::Floor);
@@ -168,10 +158,7 @@ impl HexobanHelper {
     }
 
     pub fn add_row_top(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         let (width, _) = Self::width_height(body);
         if width != 0 {
@@ -180,10 +167,7 @@ impl HexobanHelper {
     }
 
     pub fn remove_column_right(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         if !body.is_empty() && !body[0].is_empty() {
             for row in body {
@@ -193,10 +177,7 @@ impl HexobanHelper {
     }
 
     pub fn reverse_columns(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         for row in body {
             row.reverse();
@@ -204,10 +185,7 @@ impl HexobanHelper {
     }
 
     pub fn remove_row_top(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         if !body.is_empty() {
             body.remove(0);
@@ -215,19 +193,13 @@ impl HexobanHelper {
     }
 
     pub fn remove_row_bottom(body: &mut ParsedBoard) {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         body.pop();
     }
 
     fn find_rightmost_non_floor(body: &ParsedBoard) -> Option<usize> {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         let (width, height) = Self::width_height(body);
 
@@ -253,10 +225,7 @@ impl HexobanHelper {
     }
 
     fn rightmost_finder(body: &ParsedBoard, row_parity: usize) -> Option<usize> {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         let (width, height) = Self::width_height(body);
         let mut x: usize = 0;
@@ -284,10 +253,7 @@ impl HexobanHelper {
 
     #[allow(clippy::needless_range_loop)]
     fn find_first_non_floor(body: &ParsedBoard) -> Option<usize> {
-        assert!(
-            body.iter().map(|row| row.len()).all_equal(),
-            "expects width-normalized board data"
-        );
+        assert_width_normalized(body);
 
         let (width, height) = Self::width_height(body);
 
