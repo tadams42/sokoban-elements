@@ -28,7 +28,7 @@ mod sokoban_plus;
 mod tile;
 mod utilities;
 
-pub use direction::Direction;
+pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
 pub use game_board::{
     BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter, ParsedBoard,
 };
