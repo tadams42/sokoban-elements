@@ -1,0 +1,14 @@
+[package]
+name = "sokoban-files"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["tadams42"]
+readme = "README.md"
+keywords = ["sokoban", "hexoban", "trioban", "octoban", "multiban"]
+categories = ["games"]
+
+[dependencies]
+
+[build-dependencies]
+fs_extra = "1.3.0"
