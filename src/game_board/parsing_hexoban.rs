@@ -299,7 +299,7 @@ impl HexobanHelper {
         let mut y: usize = 0;
         let mut non_floor_found = false;
 
-        for row in 0..width {
+        for row in 0..height {
             if non_floor_found {
                 break;
             }
@@ -407,7 +407,7 @@ impl HexobanHelper {
                 if first_cell_y_parity == 0 {
                     even_row_x_parity = first_cell_x_parity;
                 } else {
-                    even_row_x_parity = (even_row_x_parity + 1) % 2;
+                    even_row_x_parity = (first_cell_x_parity + 1) % 2;
                 }
 
                 odd_row_x_parity = (even_row_x_parity + 1) % 2;
@@ -2037,5 +2037,85 @@ mod tests {
         assert_eq!(HexobanBoardParser::height(&puzzle), reversed_height);
 
         Ok(())
+    }
+
+    #[test]
+    fn it_parses_board_that_is_wider_than_it_is_high() -> Result<(), BoardSyntaxError> {
+        // `find_first_non_floor` used to iterate rows up to board *width*, indexing out of bounds
+        // on any board having more columns than rows and no non floor tile to stop the search.
+        let parsed = HexobanBoardParser::parse("---")?;
+
+        assert_eq!(HexobanBoardParser::width(&parsed), 1);
+        assert_eq!(HexobanBoardParser::height(&parsed), 1);
+        assert_eq!(parsed[0][0], TileKind::Floor);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_finds_first_non_floor_below_row_index_width() -> Result<(), BoardSyntaxError> {
+        // Board is taller than it is wide and everything above row 5 is floor, so searching for
+        // the first non floor tile must not stop at row index == width.
+        let src = [
+            "-----", "-----", "-----", "-----", "-----", "--#--", "-----", "-----",
+        ]
+        .join("\n");
+
+        let parsed = HexobanBoardParser::parse(&src)?;
+
+        assert_eq!(HexobanBoardParser::width(&parsed), 2);
+        assert_eq!(HexobanBoardParser::height(&parsed), 8);
+        assert_eq!(parsed[5][0], TileKind::Wall);
+        assert_eq!(HexobanBoardParser::print(&parsed, true), src);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_derives_row_parities_from_first_non_floor_in_odd_row() -> Result<(), BoardSyntaxError> {
+        // Row parities are derived from the `x` parity of the first non floor tile. When that tile
+        // was in an odd row they used to be derived from the still uninitialized parity value
+        // instead, making every such board an illegal layout.
+        let src = ["---", "--#"].join("\n");
+
+        let parsed = HexobanBoardParser::parse(&src)?;
+
+        assert_eq!(HexobanBoardParser::width(&parsed), 1);
+        assert_eq!(HexobanBoardParser::height(&parsed), 2);
+        assert_eq!(parsed[1][0], TileKind::Wall);
+        assert_eq!(HexobanBoardParser::print(&parsed, true), src);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_round_trips_single_wall_boards_of_every_small_shape() {
+        // Exhaustive guard for both of the above: every shape up to 4x9, with the single wall at
+        // every position in turn. Shapes where the wall sits in an odd row, or below row index
+        // `width`, are the ones that used to fail.
+        for width in 1..5_usize {
+            for height in 1..10_usize {
+                for wall_y in 0..height {
+                    for wall_x in 0..width {
+                        let mut expected: ParsedBoard = std::iter::repeat_n(
+                            std::iter::repeat_n(TileKind::Floor, width).collect::<Vec<TileKind>>(),
+                            height,
+                        )
+                        .collect();
+                        expected[wall_y][wall_x] = TileKind::Wall;
+
+                        let printed = HexobanBoardParser::print(&expected, true);
+                        let parsed = HexobanBoardParser::parse(&printed);
+
+                        assert_eq!(
+                            parsed.as_ref().ok(),
+                            Some(&expected),
+                            "{width}x{height} board with wall at ({wall_x}, {wall_y}) did not \
+                             round trip through\n{printed}\ngot: {parsed:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }
