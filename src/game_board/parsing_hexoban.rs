@@ -1,21 +1,12 @@
 use itertools::Itertools;
 
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
-use super::parser::{BoardParser, BoardPrinter, BoardResizer, ParsedBoard};
+use super::parser::{
+    BoardParser, BoardPrinter, BoardResizer, ParsedBoard, index_1d, index_x, index_y,
+};
 use crate::TileKind;
 use crate::rle::Rle;
 use crate::utilities::is_blank;
-
-#[inline(always)]
-fn index_x(position: usize, width: usize) -> usize { position % width }
-
-#[inline(always)]
-fn index_y(position: usize, width: usize) -> usize { position / width }
-
-fn index_1d(x: usize, y: usize, width: usize) -> Option<usize> {
-    // y * width + x
-    y.checked_mul(width)?.checked_add(x)
-}
 
 struct HexobanHelper {}
 
