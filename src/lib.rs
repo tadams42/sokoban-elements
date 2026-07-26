@@ -17,8 +17,8 @@
     clippy::unwrap_used,
 )]
 
-mod config;
 mod direction;
+mod game_board;
 mod game_variant;
 mod piece_id;
 mod plus_id;
@@ -26,13 +26,14 @@ mod rle;
 mod saved_game;
 mod sokoban_plus;
 mod tile;
+mod utilities;
 
-pub use config::{
-    MAX_BOARD_HEIGHT, MAX_BOARD_SIZE, MAX_BOARD_WIDTH, MAX_BOXES_COUNT, MAX_PUSHERS_COUNT,
-};
 pub use direction::Direction;
+pub use game_board::{BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, ParsedBoard};
 pub use game_variant::GameVariant;
-pub use piece_id::{BoxID, GoalID, PieceIdError, PieceIdErrorKind, PusherID};
+pub use piece_id::{
+    BoxID, GoalID, MAX_BOXES_COUNT, MAX_PUSHERS_COUNT, PieceIdError, PieceIdErrorKind, PusherID,
+};
 pub use plus_id::PlusID;
 pub use saved_game::{
     SavedGame, SavedGameEditError, SavedGameSyntaxError, SavedGameSyntaxErrorKind, SolvingMode,
@@ -41,4 +42,4 @@ pub use saved_game::{
 pub use sokoban_plus::{
     SokobanPlus, SokobanPlusNotPlayableError, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind,
 };
-pub use tile::{Tile, TileKind, TileShape};
+pub use tile::{TileKind, TileShape};

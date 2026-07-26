@@ -1,16 +1,15 @@
-/// Shape of game board [Tile](crate::Tile).
+/// Shape of single game board tile.
 ///
-/// These tiles can have different shapes (ie. in [Hexoban](crate::GameVariant::Hexoban) they are
-/// - hexagons).
+/// In different [GameVariant](crate::GameVariant)s, board tiles have different shapes.
 ///
-/// Shape of the tile can also depend on concrete position on game board.
+/// Shape of board tile can also depend on position of that tile on game board.
 ///
 /// For example, in [Trioban](crate::GameVariant::Trioban), origin of coordinate system is triangle
 /// pointing upwards. Shape of all other triangles depends on orientation of origin and may be
 /// either triangle pointing upwards or triangle pointing downwards.
 ///
 /// In [Octoban](crate::GameVariant::Octoban) variant, board is laid on alternating squares and
-/// octagons. Again, shape of individual tile depends on concrete game board position.
+/// octagons. Again, shape of each tile depends on position of that tile.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TileShape {
     Square,
@@ -20,7 +19,7 @@ pub enum TileShape {
     Octagon,
 }
 
-/// What kind of game element does game board [Tile](crate::Tile) represent?
+/// What kind of game board element is one tile of that board.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default)]
 pub enum TileKind {
     Box,
@@ -33,13 +32,18 @@ pub enum TileKind {
     Wall,
 }
 
-/// Smallest element of game board.
-///
-/// Every game board consists of 2D matrix of `Tile`s.
-///
-/// `Tile` enumerates all puzzle elements: wall, floor, pusher, box and goal.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub struct Tile {
-    pub shape: TileShape,
-    pub kind:  TileKind,
+impl TileKind {
+    pub fn is_wall(&self) -> bool { *self == Self::Wall }
+
+    pub fn has_pusher(&self) -> bool { *self == Self::Pusher || *self == Self::PusherOnGoal }
+
+    pub fn has_box(&self) -> bool { *self == Self::Box || *self == Self::BoxOnGoal }
+
+    pub fn has_goal(&self) -> bool {
+        *self == Self::Goal || *self == Self::BoxOnGoal || *self == Self::PusherOnGoal
+    }
+
+    pub fn is_empty_floor(&self) -> bool { *self == Self::Floor }
+
+    pub fn is_border_element(&self) -> bool { self.is_wall() || self.has_box() }
 }

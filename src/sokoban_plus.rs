@@ -8,8 +8,7 @@ use ahash::AHashMap;
 use itertools::Itertools;
 use regex::Regex;
 
-use crate::config::MAX_BOXES_COUNT;
-use crate::{BoxID, GoalID, PlusID};
+use crate::{BoxID, GoalID, MAX_BOXES_COUNT, PlusID};
 
 /// Data for `Sokoban+` variant of game rules.
 ///

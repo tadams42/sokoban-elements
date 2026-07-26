@@ -1,7 +1,8 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 
-use crate::config::{MAX_BOXES_COUNT, MAX_PUSHERS_COUNT};
+pub const MAX_BOXES_COUNT: u16 = 5000;
+pub const MAX_PUSHERS_COUNT: u16 = 100;
 
 /// Box identifier.
 ///

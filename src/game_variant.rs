@@ -170,4 +170,27 @@ impl GameVariant {
             GameVariant::Hexoban => &HEXOBAN_TILE_SHAPES,
         }
     }
+
+    pub const fn tile_shape_from_pos(&self, x: usize, y: usize) -> TileShape {
+        match self {
+            GameVariant::Hexoban => TileShape::Square,
+            GameVariant::Sokoban => TileShape::Square,
+            GameVariant::Octoban => {
+                let parity = (x + (y % 2)) % 2;
+                if parity == 0 {
+                    TileShape::Octagon
+                } else {
+                    TileShape::Square
+                }
+            }
+            GameVariant::Trioban => {
+                let parity = (x + (y % 2)) % 2;
+                if parity == 0 {
+                    TileShape::TriangleDown
+                } else {
+                    TileShape::TriangleUp
+                }
+            }
+        }
+    }
 }
