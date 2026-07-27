@@ -69,11 +69,24 @@ adding a tessellation means touching every such match.
 **Rows are always width-normalized** — every row has exactly `width()` tiles, with short parsed rows
 padded using `TileKind::Floor`. This is load-bearing, not incidental:
 
-- `BoardResizer` methods `assert!(... .all_equal(), "expects width-normalized board data")`, and
-  they are reachable from public `resize()` / `trim()` / `reverse_columns()`.
+- `BoardResizer` methods call `assert_width_normalized(body)` (`src/game_board/parser.rs`), and they
+  are reachable from public `resize()` / `trim()` / `reverse_columns()`.
 - `Index<usize>` (linear `y * width + x`) relies on it *silently*: `pos % width` is always in range,
   so on ragged data the only bounds check is the row lookup, and an out-of-range column returns the
   **wrong tile** instead of panicking.
+
+**A board with no columns is the empty board** — `width() == 0` if and only if `height() == 0`.
+Width-normalization alone does not give this: N rows of length 0 *are* all equal length, so the
+`assert_width_normalized` checks hold vacuously while every `Index` access panics and `iter()`
+yields nothing. Both clauses together are what make indexing and iteration well defined.
+
+Enforcement is a funnel at the `GameBoard` boundary, not in the resizer primitives: private
+`GameBoard::normalize()` (wrapping `normalize_dimensions` in `parser.rs`) is called by `new()`,
+`parsed()`, `parsed_from_tiles()` and by all four mutators — `resize()`, `trim()`, `reverse_rows()`,
+`reverse_columns()`. **A new `&mut self` method must call it**; that is the one way this leaks, and
+it leaks silently. The primitives are deliberately left free to produce zero-length rows in
+intermediate states — `resize(2, 0, 3, 0)` on an empty board grows it to 3x2 by first adding
+zero-width rows and then widening them, so guarding `add_row_*` would break that.
 
 `GameBoard` supports `Index`/`IndexMut` for both `(x, y)` and linear `usize`, and `iter()` /
 `for .. in &board` yielding row-major `((x, y), TileKind)` pairs. Tiles are returned by copy

@@ -40,6 +40,11 @@ use parsing_trioban::TriobanBoardParser;
 /// tiles. Rows shorter than board width are padded with [TileKind::Floor](crate::TileKind::Floor)
 /// when parsing. This is what makes indexing by linear board position well defined.
 ///
+/// A board with no columns is the empty board: [width()](GameBoard::width()) is zero if and only
+/// if [height()](GameBoard::height()) is zero. Constructing or editing a board in a way that would
+/// leave it with rows of zero length silently produces the empty board instead. There is no error
+/// for this.
+///
 /// [BoxID](crate::BoxID), [GoalID](crate::GoalID), [PusherID](crate::PusherID) and
 /// [PlusID](crate::PlusID) restrict numeric IDs that they can
 /// represent. Having `GameBoard` with more pushers, boxes or goals than these can represent is
@@ -262,7 +267,8 @@ impl GameBoard {
 
     /// Number of board columns.
     ///
-    /// Returns `0` for empty board.
+    /// Returns `0` for empty board. Board width and [height()](GameBoard::height()) are either
+    /// both zero or both greater than zero.
     pub fn width(&self) -> usize {
         if self.data.is_empty() {
             0
@@ -273,7 +279,8 @@ impl GameBoard {
 
     /// Number of board rows.
     ///
-    /// Returns `0` for empty board.
+    /// Returns `0` for empty board. Board height and [width()](GameBoard::width()) are either both
+    /// zero or both greater than zero.
     pub fn height(&self) -> usize { self.data.len() }
 
     pub fn pushers_count(&self) -> usize {
@@ -351,6 +358,9 @@ impl GameBoard {
     /// - If any of parameters is less than zero, then this many rows/columns are removed from game
     ///   board.
     /// - If any of parameters is equal to zero, then neither rows nor columns are added or removed.
+    ///
+    /// Removing more rows or columns than board has empties it: removing all columns removes all
+    /// rows with them. Growing an empty board is order dependent, see `BoardResizer::resize` docs.
     pub fn resize(&mut self, cols_left: i8, cols_right: i8, rows_top: i8, rows_bottom: i8) {
         if cols_left == 0 && cols_right == 0 && rows_top == 0 && rows_bottom == 0 {
             return;
