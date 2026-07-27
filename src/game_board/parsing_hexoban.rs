@@ -1,3 +1,63 @@
+//! [Hexoban](crate::Tessellation::Hexoban) board text and the schemes it is encoded in.
+//!
+//! Hexagonal boards are held as a dense 2D matrix ("internal" form) but written as text
+//! ("external" form) in which only every other character is a board tile, and successive rows are
+//! offset by one character so that hexes interlock:
+//!
+//! ```sok_file_format
+//! -#-#-#-#-     <- even row, tiles in odd columns
+//! --#-----#     <- odd row, tiles in even columns
+//! -#-#-#-#-
+//! ```
+//!
+//! Characters between the tiles are layout, not board content. They must be floor, and
+//! `HexobanHelper::convert_to_internal` returns
+//! [InvalidHexobanLayout](crate::BoardSyntaxErrorKind::InvalidHexobanLayout) when they are not.
+//! That check is what rejects *mixed* encodings, where some rows disagree with the rest about
+//! which columns hold tiles.
+//!
+//! # Which columns hold tiles is not fixed
+//!
+//! It is derived per board, from the position of the first non floor tile, in
+//! `HexobanHelper::pre_process`. Only the *relationship* is fixed: within one board, even rows and
+//! odd rows always use opposite column parities. Both of the following are therefore legal, and
+//! describe the same board:
+//!
+//! ```sok_file_format
+//! -#-#-#-#-#----------     #-#-#-#-#---------
+//! --#-------#---------     -#-------#--------
+//! -#-@-----#----------     #-@-----#---------
+//! ```
+//!
+//! **A board tile may sit in column 0**, as in the right hand board above. Do not write code that
+//! assumes the first column is always layout - `find_first_non_floor` used to skip position
+//! `(0, 0)` and that made board acceptance depend on board content rather than on it's encoding.
+//!
+//! # Scheme names used by the tests
+//!
+//! The `it_parses_scheme_scheme<N>_type<T>` tests encode one and the same puzzle eight ways. The
+//! two numbers are independent, and only `scheme<N>` is about the text:
+//!
+//! | scheme | even row tile columns | odd row tile columns |
+//! | ------ | --------------------- | -------------------- |
+//! | 1, 4   | 1, 3, 5, ...          | 0, 2, 4, ...         |
+//! | 2, 3   | 0, 2, 4, ...          | 1, 3, 5, ...         |
+//!
+//! Within a parity pair the schemes differ only by how many all-layout columns pad the right edge
+//! (`3` tightest, then `2` and `1`, then `4`). That padding is cosmetic - width normalization pads
+//! short rows with floor anyway.
+//!
+//! `type<T>` is a property of the *board*, not of the text: type1 boards have their rightmost tile
+//! in an even row, type2 boards in an odd row. `HexobanHelper::is_type1` tests exactly this, and
+//! `convert_to_external` uses it to decide whether a trailing column has to be dropped.
+//!
+//! # Printing is normalizing
+//!
+//! `convert_to_external` emits one canonical form: tiles of even rows in odd columns, which is
+//! scheme1. All four schemes of one board therefore print back as the same text - verified by the
+//! four `scheme<N>_type1` tests, which encode a single board four ways and assert one shared
+//! printed result. Parse-then-print is the identity on board *content*, not on board *text*.
+
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 use super::parser::{
     BoardParser, BoardPrinter, BoardResizer, ParsedBoard, assert_width_normalized, index_1d,
@@ -251,6 +311,16 @@ impl HexobanHelper {
         }
     }
 
+    /// Position of the first non floor tile in row major order, which is what row parities are
+    /// derived from.
+    ///
+    /// Returns the scheme1 default for an all floor board - there is nothing to derive parities
+    /// from, and every reading of such a board holds the same tiles anyway.
+    ///
+    /// Position `(0, 0)` counts like any other. Skipping it, as this used to, makes acceptance of
+    /// scheme2 boards depend on their content: `"#-#-"` derives parities from the tile in column
+    /// 2 and parses, while `"#-"` finds nothing, falls back to scheme1, and is then rejected for
+    /// holding a tile where scheme1 wants layout. See module docs.
     #[allow(clippy::needless_range_loop)]
     fn find_first_non_floor(body: &ParsedBoard) -> Option<usize> {
         assert_width_normalized(body);
@@ -1097,6 +1167,13 @@ mod tests {
         Ok(())
     }
 
+    /// The eight `scheme<N>_type<T>` tests below are two boards, each written four ways. See
+    /// module docs for what the numbers mean: `scheme<N>` is the text encoding, and schemes 2 and
+    /// 3 put tiles in column 0, so **a board line starting with a tile is legal Hexoban**.
+    /// `type<T>` is a property of the board itself, not of the text.
+    ///
+    /// All four schemes of one board print back as the same canonical text, which is why every
+    /// `type1` test asserts the same `result`, as does every `type2` test.
     #[test]
     fn it_parses_scheme_scheme1_type1() -> Result<(), BoardSyntaxError> {
         let fail_msg = "Failed parsing scheme: 'scheme1_type1'";
