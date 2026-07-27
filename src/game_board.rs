@@ -19,7 +19,35 @@ use parsing_sokoban::SokobanBoardParser;
 use parsing_trioban::TriobanBoardParser;
 
 use crate::utilities::{index_1d, index_x, index_y};
-use crate::{Tessellation, TileKind};
+use crate::{BoxID, GoalID, PlusID, PusherID, SokobanPlus, Tessellation, TileKind};
+
+/// Pusher on game board.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct Pusher {
+    pub id: PusherID,
+    pub x:  usize,
+    pub y:  usize,
+}
+
+/// Box (crate, container) on game board.
+///
+/// Yes, Rust already has a `Box` type.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct Boxbox {
+    pub id:      BoxID,
+    pub x:       usize,
+    pub y:       usize,
+    pub plus_id: Option<PlusID>,
+}
+
+/// Goal on game board.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct Goal {
+    pub id:      GoalID,
+    pub x:       usize,
+    pub y:       usize,
+    pub plus_id: Option<PlusID>,
+}
 
 /// Parsed game board for some [Tessellation](crate::Tessellation).
 ///
@@ -309,6 +337,182 @@ impl GameBoard {
         self.data
             .iter()
             .all(|row| row.iter().all(|tile| *tile == TileKind::Floor))
+    }
+
+    /// All [Pusher] pieces on this board, in row major order.
+    ///
+    /// [PusherID](crate::PusherID) of each piece is assigned by scanning board top to bottom and
+    /// each row left to right, starting from `0`. See [PusherID](crate::PusherID) docs.
+    ///
+    /// Tile with pusher standing on goal ([TileKind::PusherOnGoal](crate::TileKind::PusherOnGoal))
+    /// yields both a `Pusher` here and a [Goal] in [goals()](GameBoard::goals()).
+    ///
+    /// # Errors
+    ///
+    /// [TooManyPushers](crate::BoardSyntaxErrorKind::TooManyPushers) when board has more pushers
+    /// than [PusherID](crate::PusherID) can represent.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), BoardSyntaxError> {
+    /// let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+    ///
+    /// let pushers = board.pushers()?;
+    ///
+    /// assert_eq!(pushers.len(), board.pushers_count());
+    /// assert_eq!(pushers[0].id, PusherID::from(0_u8));
+    /// assert_eq!((pushers[0].x, pushers[0].y), (1, 1));
+    /// #     Ok(())
+    /// # }
+    /// ```
+    pub fn pushers(&self) -> Result<Vec<Pusher>, BoardSyntaxError> {
+        self.iter()
+            .filter(|(_, tile)| tile.has_pusher())
+            .enumerate()
+            .map(|(idx, ((x, y), _))| {
+                let id = PusherID::try_from(idx).map_err(|e| {
+                    BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::TooManyPushers, Some(e))
+                })?;
+
+                Ok(Pusher { id, x, y })
+            })
+            .collect()
+    }
+
+    /// All [Boxbox] pieces on this board, in row major order.
+    ///
+    /// [BoxID](crate::BoxID) of each piece is assigned by scanning board top to bottom and each row
+    /// left to right, starting from `0`. See [BoxID](crate::BoxID) docs.
+    ///
+    /// Tile with box standing on goal ([TileKind::BoxOnGoal](crate::TileKind::BoxOnGoal)) yields
+    /// both a `Boxbox` here and a [Goal] in [goals()](GameBoard::goals()).
+    ///
+    /// `Sokoban+ ID` of each piece is looked up in `sokoban_plus` by assigned
+    /// [BoxID](crate::BoxID). Without `sokoban_plus`, no box gets `Sokoban+ ID`. See
+    /// [SokobanPlus](crate::SokobanPlus).
+    ///
+    /// # Errors
+    ///
+    /// [TooManyBoxes](crate::BoardSyntaxErrorKind::TooManyBoxes) when board has more boxes than
+    /// [BoxID](crate::BoxID) can represent.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), BoardSyntaxError> {
+    /// let board = GameBoard::parsed("#####|#@$*#|#####", Tessellation::Sokoban)?;
+    ///
+    /// let boxes = board.boxes(None)?;
+    ///
+    /// assert_eq!(boxes.len(), board.boxes_count());
+    /// assert_eq!(boxes[0].id, BoxID::from(0_u8));
+    /// assert_eq!((boxes[0].x, boxes[0].y), (2, 1));
+    /// assert_eq!(boxes[0].plus_id, None);
+    ///
+    /// // box standing on goal is both a box and a goal
+    /// assert_eq!((boxes[1].x, boxes[1].y), (3, 1));
+    /// assert_eq!(board.goals(None)?.len(), 1);
+    /// #     Ok(())
+    /// # }
+    /// ```
+    ///
+    /// Reading `Sokoban+ IDs`:
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let board = GameBoard::parsed("#####|#@$*#|#####", Tessellation::Sokoban)?;
+    /// let sokoban_plus = SokobanPlus::parsed("0 42", "42 0")?;
+    ///
+    /// let boxes = board.boxes(Some(&sokoban_plus))?;
+    ///
+    /// assert_eq!(boxes[0].plus_id, None);
+    /// assert_eq!(boxes[1].plus_id, Some(PlusID::new(42)?));
+    /// #     Ok(())
+    /// # }
+    /// ```
+    pub fn boxes(
+        &self, sokoban_plus: Option<&SokobanPlus>,
+    ) -> Result<Vec<Boxbox>, BoardSyntaxError> {
+        self.iter()
+            .filter(|(_, tile)| tile.has_box())
+            .enumerate()
+            .map(|(idx, ((x, y), _))| {
+                let id = BoxID::try_from(idx).map_err(|e| {
+                    BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::TooManyBoxes, Some(e))
+                })?;
+
+                Ok(Boxbox {
+                    id,
+                    x,
+                    y,
+                    plus_id: sokoban_plus.and_then(|plus| plus.get_box_plus_id(id)),
+                })
+            })
+            .collect()
+    }
+
+    /// All [Goal] pieces on this board, in row major order.
+    ///
+    /// [GoalID](crate::GoalID) of each piece is assigned by scanning board top to bottom and each
+    /// row left to right, starting from `0`. See [GoalID](crate::GoalID) docs.
+    ///
+    /// Tiles with box or pusher standing on goal
+    /// ([TileKind::BoxOnGoal](crate::TileKind::BoxOnGoal),
+    /// [TileKind::PusherOnGoal](crate::TileKind::PusherOnGoal)) yield a `Goal` here in addition to
+    /// the piece standing on it.
+    ///
+    /// `Sokoban+ ID` of each piece is looked up in `sokoban_plus` by assigned
+    /// [GoalID](crate::GoalID). Without `sokoban_plus`, no goal gets `Sokoban+ ID`. See
+    /// [SokobanPlus](crate::SokobanPlus).
+    ///
+    /// # Errors
+    ///
+    /// [TooManyGoals](crate::BoardSyntaxErrorKind::TooManyGoals) when board has more goals than
+    /// [GoalID](crate::GoalID) can represent.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), BoardSyntaxError> {
+    /// let board = GameBoard::parsed("#####|#+$.#|#####", Tessellation::Sokoban)?;
+    ///
+    /// let goals = board.goals(None)?;
+    ///
+    /// assert_eq!(goals.len(), board.goals_count());
+    ///
+    /// // pusher standing on goal is both a pusher and a goal
+    /// assert_eq!(goals[0].id, GoalID::from(0_u8));
+    /// assert_eq!((goals[0].x, goals[0].y), (1, 1));
+    /// assert_eq!((goals[1].x, goals[1].y), (3, 1));
+    /// #     Ok(())
+    /// # }
+    /// ```
+    pub fn goals(&self, sokoban_plus: Option<&SokobanPlus>) -> Result<Vec<Goal>, BoardSyntaxError> {
+        self.iter()
+            .filter(|(_, tile)| tile.has_goal())
+            .enumerate()
+            .map(|(idx, ((x, y), _))| {
+                let id = GoalID::try_from(idx).map_err(|e| {
+                    BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::TooManyGoals, Some(e))
+                })?;
+
+                Ok(Goal {
+                    id,
+                    x,
+                    y,
+                    plus_id: sokoban_plus.and_then(|plus| plus.get_goal_plus_id(id)),
+                })
+            })
+            .collect()
     }
 
     /// Row major iterator over `((x, y), tile)` pairs of this board.
@@ -632,6 +836,8 @@ impl<'a> IntoIterator for &'a GameBoard {
 
 #[cfg(test)]
 mod tests {
+    use std::error::Error;
+
     use indoc::indoc;
 
     use super::*;
@@ -845,6 +1051,144 @@ mod tests {
         assert_eq!(board.height(), 0);
         assert!(board.iter().next().is_none());
         assert_eq!(board.iter().len(), 0);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_collects_pieces_matching_the_counters() -> Result<(), BoardSyntaxError> {
+        let board = board()?;
+
+        assert_eq!(board.pushers()?.len(), board.pushers_count());
+        assert_eq!(board.boxes(None)?.len(), board.boxes_count());
+        assert_eq!(board.goals(None)?.len(), board.goals_count());
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_assigns_piece_ids_in_row_major_order() -> Result<(), Box<dyn Error>> {
+        let board = board()?;
+
+        for (idx, pusher) in board.pushers()?.iter().enumerate() {
+            assert_eq!(pusher.id, PusherID::try_from(idx)?);
+            assert!(board[(pusher.x, pusher.y)].has_pusher());
+        }
+
+        let boxes = board.boxes(None)?;
+        for (idx, boxbox) in boxes.iter().enumerate() {
+            assert_eq!(boxbox.id, BoxID::try_from(idx)?);
+            assert!(board[(boxbox.x, boxbox.y)].has_box());
+            assert_eq!(boxbox.plus_id, None);
+        }
+
+        // row major means positions are non decreasing in linear board position
+        let positions: Vec<usize> = boxes.iter().map(|b| b.y * board.width() + b.x).collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]));
+
+        for (idx, goal) in board.goals(None)?.iter().enumerate() {
+            assert_eq!(goal.id, GoalID::try_from(idx)?);
+            assert!(board[(goal.x, goal.y)].has_goal());
+            assert_eq!(goal.plus_id, None);
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_piece_is_on_goal_it_is_both_a_piece_and_a_goal() -> Result<(), BoardSyntaxError> {
+        // '*' is box on goal, '+' is pusher on goal
+        let board = GameBoard::parsed("#######|#-$.+-*#|#######", Tessellation::Sokoban)?;
+
+        let boxes = board.boxes(None)?;
+        let goals = board.goals(None)?;
+        let pushers = board.pushers()?;
+
+        assert_eq!(
+            boxes
+                .iter()
+                .map(|piece| (piece.x, piece.y))
+                .collect::<Vec<_>>(),
+            vec![(2, 1), (6, 1)]
+        );
+        assert_eq!(
+            goals
+                .iter()
+                .map(|piece| (piece.x, piece.y))
+                .collect::<Vec<_>>(),
+            vec![(3, 1), (4, 1), (6, 1)]
+        );
+        assert_eq!(
+            pushers
+                .iter()
+                .map(|piece| (piece.x, piece.y))
+                .collect::<Vec<_>>(),
+            vec![(4, 1)]
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_board_is_empty_it_has_no_pieces() -> Result<(), BoardSyntaxError> {
+        for tessellation in ALL_TESSELLATIONS {
+            let board = GameBoard::new(0, 0, tessellation);
+
+            assert!(board.pushers()?.is_empty());
+            assert!(board.boxes(None)?.is_empty());
+            assert!(board.goals(None)?.is_empty());
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_reads_plus_ids_from_sokoban_plus() -> Result<(), Box<dyn std::error::Error>> {
+        let board = board()?;
+        assert_eq!(board.boxes_count(), 6);
+        assert_eq!(board.goals_count(), 6);
+
+        // '0' means "this piece has no Sokoban+ ID", and pieces past the end of the sequence get
+        // none either
+        let sokoban_plus = SokobanPlus::parsed("1 0 2", "2 0 1")?;
+
+        let boxes = board.boxes(Some(&sokoban_plus))?;
+        let plus_id = |id: u16| PlusID::new(id).ok();
+
+        assert_eq!(
+            boxes.iter().map(|piece| piece.plus_id).collect::<Vec<_>>(),
+            vec![plus_id(1), None, plus_id(2), None, None, None]
+        );
+
+        let goals = board.goals(Some(&sokoban_plus))?;
+        assert_eq!(
+            goals.iter().map(|piece| piece.plus_id).collect::<Vec<_>>(),
+            vec![plus_id(2), None, plus_id(1), None, None, None]
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_board_has_more_pushers_than_pusher_id_can_represent_it_errors()
+    -> Result<(), BoardSyntaxError> {
+        let pushers_count = usize::from(PusherID::MAX) + 1;
+
+        let just_enough = GameBoard::parsed(&"@".repeat(pushers_count), Tessellation::Sokoban)?;
+        assert_eq!(just_enough.pushers()?.len(), pushers_count);
+
+        let one_too_many =
+            GameBoard::parsed(&"@".repeat(pushers_count + 1), Tessellation::Sokoban)?;
+        let result = one_too_many.pushers();
+        assert!(result.is_err(), "one pusher over PusherID::MAX must be an error");
+        if let Err(err) = result {
+            assert!(matches!(err.kind(), BoardSyntaxErrorKind::TooManyPushers));
+            assert!(err.source().is_some(), "cause of TooManyPushers must be preserved");
+            assert!(
+                err.to_string().contains(&pushers_count.to_string()),
+                "error message must state the supported maximum count: {err}"
+            );
+        }
 
         Ok(())
     }

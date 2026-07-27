@@ -32,7 +32,8 @@ mod utilities;
 
 pub use direction::Direction;
 pub use game_board::{
-    BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter, HorizontalEdge, VerticalEdge,
+    BoardSyntaxError, BoardSyntaxErrorKind, Boxbox, GameBoard, GameBoardIter, Goal, HorizontalEdge,
+    Pusher, VerticalEdge,
 };
 pub use io::{
     FileFormat, IoReadError, IoReadErrorKind, IoWriteError, ReaderSettings, WriterSettings,

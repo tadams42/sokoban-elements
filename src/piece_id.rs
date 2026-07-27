@@ -204,6 +204,7 @@ pub enum PieceIdErrorKind {
     InvalidPlusID,
 }
 
+/// Errors when working with [BoxID], [GoalID] and [PusherID].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PieceIdError {
     pub kind:  PieceIdErrorKind,

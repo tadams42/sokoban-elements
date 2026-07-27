@@ -1,6 +1,8 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 
+use crate::{BoxID, GoalID, PusherID};
+
 /// Variants of [BoardSyntaxError].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BoardSyntaxErrorKind {
@@ -25,6 +27,18 @@ pub enum BoardSyntaxErrorKind {
         declared_width:  usize,
         declared_height: usize,
     },
+
+    /// Game board contains more boxes than [BoxID](crate::BoxID) can represent
+    /// (`BoxID::MAX + 1`).
+    TooManyBoxes,
+
+    /// Game board contains more goals than [GoalID](crate::GoalID) can represent
+    /// (`GoalID::MAX + 1`).
+    TooManyGoals,
+
+    /// Game board contains more pushers than [PusherID](crate::PusherID) can represent
+    /// (`PusherID::MAX + 1`).
+    TooManyPushers,
 }
 
 #[derive(Debug)]
@@ -93,6 +107,30 @@ impl Display for BoardSyntaxError {
                     f,
                     "length of input 1D sequence of tiles ({}) doesn't match declared 2D board W x H ({} x {})",
                     input, declared_width, declared_height
+                )
+            }
+
+            BoardSyntaxErrorKind::TooManyBoxes => {
+                write!(
+                    f,
+                    "game board contains more boxes than supported maximum of {}",
+                    u32::from(BoxID::MAX) + 1
+                )
+            }
+
+            BoardSyntaxErrorKind::TooManyGoals => {
+                write!(
+                    f,
+                    "game board contains more goals than supported maximum of {}",
+                    u32::from(GoalID::MAX) + 1
+                )
+            }
+
+            BoardSyntaxErrorKind::TooManyPushers => {
+                write!(
+                    f,
+                    "game board contains more pushers than supported maximum of {}",
+                    u32::from(PusherID::MAX) + 1
                 )
             }
         }
