@@ -90,7 +90,7 @@ impl PuzzleData {
     }
 
     pub fn create_puzzle(
-        &mut self, treat_99_as_plus_id: bool, tessellation: Tessellation,
+        &mut self, legacy_sokoban_plus: bool, tessellation: Tessellation,
     ) -> Result<Puzzle, IoReadError> {
         match GameBoard::parsed(&self.board, tessellation) {
             Ok(board) => {
@@ -107,12 +107,12 @@ impl PuzzleData {
                 mem::swap(&mut puzzle.author, &mut self.author);
                 puzzle.notes = self.notes.iter().map(|num_ln| &num_ln.ln).join("\n");
 
-                let result = if treat_99_as_plus_id {
-                    SokobanPlus::parsed(&self.boxorder, &self.goalorder).map_err(|e| {
+                let result = if legacy_sokoban_plus {
+                    SokobanPlus::parsed_legacy(&self.boxorder, &self.goalorder).map_err(|e| {
                         IoReadError::new_sokoban_plus_syntax_error(self.sokplus_ln_idx, e)
                     })?
                 } else {
-                    SokobanPlus::parsed_legacy(&self.boxorder, &self.goalorder).map_err(|e| {
+                    SokobanPlus::parsed(&self.boxorder, &self.goalorder).map_err(|e| {
                         IoReadError::new_sokoban_plus_syntax_error(self.sokplus_ln_idx, e)
                     })?
                 };
@@ -154,7 +154,7 @@ impl CollectionData {
     }
 
     pub fn create_collection(
-        &mut self, treat_99_as_plus_id: bool,
+        &mut self, legacy_sokoban_plus: bool,
     ) -> Result<Collection, IoReadError> {
         let mut collection = Collection {
             title:      mem::take(&mut self.title),
@@ -169,7 +169,7 @@ impl CollectionData {
 
         for puzzle_data in self.puzzles.iter_mut() {
             let mut puzzle =
-                puzzle_data.create_puzzle(treat_99_as_plus_id, puzzle_data.tessellation)?;
+                puzzle_data.create_puzzle(legacy_sokoban_plus, puzzle_data.tessellation)?;
             for saved_game_data in puzzle_data.saved_games.iter_mut() {
                 let saved_game = saved_game_data.create_saved_game(puzzle_data.tessellation)?;
                 puzzle.saved_games.push(saved_game);

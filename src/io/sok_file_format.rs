@@ -8,7 +8,7 @@ pub use writer::SokWriter;
 #[cfg(test)]
 mod tests {
     use std::fs::File;
-    use std::io::BufReader;
+    use std::io::{BufReader, Cursor};
     use std::path::PathBuf;
 
     use indoc::indoc;
@@ -282,6 +282,38 @@ mod tests {
 
         assert_eq!(original.puzzles.len(), saved.puzzles.len());
         assert_eq!(original.puzzles, saved.puzzles);
+
+        Ok(())
+    }
+
+    /// [ReaderSettings::legacy_sokoban_plus](crate::ReaderSettings) has to reach
+    /// [SokobanPlus::parsed_legacy()](crate::SokobanPlus::parsed_legacy()) and nothing else. No
+    /// fixture carries a `99`, so without this the whole flag is unguarded.
+    #[test]
+    fn it_reads_99_as_a_plus_id_unless_legacy_sokoban_plus_is_set()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let data = indoc! {"
+            #####
+            #@$.#
+            #####
+
+            boxorder: 99 3
+            goalorder: 3 99
+        "};
+
+        let collection = SokReader::new(None, false).read(&mut Cursor::new(data.as_bytes()))?;
+        let sokoban_plus = collection.puzzles[0]
+            .sokoban_plus
+            .as_ref()
+            .expect("Sokoban+");
+        assert_eq!(sokoban_plus.boxorder(), "99 3");
+
+        let collection = SokReader::new(None, true).read(&mut Cursor::new(data.as_bytes()))?;
+        let sokoban_plus = collection.puzzles[0]
+            .sokoban_plus
+            .as_ref()
+            .expect("Sokoban+");
+        assert_eq!(sokoban_plus.boxorder(), "0 3");
 
         Ok(())
     }

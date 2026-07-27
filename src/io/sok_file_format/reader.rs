@@ -23,7 +23,7 @@ use crate::{Collection, Tessellation};
 pub struct SokReader {
     data:                CollectionData,
     notes_parser:        SokNotesTags,
-    treat_99_as_plus_id: bool,
+    legacy_sokoban_plus: bool,
 }
 
 impl FileFormatReader for SokReader {
@@ -34,7 +34,7 @@ impl FileFormatReader for SokReader {
         self.read_and_split(src)?;
         self.parse_title_lines();
         self.parse_notes()?;
-        self.data.create_collection(self.treat_99_as_plus_id)
+        self.data.create_collection(self.legacy_sokoban_plus)
     }
 }
 
@@ -44,9 +44,9 @@ impl SokReader {
     //
     // If provided `tessellation_hint` is [None], these puzzles` will use
     // [Sokoban](Tessellation::Sokoban).
-    pub fn new(tessellation_hint: Option<Tessellation>, treat_99_as_plus_id: bool) -> Self {
+    pub fn new(tessellation_hint: Option<Tessellation>, legacy_sokoban_plus: bool) -> Self {
         Self {
-            treat_99_as_plus_id,
+            legacy_sokoban_plus,
             data: CollectionData::new(tessellation_hint),
             notes_parser: SokNotesTags::new(match tessellation_hint {
                 Some(t) => t,

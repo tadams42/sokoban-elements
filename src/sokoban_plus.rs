@@ -100,11 +100,11 @@ use crate::{BoxID, GoalID, PlusID};
 /// ```
 ///
 /// This deliberately does *not* reuse the textual [boxorder()](SokobanPlus::boxorder()) /
-/// [goalorder()](SokobanPlus::goalorder()) forms. Those are dense and gap preserving too, but they
-/// reserve `99` as a "no ID" marker: a stored [PlusID](crate::PlusID) of `99` exports as `99` and
-/// is then read back as "no ID", surviving only if the caller opts into
-/// [parsed_legacy()](SokobanPlus::parsed_legacy()). The array form has no marker at all - `99` is
-/// an ordinary ID - so it needs no such opt in.
+/// [goalorder()](SokobanPlus::goalorder()) forms, even though those round trip losslessly too. The
+/// text encodes "no `Sokoban+ ID`" as the marker value `0`, and reading it back therefore depends
+/// on which marker convention the reader picks - see
+/// [parsed_legacy()](SokobanPlus::parsed_legacy()). The array form has no marker at all: absence is
+/// `null` and every number is an ordinary ID, so the wire format carries no parse mode decision.
 ///
 /// Both fields may be omitted, trailing `null`s are never written, and unknown fields are rejected.
 /// Deserialization goes through [set_box_plus_id()](SokobanPlus::set_box_plus_id()) /
@@ -182,8 +182,12 @@ impl SokobanPlus {
     ///
     /// Note that [type implementing Sokoban+ ID](crate::PlusID) doesn't allow value `0`. Instead of
     /// using value `0`, `SokobanPlus` uses `None`.
+    ///
+    /// `99` is an ordinary `Sokoban+ ID` here. Some old puzzles used it as a second "no
+    /// `Sokoban+ ID`" marker; to read those, use
+    /// [parsed_legacy()](SokobanPlus::parsed_legacy()).
     pub fn parsed(boxorder: &str, goalorder: &str) -> Result<Self, SokobanPlusSyntaxError> {
-        Self::parsed_impl(boxorder, goalorder, false)
+        Self::parsed_impl(boxorder, goalorder, true)
     }
 
     /// Same as [parsed()](SokobanPlus::parsed()), but with legacy behavior.
@@ -236,7 +240,7 @@ impl SokobanPlus {
     /// use `None`, not `99`. Setting it to `99` will designate `Sokoban+ ID` of 99 to given piece
     /// ID.
     pub fn parsed_legacy(boxorder: &str, goalorder: &str) -> Result<Self, SokobanPlusSyntaxError> {
-        Self::parsed_impl(boxorder, goalorder, true)
+        Self::parsed_impl(boxorder, goalorder, false)
     }
 
     fn parsed_impl(
@@ -315,6 +319,10 @@ impl SokobanPlus {
     /// `SokobanPlus::parsed(&sokoban_plus.boxorder(), &sokoban_plus.goalorder())` reproduces
     /// `sokoban_plus`. The invariant is on the value, not on the string: because trailing
     /// positions are omitted, re-exporting may produce a shorter string than was parsed.
+    ///
+    /// Reading the exported text back with [parsed_legacy()](SokobanPlus::parsed_legacy()) instead
+    /// is lossy for a [PlusID](crate::PlusID) of `99`, which that method reads as "no
+    /// `Sokoban+ ID`".
     pub fn boxorder(&self) -> String {
         let data = Self::pieces_order(&self.boxorder);
         Self::print(&data)
@@ -758,9 +766,11 @@ mod tests {
         Ok(())
     }
 
+    /// Only [parsed_legacy()](SokobanPlus::parsed_legacy()) reads `99` as "no `Sokoban+ ID`";
+    /// [parsed()](SokobanPlus::parsed()) treats it as an ordinary ID.
     #[test]
     fn it_can_handle_legacy_default_plus_id() -> Result<(), SokobanPlusSyntaxError> {
-        let sokoban_plus = SokobanPlus::parsed("99 99 3", "99 3 99")?;
+        let sokoban_plus = SokobanPlus::parsed_legacy("99 99 3", "99 3 99")?;
         assert_eq!(sokoban_plus.boxorder.get(&0), None);
         assert_eq!(sokoban_plus.boxorder.get(&1), None);
         assert_eq!(sokoban_plus.boxorder.get(&2), Some(&3));
@@ -771,7 +781,7 @@ mod tests {
         assert_eq!(sokoban_plus.goalorder.get(&2), None);
         assert_eq!(sokoban_plus.goalorder.get(&3), None);
 
-        let sokoban_plus = SokobanPlus::parsed_legacy("99 99 3", "99 3 99")?;
+        let sokoban_plus = SokobanPlus::parsed("99 99 3", "99 3 99")?;
         assert_eq!(sokoban_plus.boxorder.get(&0), Some(&99));
         assert_eq!(sokoban_plus.boxorder.get(&1), Some(&99));
         assert_eq!(sokoban_plus.boxorder.get(&2), Some(&3));
@@ -781,6 +791,21 @@ mod tests {
         assert_eq!(sokoban_plus.goalorder.get(&1), Some(&3));
         assert_eq!(sokoban_plus.goalorder.get(&2), Some(&99));
         assert_eq!(sokoban_plus.goalorder.get(&3), None);
+
+        Ok(())
+    }
+
+    /// `99` used to be lost by the default parser, making the text round trip lossy for it.
+    #[test]
+    fn when_a_plus_id_is_99_it_round_trips() -> Result<(), Box<dyn std::error::Error>> {
+        let mut sokoban_plus = SokobanPlus::new();
+        sokoban_plus.set_box_plus_id(BoxID::from(1_u8), Some(PlusID::try_from(99_u16)?));
+
+        assert_eq!(sokoban_plus.boxorder(), "0 99");
+        assert_eq!(SokobanPlus::parsed(&sokoban_plus.boxorder(), "")?, sokoban_plus);
+
+        // Reading it as a legacy sequence is the one way to lose it, and that is now opt in.
+        assert!(SokobanPlus::parsed_legacy(&sokoban_plus.boxorder(), "")?.is_empty());
 
         Ok(())
     }
@@ -969,8 +994,9 @@ mod tests {
             Ok(())
         }
 
-        /// `99` is a "no ID" marker in the textual form only. Nothing stops it from being a real
-        /// [PlusID], and the array form carries it as one.
+        /// `99` is a "no ID" marker only for readers that opt into it, via
+        /// [parsed_legacy()](SokobanPlus::parsed_legacy()). The array form has no marker, so it
+        /// always carries `99` as the ordinary [PlusID] it is.
         #[test]
         fn it_preserves_a_plus_id_of_99() -> Result<(), Box<dyn Error>> {
             let mut sokoban_plus = SokobanPlus::new();

@@ -160,9 +160,10 @@ invariants that only their constructors enforce, so each has a hand-written impl
   `solving_mode` (it is recoverable from the leading `[]` jump section). `current_move_idx` is
   `Option` because the moves text can also encode it as `*`. Empty `moves` is the empty forward
   game — `parsed("")` fails, so that case is special-cased.
-- `SokobanPlus` → `{ boxorder, goalorder }` as dense `Vec<Option<PlusID>>`. The text reserves `99`
-  as a "no ID" marker, so a stored `PlusID(99)` reads back as `None` there; the array form has no
-  marker. `pieces_order()` (text) and `dense()` (serde) both expand a sparse map densely and are
+- `SokobanPlus` → `{ boxorder, goalorder }` as dense `Vec<Option<PlusID>>`. The text form round
+  trips losslessly too, but it encodes "no ID" as a marker value (`0`, or `99` under
+  `parsed_legacy()`), so decoding it depends on the reader's marker convention; the array form has
+  no marker. `pieces_order()` (text) and `dense()` (serde) both expand a sparse map densely and are
   kept deliberately separate — a change to one must be mirrored in the other.
 - The four ID newtypes get `serde(try_from = "u16", into = "u16")`, so their bounds are enforced on
   deserialize. A bare `derive` there would silently bypass `MAX_BOXES_COUNT` / `MAX_PUSHERS_COUNT`.
