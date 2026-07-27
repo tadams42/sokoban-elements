@@ -289,25 +289,16 @@ impl FileFormat {
 
     /// [Some] if there exists a [FileFormat] for file extension from `path`, otherwise [None].
     pub fn from_file_extension(path: impl AsRef<Path>) -> Option<Self> {
-        if let Some(ext) = path.as_ref().extension() {
-            let ext = ext.to_ascii_lowercase();
-            if ext == "slc" {
-                Some(Self::SokobanSLC)
-            } else if ext == "xsb" {
-                Some(Self::Xsb)
-            } else if ext == "txt" {
-                Some(Self::Txt)
-            } else if ext == "hsb" {
-                Some(Self::Hsb)
-            } else if ext == "tsb" {
-                Some(Self::Tsb)
-            } else if ext == "sok" {
-                Some(Self::SokobanYASC)
-            } else {
-                None
-            }
-        } else {
-            None
+        let ext = path.as_ref().extension()?.to_ascii_lowercase();
+
+        match ext.to_str()? {
+            Self::SLC_EXT => Some(Self::SokobanSLC),
+            Self::XSB_EXT => Some(Self::Xsb),
+            Self::TXT_EXT => Some(Self::Txt),
+            Self::HSB_EXT => Some(Self::Hsb),
+            Self::TSB_EXT => Some(Self::Tsb),
+            Self::SOK_EXT => Some(Self::SokobanYASC),
+            _ => None,
         }
     }
 
@@ -534,4 +525,43 @@ pub(in crate::io) trait FileFormatWriter {
     ) -> Result<(), IoWriteError>
     where
         W: Write;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all_file_formats() -> Vec<FileFormat> {
+        vec![
+            FileFormat::SokobanYASC,
+            FileFormat::SokobanSLC,
+            FileFormat::Txt,
+            FileFormat::Xsb,
+            FileFormat::Hsb,
+            FileFormat::Tsb,
+        ]
+    }
+
+    /// Guards against a new [FileFormat] gaining an extension that
+    /// [from_file_extension()](FileFormat::from_file_extension()) doesn't know: that lookup fails
+    /// open, returning [None] rather than failing to compile.
+    #[test]
+    fn it_maps_every_file_extension_to_its_format() {
+        for file_format in all_file_formats() {
+            let path = format!("collection.{}", file_format.file_extension());
+
+            assert_eq!(FileFormat::from_file_extension(&path), Some(file_format));
+            assert_eq!(
+                FileFormat::from_file_extension(path.to_uppercase()),
+                Some(file_format)
+            );
+        }
+    }
+
+    #[test]
+    fn when_extension_is_unknown_there_is_no_format() {
+        assert_eq!(FileFormat::from_file_extension("collection.bin"), None);
+        assert_eq!(FileFormat::from_file_extension("collection"), None);
+        assert_eq!(FileFormat::from_file_extension(""), None);
+    }
 }
