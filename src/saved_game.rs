@@ -42,6 +42,29 @@ use crate::Tessellation;
 /// # Ok(())
 /// # }
 /// ```
+///
+/// # Editing
+///
+/// `SavedGame` is not editable in a sense where `Step`s can be added, removed, inserted
+/// or modified. This is by design. This struct is meant for archival purposes, as an
+/// input of Sokoban data writers and as output of Sokoban data readers. Game engines
+/// and solvers will need to use their own structures to track movement history. At the
+/// end of solving session, they may use `SavedGame` to record progress of that session.
+///
+/// # Solution metrics
+///
+/// [SavedGame] implements only those metrics derivable from the step sequence alone:
+/// [moves_count()](crate::SavedGame::moves_count()),
+/// [pushes_count()](crate::SavedGame::pushes_count()) and
+/// [jumps_count()](crate::SavedGame::jumps_count()).
+///
+/// The four "minor" metrics of the standard set - box lines, box changes, pushing sessions and
+/// pusher (player) lines - are deliberately absent, as a set. Pushing sessions and pusher lines
+/// could be computed here, but box changes cannot, and neither can box lines under the reading
+/// where repositioning the pusher does not end a line: both need to know which box each push
+/// moved, and no saved game text format encodes box identity. Since the set is only meaningful
+/// whole, all four belong to a game engine that can replay steps against a board and compute them
+/// consistently.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedGame {
     solving_mode: SolvingMode,
@@ -209,16 +232,7 @@ impl SavedGame {
         let mut is_reverse = false;
 
         for (idx, step) in data.iter().enumerate() {
-            let mut is_jump = false;
-            let mut _box_moved = false;
-
-            match step {
-                Step::Jump(_) => is_jump = true,
-                Step::PushOrPull(_) => _box_moved = true,
-                _ => {}
-            };
-
-            if is_jump {
+            if matches!(step, Step::Jump(_)) {
                 is_reverse = true;
             }
 
@@ -293,18 +307,6 @@ impl SavedGame {
             .filter(|(key, _group)| *key)
             .count()
     }
-
-    /// Straight line box pushes.
-    pub fn box_lines(&self) -> usize { todo!() }
-
-    /// Changing focus from one box to another
-    pub fn box_changes(&self) -> usize { todo!() }
-
-    /// Changing from moving the pusher to pushing the boxes
-    pub fn pushing_sessions(&self) -> usize { todo!() }
-
-    /// Straight line pusher moves
-    pub fn pusher_lines(&self) -> usize { todo!() }
 }
 
 impl Index<usize> for SavedGame {
