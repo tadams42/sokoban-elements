@@ -308,7 +308,6 @@ mod peginator_generated {
         pub fn parse<'a, TT: ParseTracer>(
             state: ParseState<'a>, global: &mut ParseGlobal<TT, ParseCache<'a>, ()>,
         ) -> ParseResult<'a, Parsed> {
-            let mut iterations: usize = 0;
             let mut state = state;
             loop {
                 match ChoiceHelper::new(state.clone())
@@ -336,7 +335,6 @@ mod peginator_generated {
                         break;
                     }
                 }
-                iterations += 1;
             }
             Ok(ParseOk { result: (), state })
         }
@@ -406,7 +404,6 @@ mod peginator_generated {
         pub fn parse<'a, TT: ParseTracer>(
             state: ParseState<'a>, global: &mut ParseGlobal<TT, ParseCache<'a>, ()>,
         ) -> ParseResult<'a, Parsed> {
-            let mut iterations: usize = 0;
             let mut state = state;
             loop {
                 match ChoiceHelper::new(state.clone())
@@ -434,7 +431,6 @@ mod peginator_generated {
                         break;
                     }
                 }
-                iterations += 1;
             }
             Ok(ParseOk { result: (), state })
         }
