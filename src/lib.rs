@@ -30,7 +30,7 @@ mod tessellation;
 mod tile;
 mod utilities;
 
-pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
+pub use direction::Direction;
 pub use game_board::{
     BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter, HorizontalEdge, VerticalEdge,
 };
