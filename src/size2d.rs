@@ -47,8 +47,8 @@ impl From<(u16, u16)> for Size2D {
 impl From<(usize, usize)> for Size2D {
     fn from(value: (usize, usize)) -> Self {
         Self {
-            width:  value.0.into(),
-            height: value.1.into(),
+            width:  value.0,
+            height: value.1,
         }
     }
 }

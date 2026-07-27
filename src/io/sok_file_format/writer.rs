@@ -135,13 +135,13 @@ impl SokWriter {
     where
         W: Write,
     {
-        if let Some(restricted) = self.restrict_tessellation {
-            if restricted != puzzle.board.tessellation() {
-                return Err(IoWriteError::new_variant_not_allowed_error(
-                    puzzle_idx,
-                    puzzle.board.tessellation(),
-                ));
-            }
+        if let Some(restricted) = self.restrict_tessellation
+            && restricted != puzzle.board.tessellation()
+        {
+            return Err(IoWriteError::new_variant_not_allowed_error(
+                puzzle_idx,
+                puzzle.board.tessellation(),
+            ));
         }
 
         if puzzle.board.is_blank() {
@@ -168,25 +168,24 @@ impl SokWriter {
         if !self.suppress_extra {
             let mut written = false;
 
-            if puzzle.board.tessellation() != Tessellation::Sokoban {
-                if let Some(s) =
+            if puzzle.board.tessellation() != Tessellation::Sokoban
+                && let Some(s) =
                     Self::construct_tagged(VARIANT, variant_name(puzzle.board.tessellation()))
-                {
-                    writeln!(dest, "{}", s)?;
-                    written = true;
-                }
+            {
+                writeln!(dest, "{}", s)?;
+                written = true;
             }
 
-            if let Some(sokoban_plus) = &puzzle.sokoban_plus {
-                if !sokoban_plus.is_empty() {
-                    if let Some(s) = Self::construct_tagged(BOXORDER, &sokoban_plus.boxorder()) {
-                        writeln!(dest, "{}", s)?;
-                    }
-                    if let Some(s) = Self::construct_tagged(GOALORDER, &sokoban_plus.goalorder()) {
-                        writeln!(dest, "{}", s)?;
-                    }
-                    written = true;
+            if let Some(sokoban_plus) = &puzzle.sokoban_plus
+                && !sokoban_plus.is_empty()
+            {
+                if let Some(s) = Self::construct_tagged(BOXORDER, &sokoban_plus.boxorder()) {
+                    writeln!(dest, "{}", s)?;
                 }
+                if let Some(s) = Self::construct_tagged(GOALORDER, &sokoban_plus.goalorder()) {
+                    writeln!(dest, "{}", s)?;
+                }
+                written = true;
             }
 
             if write_author {

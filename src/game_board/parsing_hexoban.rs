@@ -292,8 +292,8 @@ impl HexobanHelper {
         let mut cell_found = false;
 
         for row in (row_parity % 2..height).step_by(2) {
-            for col in 0..width {
-                if body[row][col] != TileKind::Floor {
+            for (col, tile) in body[row].iter().enumerate() {
+                if *tile != TileKind::Floor {
                     cell_found = true;
                     if col > x || (col >= x && row > y) {
                         x = col;
