@@ -275,7 +275,7 @@ impl HexobanHelper {
                     break;
                 }
 
-                if body[row][column] != TileKind::Floor && (column > x || row > y) {
+                if body[row][column] != TileKind::Floor {
                     x = column;
                     y = row;
                     non_floor_found = true;
@@ -2089,6 +2089,29 @@ mod tests {
     fn when_input_has_no_columns_parse_returns_empty_board() -> Result<(), BoardSyntaxError> {
         for text in ["|", "3|", "  |  "] {
             assert!(HexobanBoardParser::parse(text)?.is_empty());
+        }
+
+        Ok(())
+    }
+
+    /// Boards below are all scheme2: tiles of even rows sit in even columns, starting at column 0.
+    /// Searching for the first non floor tile used to skip position `(0, 0)`, so whether such a
+    /// board parsed depended on whether it happened to have a *second* tile in the row to derive
+    /// row parities from. `"#-#-"` parsed, `"#-"` did not, even though both use the same scheme.
+    #[test]
+    fn it_parses_board_whose_first_tile_is_in_the_first_column() -> Result<(), BoardSyntaxError> {
+        for (text, width, height) in [
+            ("#-", 1, 1),
+            ("#-#-", 2, 1),
+            ("#-----", 3, 1),
+            ("#---#-", 3, 1),
+            ("#-\n--", 1, 2),
+        ] {
+            let parsed = HexobanBoardParser::parse(text)?;
+
+            assert_eq!(HexobanBoardParser::width(&parsed), width, "parsing {text:?}");
+            assert_eq!(HexobanBoardParser::height(&parsed), height, "parsing {text:?}");
+            assert_eq!(parsed[0][0], TileKind::Wall, "parsing {text:?}");
         }
 
         Ok(())
