@@ -1,7 +1,6 @@
-use std::cmp::Ordering;
-
 use itertools::Itertools;
 
+use super::edges::{HorizontalEdge, VerticalEdge};
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 use crate::TileKind;
 use crate::rle::Rle;
@@ -403,46 +402,42 @@ pub trait BoardResizer {
         }
     }
 
-    /// # Todo
-    ///
-    /// Growing an empty board is order dependent: `resize(2, 0, 3, 0)` yields a 3x2 board (columns
-    /// are added left, *after* rows), while `resize(0, 2, 3, 0)` yields the empty board (columns
-    /// are added right, *before* there are any rows to add them to). Reordering these four loops
-    /// is not a fix on its own - see the trait level `# Todo` on Trioban and Octoban layout
-    /// shifting on top/left operations.
-    fn resize(
-        body: &mut ParsedBoard, cols_left: i8, cols_right: i8, rows_top: i8, rows_bottom: i8,
-    ) {
-        for _ in 0..rows_bottom.abs() {
-            match rows_bottom.cmp(&0) {
-                Ordering::Greater => Self::add_row_bottom(body),
-                Ordering::Less => Self::remove_row_bottom(body),
-                _ => {}
-            };
+    fn add_rows(body: &mut ParsedBoard, edge: HorizontalEdge, count: usize) {
+        for _ in 0..count {
+            match edge {
+                HorizontalEdge::Top => Self::add_row_top(body),
+                HorizontalEdge::Bottom => Self::add_row_bottom(body),
+            }
         }
+    }
 
-        for _ in 0..cols_right.abs() {
-            match cols_right.cmp(&0) {
-                Ordering::Greater => Self::add_column_right(body),
-                Ordering::Less => Self::remove_column_right(body),
-                _ => {}
-            };
+    /// Removing more rows than board has removes all of them.
+    fn remove_rows(body: &mut ParsedBoard, edge: HorizontalEdge, count: usize) {
+        for _ in 0..count.min(Self::height(body)) {
+            match edge {
+                HorizontalEdge::Top => Self::remove_row_top(body),
+                HorizontalEdge::Bottom => Self::remove_row_bottom(body),
+            }
         }
+    }
 
-        for _ in 0..rows_top.abs() {
-            match rows_top.cmp(&0) {
-                Ordering::Greater => Self::add_row_top(body),
-                Ordering::Less => Self::remove_row_top(body),
-                _ => {}
-            };
+    fn add_columns(body: &mut ParsedBoard, edge: VerticalEdge, count: usize) {
+        for _ in 0..count {
+            match edge {
+                VerticalEdge::Left => Self::add_column_left(body),
+                VerticalEdge::Right => Self::add_column_right(body),
+            }
         }
+    }
 
-        for _ in 0..cols_left.abs() {
-            match cols_left.cmp(&0) {
-                Ordering::Greater => Self::add_column_left(body),
-                Ordering::Less => Self::remove_column_left(body),
-                _ => {}
-            };
+    /// Removing more columns than board has removes all of them, leaving rows of zero length.
+    /// [GameBoard](crate::GameBoard) collapses those into the empty board.
+    fn remove_columns(body: &mut ParsedBoard, edge: VerticalEdge, count: usize) {
+        for _ in 0..count.min(Self::width(body)) {
+            match edge {
+                VerticalEdge::Left => Self::remove_column_left(body),
+                VerticalEdge::Right => Self::remove_column_right(body),
+            }
         }
     }
 

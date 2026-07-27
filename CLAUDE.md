@@ -70,7 +70,8 @@ adding a tessellation means touching every such match.
 padded using `TileKind::Floor`. This is load-bearing, not incidental:
 
 - `BoardResizer` methods call `assert_width_normalized(body)` (`src/game_board/parser.rs`), and they
-  are reachable from public `resize()` / `trim()` / `reverse_columns()`.
+  are reachable from the public editing methods (`add_rows()` / `remove_columns()` / `trim()` /
+  `reverse_columns()` and friends).
 - `Index<usize>` (linear `y * width + x`) relies on it *silently*: `pos % width` is always in range,
   so on ragged data the only bounds check is the row lookup, and an out-of-range column returns the
   **wrong tile** instead of panicking.
@@ -82,11 +83,26 @@ yields nothing. Both clauses together are what make indexing and iteration well 
 
 Enforcement is a funnel at the `GameBoard` boundary, not in the resizer primitives: private
 `GameBoard::normalize()` (wrapping `normalize_dimensions` in `parser.rs`) is called by `new()`,
-`parsed()`, `parsed_from_tiles()` and by all four mutators — `resize()`, `trim()`, `reverse_rows()`,
-`reverse_columns()`. **A new `&mut self` method must call it**; that is the one way this leaks, and
-it leaks silently. The primitives are deliberately left free to produce zero-length rows in
-intermediate states — `resize(2, 0, 3, 0)` on an empty board grows it to 3x2 by first adding
-zero-width rows and then widening them, so guarding `add_row_*` would break that.
+`parsed()`, `parsed_from_tiles()` and by every mutator — `add_rows()`, `remove_rows()`,
+`add_columns()`, `remove_columns()`, `trim()`, `reverse_rows()`, `reverse_columns()`. **A new
+`&mut self` method must call it**; that is the one way this leaks, and it leaks silently. The
+primitives themselves are left free to produce zero-length rows in intermediate states, since
+`normalize()` cleans up after the whole call.
+
+### Editing is one edge at a time
+
+There is deliberately no `resize(cols_left, cols_right, rows_top, rows_bottom)`. It existed and was
+removed: with four edges changing in one call, the result depended on the order the four loops
+happened to run in, and some orders collapsed the board to empty while others didn't. The four
+`add_*`/`remove_*` methods take a `HorizontalEdge` (`Top`/`Bottom`, for rows) or a `VerticalEdge`
+(`Left`/`Right`, for columns) plus a `usize` count, so sequencing is the caller's to choose. Two
+consequences worth knowing:
+
+- **Removals saturate.** `remove_rows(Top, 42)` on a 11-row board removes 11, it is not an error.
+  Removing every column removes the rows with it, per the invariant above.
+- **An emptied board cannot be grown back.** Because `normalize()` runs at the end of *each* call,
+  `add_rows` on an empty board produces zero-length rows that are immediately collapsed away, and
+  `add_columns` has no rows to add to. Build a board of a wanted size with `GameBoard::new()`.
 
 `GameBoard` supports `Index`/`IndexMut` for both `(x, y)` and linear `usize`, and `iter()` /
 `for .. in &board` yielding row-major `((x, y), TileKind)` pairs. Tiles are returned by copy

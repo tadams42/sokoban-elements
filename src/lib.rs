@@ -31,7 +31,9 @@ mod tile;
 mod utilities;
 
 pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
-pub use game_board::{BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter};
+pub use game_board::{
+    BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter, HorizontalEdge, VerticalEdge,
+};
 pub use io::{
     FileFormat, IoReadError, IoReadErrorKind, IoWriteError, ReaderSettings, WriterSettings,
 };

@@ -1,3 +1,4 @@
+mod edges;
 mod errors;
 mod parser;
 mod parsing_hexoban;
@@ -8,6 +9,7 @@ mod parsing_trioban;
 use std::iter::FusedIterator;
 use std::ops::{Index, IndexMut};
 
+pub use edges::{HorizontalEdge, VerticalEdge};
 pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 pub(crate) use parser::is_board_line;
 use parser::{BoardParser, BoardPrinter, BoardResizer, ParsedBoard, normalize_dimensions};
@@ -351,57 +353,122 @@ impl GameBoard {
         self.normalize();
     }
 
-    /// Resizes the game board by adding / removing outer rows and columns.
+    /// Adds `count` rows of [TileKind::Floor](crate::TileKind::Floor) to given board edge.
     ///
-    /// - If any of parameters is greater than zero, then this many rows/columns are added to game
-    ///   board.
-    /// - If any of parameters is less than zero, then this many rows/columns are removed from game
-    ///   board.
-    /// - If any of parameters is equal to zero, then neither rows nor columns are added or removed.
+    /// Does nothing to the empty board: a board with no columns can only grow rows of zero length,
+    /// and a board with no columns is the empty board. Construct a board of wanted size with
+    /// [new()](GameBoard::new()) instead.
     ///
-    /// Removing more rows or columns than board has empties it: removing all columns removes all
-    /// rows with them. Growing an empty board is order dependent, see `BoardResizer::resize` docs.
-    pub fn resize(&mut self, cols_left: i8, cols_right: i8, rows_top: i8, rows_bottom: i8) {
-        if cols_left == 0 && cols_right == 0 && rows_top == 0 && rows_bottom == 0 {
-            return;
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// let mut board = GameBoard::new(3, 2, Tessellation::Sokoban);
+    ///
+    /// board.add_rows(HorizontalEdge::Top, 2);
+    ///
+    /// assert_eq!(board.width(), 3);
+    /// assert_eq!(board.height(), 4);
+    /// ```
+    pub fn add_rows(&mut self, edge: HorizontalEdge, count: usize) {
+        match self.tessellation {
+            Tessellation::Sokoban => SokobanBoardParser::add_rows(&mut self.data, edge, count),
+            Tessellation::Trioban => TriobanBoardParser::add_rows(&mut self.data, edge, count),
+            Tessellation::Hexoban => HexobanBoardParser::add_rows(&mut self.data, edge, count),
+            Tessellation::Octoban => OctobanBoardParser::add_rows(&mut self.data, edge, count),
         }
+        self.normalize();
+    }
 
+    /// Removes `count` rows from given board edge.
+    ///
+    /// Removing more rows than board has empties it.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// let mut board = GameBoard::new(3, 2, Tessellation::Sokoban);
+    ///
+    /// board.remove_rows(HorizontalEdge::Bottom, 1);
+    /// assert_eq!(board.height(), 1);
+    ///
+    /// // removing more rows than there are empties the board
+    /// board.remove_rows(HorizontalEdge::Bottom, 42);
+    /// assert_eq!(board.width(), 0);
+    /// assert_eq!(board.height(), 0);
+    /// ```
+    pub fn remove_rows(&mut self, edge: HorizontalEdge, count: usize) {
+        match self.tessellation {
+            Tessellation::Sokoban => SokobanBoardParser::remove_rows(&mut self.data, edge, count),
+            Tessellation::Trioban => TriobanBoardParser::remove_rows(&mut self.data, edge, count),
+            Tessellation::Hexoban => HexobanBoardParser::remove_rows(&mut self.data, edge, count),
+            Tessellation::Octoban => OctobanBoardParser::remove_rows(&mut self.data, edge, count),
+        }
+        self.normalize();
+    }
+
+    /// Adds `count` columns of [TileKind::Floor](crate::TileKind::Floor) to given board edge.
+    ///
+    /// Does nothing to the empty board, which has no rows to add columns to. Construct a board of
+    /// wanted size with [new()](GameBoard::new()) instead.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// let mut board = GameBoard::new(3, 2, Tessellation::Sokoban);
+    ///
+    /// board.add_columns(VerticalEdge::Right, 4);
+    ///
+    /// assert_eq!(board.width(), 7);
+    /// assert_eq!(board.height(), 2);
+    /// ```
+    pub fn add_columns(&mut self, edge: VerticalEdge, count: usize) {
+        match self.tessellation {
+            Tessellation::Sokoban => SokobanBoardParser::add_columns(&mut self.data, edge, count),
+            Tessellation::Trioban => TriobanBoardParser::add_columns(&mut self.data, edge, count),
+            Tessellation::Hexoban => HexobanBoardParser::add_columns(&mut self.data, edge, count),
+            Tessellation::Octoban => OctobanBoardParser::add_columns(&mut self.data, edge, count),
+        }
+        self.normalize();
+    }
+
+    /// Removes `count` columns from given board edge.
+    ///
+    /// Removing all columns empties the board: rows are removed with them, because a board with no
+    /// columns is the empty board.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// let mut board = GameBoard::new(3, 2, Tessellation::Sokoban);
+    ///
+    /// board.remove_columns(VerticalEdge::Left, 1);
+    /// assert_eq!(board.width(), 2);
+    ///
+    /// board.remove_columns(VerticalEdge::Left, 2);
+    /// assert_eq!(board.width(), 0);
+    /// assert_eq!(board.height(), 0);
+    /// ```
+    pub fn remove_columns(&mut self, edge: VerticalEdge, count: usize) {
         match self.tessellation {
             Tessellation::Sokoban => {
-                SokobanBoardParser::resize(
-                    &mut self.data,
-                    cols_left,
-                    cols_right,
-                    rows_top,
-                    rows_bottom,
-                )
+                SokobanBoardParser::remove_columns(&mut self.data, edge, count)
             }
             Tessellation::Trioban => {
-                TriobanBoardParser::resize(
-                    &mut self.data,
-                    cols_left,
-                    cols_right,
-                    rows_top,
-                    rows_bottom,
-                )
+                TriobanBoardParser::remove_columns(&mut self.data, edge, count)
             }
             Tessellation::Hexoban => {
-                HexobanBoardParser::resize(
-                    &mut self.data,
-                    cols_left,
-                    cols_right,
-                    rows_top,
-                    rows_bottom,
-                )
+                HexobanBoardParser::remove_columns(&mut self.data, edge, count)
             }
             Tessellation::Octoban => {
-                OctobanBoardParser::resize(
-                    &mut self.data,
-                    cols_left,
-                    cols_right,
-                    rows_top,
-                    rows_bottom,
-                )
+                OctobanBoardParser::remove_columns(&mut self.data, edge, count)
             }
         }
         self.normalize();
@@ -786,7 +853,10 @@ mod tests {
     fn when_board_is_resized_rows_stay_width_normalized() -> Result<(), BoardSyntaxError> {
         let mut board = board()?;
 
-        board.resize(1, -1, 1, -1);
+        board.add_columns(VerticalEdge::Left, 1);
+        board.remove_columns(VerticalEdge::Right, 1);
+        board.add_rows(HorizontalEdge::Top, 1);
+        board.remove_rows(HorizontalEdge::Bottom, 1);
         assert_invariant(&board);
 
         board.trim();
@@ -975,7 +1045,10 @@ mod tests {
 
         let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
 
-        board.resize(-2, -3, -2, -3);
+        board.remove_columns(VerticalEdge::Left, 2);
+        board.remove_columns(VerticalEdge::Right, 3);
+        board.remove_rows(HorizontalEdge::Top, 2);
+        board.remove_rows(HorizontalEdge::Bottom, 3);
 
         assert_eq!(board.width(), 19);
         assert_eq!(board.height(), 11);
@@ -1017,7 +1090,10 @@ mod tests {
 
         let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
 
-        board.resize(2, 3, 2, 3);
+        board.add_columns(VerticalEdge::Left, 2);
+        board.add_columns(VerticalEdge::Right, 3);
+        board.add_rows(HorizontalEdge::Top, 2);
+        board.add_rows(HorizontalEdge::Bottom, 3);
 
         assert_eq!(board.width(), 24);
         assert_eq!(board.height(), 16);
@@ -1204,39 +1280,70 @@ mod tests {
     }
 
     #[test]
-    fn when_resize_removes_all_columns_board_becomes_empty() -> Result<(), BoardSyntaxError> {
-        // More columns removed than there are, so removal runs past board edge.
+    fn when_all_columns_are_removed_board_becomes_empty() -> Result<(), BoardSyntaxError> {
+        // Asking to remove more columns than there are removes all of them, and a board with no
+        // columns is the empty board, so it's rows go too.
         let mut removed_right = board()?;
-        removed_right.resize(0, -20, 0, 0);
+        removed_right.remove_columns(VerticalEdge::Right, 20);
         assert_empty(&removed_right);
 
         let mut removed_left = board()?;
-        removed_left.resize(-20, 0, 0, 0);
+        removed_left.remove_columns(VerticalEdge::Left, 20);
         assert_empty(&removed_left);
 
         Ok(())
     }
 
     #[test]
-    fn when_resize_removes_all_rows_board_becomes_empty() -> Result<(), BoardSyntaxError> {
-        // Rows are removed first and columns added back to a board that has none left.
+    fn when_all_rows_are_removed_board_becomes_empty() -> Result<(), BoardSyntaxError> {
+        let mut removed_bottom = board()?;
+        removed_bottom.remove_rows(HorizontalEdge::Bottom, 11);
+        assert_empty(&removed_bottom);
+
+        // asking for more rows than there are is not an error either
+        let mut removed_top = board()?;
+        removed_top.remove_rows(HorizontalEdge::Top, 42);
+        assert_empty(&removed_top);
+
+        Ok(())
+    }
+
+    /// Each editing call leaves a valid board behind, so a board emptied by one call cannot be
+    /// grown by the next: there are no rows to add columns to, and rows added to a board with no
+    /// columns are of zero length, which is the empty board again.
+    ///
+    /// This is the trade for editing one edge at a time. Build a board of wanted size with
+    /// [GameBoard::new()] instead.
+    #[test]
+    fn when_board_is_emptied_by_editing_it_cannot_be_grown_back() -> Result<(), BoardSyntaxError> {
         let mut board = board()?;
-        board.resize(0, 0, 3, -11);
+
+        board.remove_columns(VerticalEdge::Right, 20);
+        assert_empty(&board);
+
+        board.add_columns(VerticalEdge::Left, 2);
+        assert_empty(&board);
+
+        board.add_rows(HorizontalEdge::Top, 3);
         assert_empty(&board);
 
         Ok(())
     }
 
     #[test]
-    fn when_all_columns_are_removed_and_added_back_board_is_blank() -> Result<(), BoardSyntaxError>
-    {
-        // Rows survive removal of all columns, so this is a blank board, not an empty one.
+    fn when_one_column_is_left_board_can_still_grow() -> Result<(), BoardSyntaxError> {
+        // Stopping one column short of empty keeps the rows, so the board can still be grown.
         let mut board = board()?;
-        board.resize(2, -20, 0, 0);
+
+        board.remove_columns(VerticalEdge::Right, 18);
+        assert_eq!(board.width(), 1);
+        assert_eq!(board.height(), 11);
+
+        board.add_columns(VerticalEdge::Left, 1);
+        board.add_rows(HorizontalEdge::Top, 2);
 
         assert_eq!(board.width(), 2);
-        assert_eq!(board.height(), 11);
-        assert!(board.is_blank());
+        assert_eq!(board.height(), 13);
         assert_invariant(&board);
 
         Ok(())
@@ -1278,13 +1385,13 @@ mod tests {
             board.reverse_columns();
             assert_empty(&board);
 
-            board.resize(-1, -1, -1, -1);
+            board.remove_rows(HorizontalEdge::Top, 1);
+            board.remove_columns(VerticalEdge::Left, 1);
             assert_empty(&board);
 
-            // Growing an empty board is order dependent, so this asserts the invariant rather
-            // than any concrete size. See `BoardResizer::resize` docs.
-            board.resize(1, 1, 1, 1);
-            assert_invariant(&board);
+            board.add_rows(HorizontalEdge::Top, 1);
+            board.add_columns(VerticalEdge::Left, 1);
+            assert_empty(&board);
         }
     }
 }

@@ -569,6 +569,7 @@ impl BoardPrinter for HexobanBoardParser {
 mod tests {
     use indoc::indoc;
 
+    use super::super::edges::{HorizontalEdge, VerticalEdge};
     use super::*;
 
     #[test]
@@ -623,7 +624,8 @@ mod tests {
         let old_width = HexobanBoardParser::width(&puzzle);
         let old_height = HexobanBoardParser::height(&puzzle);
 
-        HexobanBoardParser::resize(&mut puzzle, 0, 5, 0, 5);
+        HexobanBoardParser::add_columns(&mut puzzle, VerticalEdge::Right, 5);
+        HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 5);
 
         assert_eq!(HexobanBoardParser::width(&puzzle), old_width + 5);
         assert_eq!(HexobanBoardParser::height(&puzzle), old_height + 5);
@@ -645,7 +647,8 @@ mod tests {
 
         let old_height = HexobanBoardParser::height(&puzzle);
 
-        HexobanBoardParser::resize(&mut puzzle, 0, -3, 0, -3);
+        HexobanBoardParser::remove_columns(&mut puzzle, VerticalEdge::Right, 3);
+        HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 3);
 
         assert_eq!(HexobanBoardParser::width(&puzzle), 7);
         assert_eq!(HexobanBoardParser::height(&puzzle), old_height - 3);
@@ -2204,7 +2207,10 @@ mod tests {
         HexobanBoardParser::reverse_columns(&mut board);
         HexobanBoardParser::reverse_rows(&mut board);
         HexobanBoardParser::trim(&mut board);
-        HexobanBoardParser::resize(&mut board, 1, 1, -1, -1);
+        HexobanBoardParser::add_rows(&mut board, HorizontalEdge::Top, 1);
+        HexobanBoardParser::add_columns(&mut board, VerticalEdge::Left, 1);
+        HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Bottom, 1);
+        HexobanBoardParser::remove_columns(&mut board, VerticalEdge::Right, 1);
 
         Ok(())
     }
