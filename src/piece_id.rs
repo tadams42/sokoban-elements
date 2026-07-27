@@ -32,7 +32,18 @@ const MAX_PUSHERS_COUNT: u16 = 512;
 /// [movement_vs_transfer_01]: ../static.files/sokoban-files/img/movement_vs_transfer_01.png
 /// [movement_vs_transfer_02]: ../static.files/sokoban-files/img/movement_vs_transfer_02.png
 /// [movement_vs_transfer_03]: ../static.files/sokoban-files/img/movement_vs_transfer_03.png
+///
+/// # Serde
+///
+/// With the `serde` feature, this serializes as a bare integer and deserializes through
+/// [TryFrom](std::convert::TryFrom), so the `BoxID::MAX` bound is enforced on the way in. The same
+/// applies to [GoalID], [PusherID] and [PlusID](crate::PlusID).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "u16", into = "u16")
+)]
 pub struct BoxID(u16);
 
 /// Goal identifier.
@@ -41,6 +52,11 @@ pub struct BoxID(u16);
 ///
 /// It can't be larger than `GoalID::MAX`.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "u16", into = "u16")
+)]
 pub struct GoalID(u16);
 
 /// Pusher identifier.
@@ -49,6 +65,11 @@ pub struct GoalID(u16);
 ///
 /// It can't be larger than `PusherID::MAX`.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "u16", into = "u16")
+)]
 pub struct PusherID(u16);
 
 macro_rules! implement_piece_id_construct_from_int {
@@ -449,5 +470,49 @@ mod tests {
         assert!(PusherID::from(0) != 1_isize);
 
         Ok(())
+    }
+
+    #[cfg(feature = "serde")]
+    mod serde {
+        use std::error::Error;
+
+        use super::*;
+
+        #[test]
+        fn it_serializes_as_a_bare_integer() -> Result<(), Box<dyn Error>> {
+            assert_eq!(serde_json::to_string(&BoxID::from(42_u8))?, "42");
+            assert_eq!(serde_json::to_string(&GoalID::from(42_u8))?, "42");
+            assert_eq!(serde_json::to_string(&PusherID::from(42_u8))?, "42");
+
+            assert_eq!(serde_json::from_str::<BoxID>("42")?, BoxID::from(42_u8));
+            assert_eq!(serde_json::from_str::<GoalID>("42")?, GoalID::from(42_u8));
+            assert_eq!(serde_json::from_str::<PusherID>("42")?, PusherID::from(42_u8));
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_rejects_ids_out_of_range() {
+            assert!(serde_json::from_str::<BoxID>(&MAX_BOXES_COUNT.to_string()).is_err());
+            assert!(serde_json::from_str::<GoalID>(&MAX_BOXES_COUNT.to_string()).is_err());
+            assert!(serde_json::from_str::<PusherID>(&MAX_PUSHERS_COUNT.to_string()).is_err());
+
+            assert!(serde_json::from_str::<BoxID>("65536").is_err());
+            assert!(serde_json::from_str::<BoxID>("-1").is_err());
+        }
+
+        #[test]
+        fn it_accepts_the_largest_legal_id() -> Result<(), Box<dyn Error>> {
+            assert_eq!(
+                serde_json::from_str::<BoxID>(&BoxID::MAX.to_string())?,
+                BoxID::try_from(BoxID::MAX)?
+            );
+            assert_eq!(
+                serde_json::from_str::<PusherID>(&PusherID::MAX.to_string())?,
+                PusherID::try_from(PusherID::MAX)?
+            );
+
+            Ok(())
+        }
     }
 }

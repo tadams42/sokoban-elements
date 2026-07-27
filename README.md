@@ -209,6 +209,36 @@ println!("{:?}", reverse_saved_game.solving_mode());
 # }
 ```
 
+## Feature flags
+
+| Feature | Default | Description                                              |
+| ------- | ------- | -------------------------------------------------------- |
+| `serde` | no      | `Serialize` / `Deserialize` for the public types |
+
+```toml
+[dependencies]
+sokoban-files = { version = "0.1", features = ["serde"] }
+```
+
+Most types serialize the obvious way. Three do not, because their invariants live in their
+constructors rather than in their fields, and deserialization is routed back through those
+constructors:
+
+| Type          | Wire format                                                                     |
+| ------------- | ------------------------------------------------------------------------------- |
+| `GameBoard`   | `{ "tessellation": .., "board": .. }` - the printed board plus its tessellation  |
+| `SavedGame`   | `{ "tessellation": .., "moves": .., .. }` - printed steps plus metadata           |
+| `SokobanPlus` | `{ "boxorder": [..], "goalorder": [..] }` - one dense slot per piece, `null` when a piece has no `Sokoban+ ID` |
+
+`SavedGame` has no `solving_mode` field: reverse mode is already encoded in the moves text as a
+leading jump section, so the text is the single source of truth. `SokobanPlus` deliberately does
+not reuse its textual `boxorder` / `goalorder` form, which cannot represent interior gaps or a
+`Sokoban+ ID` of `99`. All three reject unknown fields.
+
+These formats are part of the public API - changing them is a breaking change. Compact,
+non self-describing formats (`bincode`, `MessagePack`) are supported by construction, but only
+JSON is covered by tests.
+
 [SokobanYASC]: https://sourceforge.net/projects/sokobanyasc/
 [Wikipedia Sokoban rules]: https://en.wikipedia.org/wiki/Sokoban#Rules
 [Sokoban for Windows]: https://www.sourcecode.se/sokoban/

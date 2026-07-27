@@ -65,6 +65,47 @@ use crate::Tessellation;
 /// moved, and no saved game text format encodes box identity. Since the set is only meaningful
 /// whole, all four belong to a game engine that can replay steps against a board and compute them
 /// consistently.
+///
+/// # Serde
+///
+/// With the `serde` feature, `SavedGame` is a map whose steps are the same text a `.sok` file would
+/// carry:
+///
+/// ```json
+/// {
+///   "tessellation": "Sokoban",
+///   "moves": "[]LuR",
+///   "title": "",
+///   "solved_by": "",
+///   "notes": "",
+///   "current_move_idx": 0
+/// }
+/// ```
+///
+/// There is deliberately no `solving_mode` field. [SolvingMode::Reverse] is always encoded in the
+/// text itself as a leading jump section (`[]` when the game does not open with a jump), so the
+/// moves are the single source of truth and no document can declare a mode contradicting its own
+/// steps. A `solving_mode` key is rejected rather than silently ignored, as are all other unknown
+/// fields.
+///
+/// Everything except `tessellation` and `moves` may be omitted. `current_move_idx` is special: the
+/// parser reads it from a `*` marker inside the moves text, so omitting the field keeps whatever
+/// the text says, while providing it overrides that. An empty `moves` string is the empty
+/// [SolvingMode::Forward] game (an empty reverse game prints as `"[]"`).
+///
+/// ```rust
+/// use sokoban_files::*;
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # #[cfg(feature = "serde")] {
+/// let saved_game = SavedGame::parsed("lurd", Tessellation::Sokoban)?;
+///
+/// let json = serde_json::to_string(&saved_game)?;
+/// assert_eq!(serde_json::from_str::<SavedGame>(&json)?, saved_game);
+/// # }
+/// #     Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedGame {
     solving_mode: SolvingMode,
@@ -315,6 +356,78 @@ impl Index<usize> for SavedGame {
     fn index(&self, index: usize) -> &Self::Output { &self.steps[index] }
 }
 
+#[cfg(feature = "serde")]
+mod serde_impl {
+    use serde::de::Error as _;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::{SavedGame, SolvingMode};
+    use crate::Tessellation;
+
+    /// Wire format of [SavedGame]: the printed steps plus the metadata that text can't carry.
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename = "SavedGame", deny_unknown_fields)]
+    struct SavedGameRepr {
+        tessellation: Tessellation,
+        moves:        String,
+
+        #[serde(default)]
+        title: String,
+
+        #[serde(default)]
+        solved_by: String,
+
+        #[serde(default)]
+        notes: String,
+
+        /// `Option` so that an absent field leaves the index the moves text declared with `*`
+        /// intact. Serializing always writes `Some`.
+        #[serde(default)]
+        current_move_idx: Option<usize>,
+    }
+
+    impl Serialize for SavedGame {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            SavedGameRepr {
+                tessellation:     self.tessellation,
+                moves:            self.printed_steps(),
+                title:            self.title.clone(),
+                solved_by:        self.solved_by.clone(),
+                notes:            self.notes.clone(),
+                current_move_idx: Some(self.current_move_idx),
+            }
+            .serialize(serializer)
+        }
+    }
+
+    impl<'de> Deserialize<'de> for SavedGame {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let repr = SavedGameRepr::deserialize(deserializer)?;
+
+            let mut retv = if repr.moves.trim().is_empty() {
+                // The printer emits "" only for a forward game with no steps, and the saved game
+                // grammar requires at least one section, so `parsed("")` would fail. An empty
+                // reverse game prints as "[]" and parses normally, so the two stay distinct.
+                SavedGame::from_steps(&[], repr.tessellation, Some(SolvingMode::Forward))
+                    .map_err(D::Error::custom)?
+            } else {
+                // Parsing validates every step against the tessellation and recovers the solving
+                // mode from the leading jump section.
+                SavedGame::parsed(&repr.moves, repr.tessellation).map_err(D::Error::custom)?
+            };
+
+            retv.title = repr.title;
+            retv.solved_by = repr.solved_by;
+            retv.notes = repr.notes;
+            if let Some(current_move_idx) = repr.current_move_idx {
+                retv.current_move_idx = current_move_idx;
+            }
+
+            Ok(retv)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -477,5 +590,149 @@ mod tests {
         assert_eq!(converted, "[l]LuR");
 
         Ok(())
+    }
+
+    #[cfg(feature = "serde")]
+    mod serde {
+        use std::error::Error;
+
+        use super::*;
+
+        fn round_tripped(saved_game: &SavedGame) -> Result<SavedGame, Box<dyn Error>> {
+            let json = serde_json::to_string(saved_game)?;
+
+            Ok(serde_json::from_str::<SavedGame>(&json)?)
+        }
+
+        #[test]
+        fn it_round_trips_through_json() -> Result<(), Box<dyn Error>> {
+            let cases = [
+                (Tessellation::Sokoban, "lurdLURD"),
+                (Tessellation::Hexoban, "llRRddsssSSSnNN"),
+                (Tessellation::Trioban, "nlLNrr"),
+                (Tessellation::Octoban, "lurdLURD"),
+            ];
+
+            for (tessellation, moves) in cases {
+                let saved_game = SavedGame::parsed(moves, tessellation)?;
+
+                assert_eq!(round_tripped(&saved_game)?, saved_game, "{:?}", tessellation);
+            }
+
+            Ok(())
+        }
+
+        /// Pusher selection steps are printed as `{..}` sections and must survive the text form.
+        #[test]
+        fn it_round_trips_pusher_changes() -> Result<(), Box<dyn Error>> {
+            let saved_game = SavedGame::parsed("lur{dllu}rd", Tessellation::Sokoban)?;
+
+            let parsed = round_tripped(&saved_game)?;
+            assert_eq!(parsed, saved_game);
+            assert_eq!(parsed.printed_steps(), "lur{dllu}rd");
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_round_trips_reverse_mode_games() -> Result<(), Box<dyn Error>> {
+            let saved_game = SavedGame::parsed("[l]LuR", Tessellation::Sokoban)?;
+            assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
+
+            let parsed = round_tripped(&saved_game)?;
+            assert_eq!(parsed, saved_game);
+            assert_eq!(parsed.solving_mode(), SolvingMode::Reverse);
+
+            Ok(())
+        }
+
+        /// An empty forward game prints as `""` and an empty reverse game as `"[]"`, so the two
+        /// stay distinguishable even though the parser rejects the empty string.
+        #[test]
+        fn when_game_has_no_steps_solving_mode_still_round_trips() -> Result<(), Box<dyn Error>> {
+            for solving_mode in [SolvingMode::Forward, SolvingMode::Reverse] {
+                let saved_game =
+                    SavedGame::from_steps(&[], Tessellation::Sokoban, Some(solving_mode))?;
+
+                let parsed = round_tripped(&saved_game)?;
+                assert_eq!(parsed, saved_game);
+                assert!(parsed.is_empty());
+                assert_eq!(parsed.solving_mode(), solving_mode);
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_round_trips_metadata() -> Result<(), Box<dyn Error>> {
+            let mut saved_game = SavedGame::parsed("lurd", Tessellation::Sokoban)?;
+            saved_game.title = "Best attempt".to_string();
+            saved_game.solved_by = "Tomislav".to_string();
+            saved_game.notes = "Not really solved".to_string();
+            saved_game.current_move_idx = 3;
+
+            let parsed = round_tripped(&saved_game)?;
+
+            assert_eq!(parsed.title, "Best attempt");
+            assert_eq!(parsed.solved_by, "Tomislav");
+            assert_eq!(parsed.notes, "Not really solved");
+            assert_eq!(parsed.current_move_idx, 3);
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_only_moves_are_given_the_rest_defaults() -> Result<(), Box<dyn Error>> {
+            let saved_game: SavedGame =
+                serde_json::from_str(r#"{"tessellation": "Sokoban", "moves": "lurd"}"#)?;
+
+            assert_eq!(saved_game, SavedGame::parsed("lurd", Tessellation::Sokoban)?);
+
+            Ok(())
+        }
+
+        /// `current_move_idx` is also encoded inside the moves text as `*`, so an absent field must
+        /// not overwrite what the text says.
+        #[test]
+        fn when_current_move_idx_is_absent_the_moves_marker_wins() -> Result<(), Box<dyn Error>> {
+            let saved_game: SavedGame =
+                serde_json::from_str(r#"{"tessellation": "Sokoban", "moves": "lu*rd"}"#)?;
+
+            assert_eq!(saved_game.current_move_idx, 2);
+            assert_eq!(saved_game.len(), 4);
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_current_move_idx_is_given_it_wins() -> Result<(), Box<dyn Error>> {
+            let saved_game: SavedGame = serde_json::from_str(
+                r#"{"tessellation": "Sokoban", "moves": "lu*rd", "current_move_idx": 0}"#,
+            )?;
+
+            assert_eq!(saved_game.current_move_idx, 0);
+
+            Ok(())
+        }
+
+        /// Solving mode is derived from the moves text alone, so a document that also declares it
+        /// must be rejected rather than silently ignored.
+        #[test]
+        fn it_rejects_a_solving_mode_field() {
+            let result = serde_json::from_str::<SavedGame>(
+                r#"{"tessellation": "Sokoban", "moves": "lurd", "solving_mode": "Reverse"}"#,
+            );
+
+            assert!(result.is_err());
+        }
+
+        #[test]
+        fn it_rejects_steps_illegal_for_the_tessellation() {
+            let result = serde_json::from_str::<SavedGame>(
+                r#"{"tessellation": "Sokoban", "moves": "lurdnw"}"#,
+            );
+
+            assert!(result.is_err());
+        }
     }
 }

@@ -2,6 +2,7 @@ use crate::Direction;
 
 /// Single step of a pusher.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Step {
     Move(Direction),
     PushOrPull(Direction),

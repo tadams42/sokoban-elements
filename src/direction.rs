@@ -15,6 +15,7 @@ use std::fmt::{Debug, Display};
 /// enumerates all possible directions.
 #[repr(u8)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Direction {
     Up        = 0,
     NorthEast = 1,

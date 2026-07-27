@@ -90,6 +90,27 @@ use crate::{BoxID, GoalID, PlusID};
 /// #     Ok(())
 /// # }
 /// ```
+///
+/// # Serde
+///
+/// With the `serde` feature, `SokobanPlus` is a pair of dense arrays with one slot per piece and
+/// `null` where a piece has no `Sokoban+ ID`:
+///
+/// ```json
+/// { "boxorder": [1, null, null, 2], "goalorder": [2, null, null, 1] }
+/// ```
+///
+/// This deliberately does *not* reuse the textual [boxorder()](SokobanPlus::boxorder()) /
+/// [goalorder()](SokobanPlus::goalorder()) forms, which cannot represent this type faithfully: they
+/// pad only leading gaps, so interior gaps collapse, and they reserve `99` as a "no ID" marker, so
+/// a stored [PlusID](crate::PlusID) of `99` is not expressible. The array form has no such marker -
+/// `99` is an ordinary ID - and legacy `99` handling stays an explicit opt-in through
+/// [parsed_legacy()](SokobanPlus::parsed_legacy()).
+///
+/// Both fields may be omitted, trailing `null`s are never written, and unknown fields are rejected.
+/// Deserialization goes through [set_box_plus_id()](SokobanPlus::set_box_plus_id()) /
+/// [set_goal_plus_id()](SokobanPlus::set_goal_plus_id()), so piece indexes are bound checked
+/// against [BoxID](crate::BoxID) and [GoalID](crate::GoalID).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SokobanPlus {
     boxorder:  AHashMap<u16, u16>,
@@ -594,6 +615,85 @@ impl Display for SokobanPlusNotPlayableError {
 
 impl Error for SokobanPlusNotPlayableError {}
 
+#[cfg(feature = "serde")]
+mod serde_impl {
+    use ahash::AHashMap;
+    use serde::de::Error as _;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::SokobanPlus;
+    use crate::{BoxID, GoalID, PlusID};
+
+    /// Wire format of [SokobanPlus]: one dense slot per piece, `null` where a piece has no
+    /// `Sokoban+ ID`.
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename = "SokobanPlus", deny_unknown_fields)]
+    struct SokobanPlusRepr {
+        #[serde(default)]
+        boxorder: Vec<Option<PlusID>>,
+
+        #[serde(default)]
+        goalorder: Vec<Option<PlusID>>,
+    }
+
+    /// Expands a sparse id map into a dense sequence, `None` for every unset piece.
+    ///
+    /// Sorted and gap-preserving, unlike the textual `boxorder` / `goalorder` forms, and
+    /// independent of `AHashMap` iteration order.
+    fn dense(data: &AHashMap<u16, u16>) -> Vec<Option<PlusID>> {
+        match data.keys().max() {
+            None => Vec::new(),
+            // `set_box_plus_id()` / `set_goal_plus_id()` are the only insertion points and they
+            // take a `PlusID`, so no stored value can be out of range and `try_from` cannot fail
+            // here. `.ok()` is how `get_box_plus_id()` treats the same value.
+            Some(max_key) => {
+                (0..=*max_key)
+                    .map(|key| {
+                        data.get(&key)
+                            .and_then(|value| PlusID::try_from(*value).ok())
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    impl Serialize for SokobanPlus {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            SokobanPlusRepr {
+                boxorder:  dense(&self.boxorder),
+                goalorder: dense(&self.goalorder),
+            }
+            .serialize(serializer)
+        }
+    }
+
+    impl<'de> Deserialize<'de> for SokobanPlus {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let repr = SokobanPlusRepr::deserialize(deserializer)?;
+
+            let mut retv = SokobanPlus::new();
+
+            // Going through the setters keeps piece indexes bound checked by `BoxID` / `GoalID`,
+            // exactly like parsing the textual form does.
+            for (position, plus_id) in repr.boxorder.into_iter().enumerate() {
+                if plus_id.is_some() {
+                    let box_id = BoxID::try_from(position).map_err(D::Error::custom)?;
+                    retv.set_box_plus_id(box_id, plus_id);
+                }
+            }
+
+            for (position, plus_id) in repr.goalorder.into_iter().enumerate() {
+                if plus_id.is_some() {
+                    let goal_id = GoalID::try_from(position).map_err(D::Error::custom)?;
+                    retv.set_goal_plus_id(goal_id, plus_id);
+                }
+            }
+
+            Ok(retv)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -706,5 +806,153 @@ mod tests {
         assert_eq!(goalorder, "0 0 0 42");
 
         Ok(())
+    }
+
+    #[cfg(feature = "serde")]
+    mod serde {
+        use std::error::Error;
+
+        use super::*;
+
+        fn round_tripped(sokoban_plus: &SokobanPlus) -> Result<SokobanPlus, Box<dyn Error>> {
+            let json = serde_json::to_string(sokoban_plus)?;
+
+            Ok(serde_json::from_str::<SokobanPlus>(&json)?)
+        }
+
+        #[test]
+        fn it_round_trips_through_json() -> Result<(), Box<dyn Error>> {
+            let sokoban_plus = SokobanPlus::parsed("1 4 3 5", "5 3 4 1")?;
+
+            let parsed = round_tripped(&sokoban_plus)?;
+            assert_eq!(parsed, sokoban_plus);
+            assert_eq!(parsed.boxorder(), "1 4 3 5");
+            assert_eq!(parsed.goalorder(), "5 3 4 1");
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_serializes_as_dense_arrays() -> Result<(), Box<dyn Error>> {
+            let mut sokoban_plus = SokobanPlus::new();
+            sokoban_plus.set_box_plus_id(BoxID::from(0_u8), Some(PlusID::new(1)?));
+            sokoban_plus.set_box_plus_id(BoxID::from(3_u8), Some(PlusID::new(2)?));
+
+            assert_eq!(
+                serde_json::to_string(&sokoban_plus)?,
+                r#"{"boxorder":[1,null,null,2],"goalorder":[]}"#
+            );
+
+            Ok(())
+        }
+
+        /// The textual form pads only leading gaps, so an interior gap collapses and shifts every
+        /// later ID. The array form must not.
+        #[test]
+        fn it_preserves_interior_gaps() -> Result<(), Box<dyn Error>> {
+            let mut sokoban_plus = SokobanPlus::new();
+            sokoban_plus.set_box_plus_id(BoxID::from(0_u8), Some(PlusID::new(1)?));
+            sokoban_plus.set_box_plus_id(BoxID::from(3_u8), Some(PlusID::new(2)?));
+
+            let parsed = round_tripped(&sokoban_plus)?;
+
+            assert_eq!(parsed, sokoban_plus);
+            assert_eq!(parsed.get_box_plus_id(BoxID::from(3_u8)), PlusID::new(2).ok());
+            assert_eq!(parsed.get_box_plus_id(BoxID::from(1_u8)), None);
+
+            Ok(())
+        }
+
+        /// `99` is a "no ID" marker in the textual form only. Nothing stops it from being a real
+        /// [PlusID], and the array form carries it as one.
+        #[test]
+        fn it_preserves_a_plus_id_of_99() -> Result<(), Box<dyn Error>> {
+            let mut sokoban_plus = SokobanPlus::new();
+            sokoban_plus.set_box_plus_id(BoxID::from(1_u8), Some(PlusID::new(99)?));
+
+            let parsed = round_tripped(&sokoban_plus)?;
+
+            assert_eq!(parsed, sokoban_plus);
+            assert_eq!(parsed.get_box_plus_id(BoxID::from(1_u8)), PlusID::new(99).ok());
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_sokoban_plus_is_empty_it_round_trips() -> Result<(), Box<dyn Error>> {
+            let sokoban_plus = SokobanPlus::new();
+
+            assert_eq!(
+                serde_json::to_string(&sokoban_plus)?,
+                r#"{"boxorder":[],"goalorder":[]}"#
+            );
+            assert!(round_tripped(&sokoban_plus)?.is_empty());
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_orders_are_absent_they_default_to_empty() -> Result<(), Box<dyn Error>> {
+            let sokoban_plus: SokobanPlus = serde_json::from_str("{}")?;
+
+            assert!(sokoban_plus.is_empty());
+
+            Ok(())
+        }
+
+        /// Output must not depend on `AHashMap` iteration order.
+        #[test]
+        fn it_serializes_deterministically() -> Result<(), Box<dyn Error>> {
+            let sokoban_plus = SokobanPlus::parsed("1 4 3 5 0 2", "5 3 4 1 2 0")?;
+
+            assert_eq!(
+                serde_json::to_string(&sokoban_plus)?,
+                serde_json::to_string(&sokoban_plus)?
+            );
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_rejects_a_plus_id_of_zero() {
+            let result = serde_json::from_str::<SokobanPlus>(r#"{"boxorder": [1, 0]}"#);
+
+            assert!(result.is_err());
+        }
+
+        /// Only the last slot holds an ID, so the piece index is the only thing that can be
+        /// rejected here.
+        #[test]
+        fn it_rejects_piece_indexes_out_of_range() -> Result<(), Box<dyn Error>> {
+            fn boxorder_of_len(len: usize) -> String {
+                let mut slots = std::iter::repeat_n("null", len - 1).chain(std::iter::once("1"));
+
+                format!(r#"{{"boxorder": [{}]}}"#, slots.join(","))
+            }
+
+            let largest_legal = usize::from(BoxID::MAX) + 1;
+
+            let sokoban_plus: SokobanPlus = serde_json::from_str(&boxorder_of_len(largest_legal))?;
+            assert_eq!(
+                sokoban_plus.get_box_plus_id(BoxID::try_from(BoxID::MAX)?),
+                PlusID::new(1).ok()
+            );
+
+            let result = serde_json::from_str::<SokobanPlus>(&boxorder_of_len(largest_legal + 1));
+            let err = result.expect_err("index past BoxID::MAX must be rejected");
+            assert!(
+                err.to_string()
+                    .contains(&(usize::from(BoxID::MAX) + 1).to_string())
+            );
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_rejects_unknown_fields() {
+            let result = serde_json::from_str::<SokobanPlus>(r#"{"boxes": [1, 2]}"#);
+
+            assert!(result.is_err());
+        }
     }
 }

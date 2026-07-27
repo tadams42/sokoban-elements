@@ -35,8 +35,8 @@ use crate::{Collection, Puzzle, Tessellation};
 ///   - with optional metadata
 ///   - with optional saved games
 /// - JSON file format?
-/// - serde?
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum FileFormat {
     /// XML format associated with [Sokoban for Windows](https://www.sourcecode.se/sokoban/index.php).
     ///

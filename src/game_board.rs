@@ -23,6 +23,7 @@ use crate::{BoxID, GoalID, PlusID, PusherID, SokobanPlus, Tessellation, TileKind
 
 /// Pusher on game board.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Pusher {
     pub id: PusherID,
     pub x:  usize,
@@ -33,6 +34,7 @@ pub struct Pusher {
 ///
 /// Yes, Rust already has a `Box` type.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Boxbox {
     pub id:      BoxID,
     pub x:       usize,
@@ -42,6 +44,7 @@ pub struct Boxbox {
 
 /// Goal on game board.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Goal {
     pub id:      GoalID,
     pub x:       usize,
@@ -126,6 +129,34 @@ pub struct Goal {
 /// assert_eq!(board.iter().next(), Some(((0, 0), TileKind::Floor)));
 ///
 /// # Ok(())
+/// # }
+/// ```
+///
+/// # Serde
+///
+/// With the `serde` feature, `GameBoard` is a two field map of the printed board and the
+/// [Tessellation] needed to parse it back:
+///
+/// ```json
+/// { "tessellation": "Sokoban", "board": "#####\n#@$.#\n#####" }
+/// ```
+///
+/// Deserialization goes through [parsed()](GameBoard::parsed()), so a document can never produce a
+/// board that violates the width-normalization invariant. Unknown fields are rejected. The board
+/// text is accepted in any form [parsed()](GameBoard::parsed()) accepts, run-length encoding
+/// included, but is always written out uncompressed with visible floors.
+///
+/// ```rust
+/// use sokoban_files::*;
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # #[cfg(feature = "serde")] {
+/// let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+///
+/// let json = serde_json::to_string(&board)?;
+/// assert_eq!(serde_json::from_str::<GameBoard>(&json)?, board);
+/// # }
+/// #     Ok(())
 /// # }
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -832,6 +863,48 @@ impl<'a> IntoIterator for &'a GameBoard {
     type Item = ((usize, usize), TileKind);
 
     fn into_iter(self) -> Self::IntoIter { self.iter() }
+}
+
+#[cfg(feature = "serde")]
+mod serde_impl {
+    use serde::de::Error as _;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::GameBoard;
+    use crate::Tessellation;
+
+    /// Wire format of [GameBoard]: the printed board plus the [Tessellation] needed to parse it
+    /// back.
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename = "GameBoard", deny_unknown_fields)]
+    struct GameBoardRepr {
+        tessellation: Tessellation,
+        board:        String,
+    }
+
+    impl Serialize for GameBoard {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            // `printed(true)` is mandatory, not cosmetic: with `false`, the default printer trims
+            // trailing `TileKind::Floor` from every row, so board width is lost. It also
+            // guarantees no printed row is blank. Hexoban ignores the flag and always prints
+            // visible floors.
+            GameBoardRepr {
+                tessellation: self.tessellation,
+                board:        self.printed(true),
+            }
+            .serialize(serializer)
+        }
+    }
+
+    impl<'de> Deserialize<'de> for GameBoard {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let repr = GameBoardRepr::deserialize(deserializer)?;
+
+            // Parsing (rather than assembling `data` directly) is what keeps the
+            // width-normalization invariant intact.
+            GameBoard::parsed(&repr.board, repr.tessellation).map_err(D::Error::custom)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1736,6 +1809,157 @@ mod tests {
             board.add_rows(HorizontalEdge::Top, 1);
             board.add_columns(VerticalEdge::Left, 1);
             assert_empty(&board);
+        }
+    }
+
+    #[cfg(feature = "serde")]
+    mod serde {
+        use super::*;
+
+        fn round_tripped(board: &GameBoard) -> Result<GameBoard, Box<dyn Error>> {
+            let json = serde_json::to_string(board)?;
+
+            Ok(serde_json::from_str::<GameBoard>(&json)?)
+        }
+
+        fn assert_round_trips(board: &GameBoard) -> Result<(), Box<dyn Error>> {
+            let parsed = round_tripped(board)?;
+
+            assert_eq!(parsed, *board);
+            assert_eq!(parsed.width(), board.width());
+            assert_eq!(parsed.height(), board.height());
+            assert_invariant(&parsed);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_round_trips_through_json() -> Result<(), Box<dyn Error>> {
+            for tessellation in [
+                Tessellation::Sokoban,
+                Tessellation::Trioban,
+                Tessellation::Octoban,
+            ] {
+                let board = GameBoard::parsed(&board_text(), tessellation)?;
+                assert_round_trips(&board)?;
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_round_trips_hexoban_boards() -> Result<(), Box<dyn Error>> {
+            let scheme1_type1 = indoc! {"---#-#-#-#----------
+                                         --#-------#---------
+                                         -#-@-----#----------
+                                         --#-$---$-#-#-#-#-#-
+                                         -#---.---.---------#
+                                         --#---------------#-
+                                         -#-#-#-#-#-#-#-#-#--"};
+
+            let scheme1_type2 = indoc! {"---#-#-#-#-----------
+                                         --#-------#----------
+                                         -#-@-----#-----------
+                                         --#-$---$-#-#-#-#-#--
+                                         -#---.---.---------#-
+                                         --#-----------------#
+                                         -#-#-#-#-#-#-#-#-#-#-"};
+
+            for src in [scheme1_type1, scheme1_type2] {
+                let board = GameBoard::parsed(src, Tessellation::Hexoban)?;
+                assert_round_trips(&board)?;
+            }
+
+            Ok(())
+        }
+
+        /// Hexoban stores boards in a dense internal form whose external text depends on the
+        /// parity of the first non floor tile, so which rows carry content is load bearing.
+        #[test]
+        fn when_hexoban_content_sits_in_rows_of_one_parity_only_it_round_trips()
+        -> Result<(), Box<dyn Error>> {
+            for row in [0, 1] {
+                let mut board = GameBoard::new(5, 4, Tessellation::Hexoban);
+                board[(0, row)] = TileKind::Wall;
+                board[(2, row)] = TileKind::Wall;
+                board[(4, row)] = TileKind::Box;
+
+                assert_round_trips(&board)?;
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_board_is_all_floor_it_round_trips() -> Result<(), Box<dyn Error>> {
+            for tessellation in ALL_TESSELLATIONS {
+                assert_round_trips(&GameBoard::new(6, 3, tessellation))?;
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_board_is_single_row_it_round_trips() -> Result<(), Box<dyn Error>> {
+            for tessellation in ALL_TESSELLATIONS {
+                let mut board = GameBoard::new(5, 1, tessellation);
+                board[(0, 0)] = TileKind::Wall;
+                board[(2, 0)] = TileKind::Pusher;
+
+                assert_round_trips(&board)?;
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_board_is_empty_it_round_trips() -> Result<(), Box<dyn Error>> {
+            for tessellation in ALL_TESSELLATIONS {
+                assert_round_trips(&GameBoard::new(0, 5, tessellation))?;
+                assert_round_trips(&GameBoard::new(4, 0, tessellation))?;
+            }
+
+            Ok(())
+        }
+
+        /// Boards are printed with visible floors precisely so that trailing floor columns are not
+        /// trimmed away.
+        #[test]
+        fn it_preserves_trailing_floor_columns() -> Result<(), Box<dyn Error>> {
+            let board = GameBoard::parsed("#@$.#\n#----", Tessellation::Sokoban)?;
+            assert_eq!(board.width(), 5);
+
+            assert_round_trips(&board)?;
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_deserializes_fields_in_any_order() -> Result<(), Box<dyn Error>> {
+            let board: GameBoard =
+                serde_json::from_str(r##"{"board": "#@$.#", "tessellation": "Sokoban"}"##)?;
+
+            assert_eq!(board, GameBoard::parsed("#@$.#", Tessellation::Sokoban)?);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_rejects_unknown_fields() {
+            let result = serde_json::from_str::<GameBoard>(
+                r##"{"tessellation": "Sokoban", "board": "#@$.#", "width": 5}"##,
+            );
+
+            assert!(result.is_err());
+        }
+
+        #[test]
+        fn it_rejects_board_text_that_does_not_parse() {
+            let result = serde_json::from_str::<GameBoard>(
+                r##"{"tessellation": "Hexoban", "board": "#-##-#"}"##,
+            );
+
+            assert!(result.is_err());
         }
     }
 }

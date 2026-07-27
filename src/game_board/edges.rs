@@ -14,6 +14,7 @@
 /// assert_eq!(board.height(), 5);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum HorizontalEdge {
     Top,
     Bottom,
@@ -35,6 +36,7 @@ pub enum HorizontalEdge {
 /// assert_eq!(board.width(), 2);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum VerticalEdge {
     Left,
     Right,

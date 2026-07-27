@@ -7,7 +7,17 @@ use super::{PieceIdError, PieceIdErrorKind};
 ///
 /// See [BoxID](crate::BoxID), [GoalID](crate::GoalID) and
 /// [SokobanPlus](crate::SokobanPlus) for more details.
+///
+/// # Serde
+///
+/// With the `serde` feature, this serializes as a bare integer and deserializes through
+/// [TryFrom](std::convert::TryFrom), so `0` is rejected. See [BoxID](crate::BoxID).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "u16", into = "u16")
+)]
 pub struct PlusID(NonZeroU16);
 
 impl PlusID {
@@ -201,5 +211,27 @@ mod tests {
         assert!(PlusID::try_from(1_u8)? != 2_isize);
 
         Ok(())
+    }
+
+    #[cfg(feature = "serde")]
+    mod serde {
+        use std::error::Error;
+
+        use super::*;
+
+        #[test]
+        fn it_serializes_as_a_bare_integer() -> Result<(), Box<dyn Error>> {
+            assert_eq!(serde_json::to_string(&PlusID::new(42)?)?, "42");
+            assert_eq!(serde_json::from_str::<PlusID>("42")?, PlusID::new(42)?);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_rejects_ids_out_of_range() {
+            assert!(serde_json::from_str::<PlusID>("0").is_err());
+            assert!(serde_json::from_str::<PlusID>("65536").is_err());
+            assert!(serde_json::from_str::<PlusID>("-1").is_err());
+        }
     }
 }
