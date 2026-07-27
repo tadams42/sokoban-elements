@@ -1,4 +1,4 @@
-#![doc = include_str!("../README.md")]
+#![doc = include_str!("./lib.rs.md")]
 #![warn(
     // clippy::arithmetic_side_effects,
     clippy::as_conversions,
