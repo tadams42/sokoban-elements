@@ -1,4 +1,13 @@
-use crate::{Direction, TileShape};
+mod hexoban;
+mod octoban;
+mod sokoban;
+mod trioban;
+
+use std::error::Error;
+use std::fmt::{Debug, Display};
+use std::hash::Hash;
+
+use crate::{Direction, DirectionsSet, TileShape};
 
 /// Sokoban game variants.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -113,85 +122,182 @@ pub enum Tessellation {
     Octoban,
 }
 
-static SOKOBAN_KNOWN_DIRECTIONS: [Direction; 4] = [
-    Direction::Left,
-    Direction::Up,
-    Direction::Right,
-    Direction::Down,
-];
-static SOKOBAN_TILE_SHAPES: [TileShape; 1] = [TileShape::Square];
-
-static TRIOBAN_KNOWN_DIRECTIONS: [Direction; 6] = [
-    Direction::Left,
-    Direction::Right,
-    Direction::NorthEast,
-    Direction::NorthWest,
-    Direction::SouthEast,
-    Direction::SouthWest,
-];
-static TRIOBAN_TILE_SHAPES: [TileShape; 2] = [TileShape::TriangleUp, TileShape::TriangleDown];
-
-static HEXOBAN_KNOWN_DIRECTIONS: [Direction; 6] = [
-    Direction::Left,
-    Direction::Right,
-    Direction::NorthEast,
-    Direction::NorthWest,
-    Direction::SouthEast,
-    Direction::SouthWest,
-];
-static HEXOBAN_TILE_SHAPES: [TileShape; 1] = [TileShape::Hexagon];
-
-static OCTOBAN_KNOWN_DIRECTIONS: [Direction; 8] = [
-    Direction::Left,
-    Direction::Right,
-    Direction::Up,
-    Direction::Down,
-    Direction::NorthEast,
-    Direction::NorthWest,
-    Direction::SouthEast,
-    Direction::SouthWest,
-];
-static OCTOBAN_TILE_SHAPES: [TileShape; 2] = [TileShape::Square, TileShape::Octagon];
-
 impl Tessellation {
     pub fn known_directions(&self) -> &'static [Direction] {
         match self {
-            Tessellation::Sokoban => &SOKOBAN_KNOWN_DIRECTIONS,
-            Tessellation::Trioban => &TRIOBAN_KNOWN_DIRECTIONS,
-            Tessellation::Octoban => &OCTOBAN_KNOWN_DIRECTIONS,
-            Tessellation::Hexoban => &HEXOBAN_KNOWN_DIRECTIONS,
+            Tessellation::Sokoban => &sokoban::KNOWN_DIRECTIONS,
+            Tessellation::Trioban => &trioban::KNOWN_DIRECTIONS,
+            Tessellation::Octoban => &octoban::KNOWN_DIRECTIONS,
+            Tessellation::Hexoban => &hexoban::KNOWN_DIRECTIONS,
         }
     }
 
     pub fn tile_shapes(&self) -> &'static [TileShape] {
         match self {
-            Tessellation::Sokoban => &SOKOBAN_TILE_SHAPES,
-            Tessellation::Trioban => &TRIOBAN_TILE_SHAPES,
-            Tessellation::Octoban => &OCTOBAN_TILE_SHAPES,
-            Tessellation::Hexoban => &HEXOBAN_TILE_SHAPES,
+            Tessellation::Sokoban => &sokoban::TILE_SHAPES,
+            Tessellation::Trioban => &trioban::TILE_SHAPES,
+            Tessellation::Octoban => &octoban::TILE_SHAPES,
+            Tessellation::Hexoban => &hexoban::TILE_SHAPES,
         }
     }
 
+    /// [TileShape] for given game board position.
+    ///
+    /// Doesn't check if `(x, y)` is off board position because planar tiling applies to whole 2D
+    /// plane, not just to some part of it enclosed by some game board.
     pub const fn tile_shape_from_pos(&self, x: usize, y: usize) -> TileShape {
         match self {
-            Tessellation::Hexoban => TileShape::Square,
-            Tessellation::Sokoban => TileShape::Square,
-            Tessellation::Octoban => {
-                let parity = (x + (y % 2)) % 2;
-                if parity == 0 {
-                    TileShape::Octagon
-                } else {
-                    TileShape::Square
-                }
+            Tessellation::Hexoban => sokoban::tile_shape_from_pos(),
+            Tessellation::Sokoban => hexoban::tile_shape_from_pos(),
+            Tessellation::Octoban => octoban::tile_shape_from_pos(x, y),
+            Tessellation::Trioban => trioban::tile_shape_from_pos(x, y),
+        }
+    }
+
+    /// Calculates neighbor position in part of plane enclosed by some game board.
+    ///
+    /// It returns `None` if:
+    ///
+    /// - input coordinate `(x, y)` is off-board coordinate
+    /// - output coordinate in direction `to` would've been off-board coordinate
+    /// - `to` is not supported direction of movement for underlying [Tessellation] (for example,
+    ///   trying to move north-west in [Tessellation::Sokoban] from any position)
+    /// - `to` is supported direction of movement for underlying [Tessellation] but is not allowed
+    ///   for `from` (for example, trying to move north-west in [Tessellation::Octoban] from
+    ///   position of square tile)
+    pub fn neighbor(
+        &self, x: usize, y: usize, to: Direction, width: usize, height: usize,
+    ) -> Option<(usize, usize)> {
+        match self {
+            Tessellation::Hexoban => sokoban::neighbor_checked(x, y, to, width, height).ok(),
+            Tessellation::Sokoban => hexoban::neighbor_checked(x, y, to, width, height).ok(),
+            Tessellation::Octoban => octoban::neighbor_checked(x, y, to, width, height).ok(),
+            Tessellation::Trioban => trioban::neighbor_checked(x, y, to, width, height).ok(),
+        }
+    }
+
+    // #[inline]
+    // fn direction_to_dx_dy(_direction: Direction) -> Option<(i8, i8)> { todo!() }
+
+    // #[inline]
+    // fn dx_dy_to_direction_to_dx_dy(_dx: i8, _dy: i8) -> Option<Direction> {
+    // todo!() }
+
+    /// Calculates set of directions where all directions in output set lead to valid
+    /// [Self::neighbor()] positions.
+    ///
+    /// If input coordinate `(x, y)` is off board position, returns `None`.
+    pub fn neighbor_directions(
+        &self, x: usize, y: usize, width: usize, height: usize,
+    ) -> Option<DirectionsSet> {
+        if x < width && y < height {
+            Some(DirectionsSet::from_iter(
+                self.known_directions()
+                    .iter()
+                    .filter_map(|d| self.neighbor(x, y, *d, width, height).map(|_| *d)),
+            ))
+        } else {
+            None
+        }
+    }
+}
+
+/// Private, internal errors for `tessellation` module.
+///
+/// `tessellation` APIs that are exported from this module return `Option<T>` where internally
+/// they'd produced `Result<T, TessellationError>`. This is by design which is motivated by:
+///
+/// - `Tessellation` methods usage in other places in this crate
+/// - wish to simplify and declutter `Tessellation` API`
+///
+/// For example, exported, public method [Tessellation::neighbor()] returns `Option<Point2D>`. This
+/// method also documents all possible causes for returning `None`. All these documented causes
+/// could arguably be `TessellationError` variants and method could return `Result<Point2D,
+/// TessellationError>`, but it we deliberately chose to return `Option` instead of `Result`:
+///
+/// - on call sites of this method, it is often already known what directions are or are not
+///   supported: having this method return error that describes conditions on requested `Direction`
+///   is redundant information
+/// - at the call sites it is also usually already known what positions are on or off board so
+///   having this method return errors describing these conditions is also redundant information
+///
+/// API is "cleaner" without cluttering it with unimportant error variants.
+///
+/// For more precise testing, internally, we still want to have these error variants.
+///
+/// In conclusion: `TessellationError` exists for internal, testing purposes, and remains private by
+/// design.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum TessellationError {
+    CoordinateOverflow(usize, usize, Direction),
+    OffBoard(usize, usize, Direction),
+    IllegalDirection(Tessellation, Direction),
+    InvalidDirectionForTile(Tessellation, Direction, usize, usize),
+}
+
+impl Error for TessellationError {}
+
+impl Display for TessellationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::CoordinateOverflow(x, y, d) => {
+                write!(f, "CoordinateOverflow x:{} y:{}, d:{:?}", x, y, d)
             }
-            Tessellation::Trioban => {
-                let parity = (x + (y % 2)) % 2;
-                if parity == 0 {
-                    TileShape::TriangleDown
-                } else {
-                    TileShape::TriangleUp
-                }
+            Self::IllegalDirection(v, d) => {
+                write!(f, "IllegalDirection {:?} {:?}", v, d)
+            }
+            Self::OffBoard(x, y, d) => {
+                write!(f, "OffBoard x:{} y:{}, d:{:?}", x, y, d)
+            }
+            Self::InvalidDirectionForTile(v, d, x, y) => {
+                write!(f, "InvalidDirectionForTile {:?} {:?} {} {}", v, d, x, y)
             }
         }
+    }
+}
+
+fn validate_and_apply_delta(
+    x: usize, y: usize, to: Direction, dx: i8, dy: i8, width: usize, height: usize,
+) -> Result<(usize, usize), TessellationError> {
+    if x >= width || y >= height {
+        return Err(TessellationError::OffBoard(x, y, to));
+    }
+
+    let mut new_x = x;
+    let mut new_y = y;
+
+    if dx == 1 {
+        if x == usize::MAX {
+            return Err(TessellationError::CoordinateOverflow(x, y, to));
+        } else if x >= width {
+            return Err(TessellationError::OffBoard(x, y, to));
+        }
+        new_x += 1;
+    } else if dx == -1 {
+        if x == 0 {
+            return Err(TessellationError::OffBoard(x, y, to));
+        }
+        new_x -= 1;
+    }
+
+    if dy == 1 {
+        if y == usize::MAX {
+            return Err(TessellationError::CoordinateOverflow(x, y, to));
+        } else if y >= height {
+            return Err(TessellationError::OffBoard(x, y, to));
+        }
+        new_y += 1;
+    } else if dy == -1 {
+        if y == 0 {
+            return Err(TessellationError::OffBoard(x, y, to));
+        }
+        new_y -= 1;
+    }
+
+    if new_x >= width || new_y >= height {
+        Err(TessellationError::OffBoard(x, y, to))
+    } else {
+        Ok((new_x, new_y))
     }
 }

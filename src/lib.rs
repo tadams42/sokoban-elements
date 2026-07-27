@@ -25,12 +25,13 @@ mod plus_id;
 mod puzzle;
 mod rle;
 mod saved_game;
+mod size2d;
 mod sokoban_plus;
 mod tessellation;
 mod tile;
 mod utilities;
 
-pub use direction::Direction;
+pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
 pub use game_board::{
     BoardSyntaxError, BoardSyntaxErrorKind, Boxbox, GameBoard, GameBoardIter, Goal, HorizontalEdge,
     Pusher, VerticalEdge,
@@ -45,6 +46,7 @@ pub use saved_game::{
     SavedGame, SavedGameEditError, SavedGameSyntaxError, SavedGameSyntaxErrorKind, SolvingMode,
     Step,
 };
+pub use size2d::Size2D;
 pub use sokoban_plus::{
     SokobanPlus, SokobanPlusNotPlayableError, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind,
 };
