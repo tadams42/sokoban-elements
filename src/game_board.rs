@@ -12,7 +12,7 @@ mod parsing_trioban;
 
 pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 pub use parser::ParsedBoard;
-use parser::{BoardParser, BoardPrinter, BoardResizer};
+use parser::{BoardParser, BoardPrinter, BoardResizer, normalize_dimensions};
 pub(crate) use parser::{index_1d, index_x, index_y, is_board_line};
 use parsing_hexoban::HexobanBoardParser;
 use parsing_octoban::OctobanBoardParser;
@@ -100,7 +100,31 @@ pub struct GameBoard {
 }
 
 impl GameBoard {
+    /// Constructs blank board of given size, all of it's tiles being
+    /// [TileKind::Floor](crate::TileKind::Floor).
+    ///
+    /// A board with no columns is the empty board: if either `width` or `height` is zero, both
+    /// [width()](GameBoard::width()) and [height()](GameBoard::height()) of constructed board are
+    /// zero.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// let board = GameBoard::new(0, 5, Tessellation::Sokoban);
+    ///
+    /// assert_eq!(board.width(), 0);
+    /// assert_eq!(board.height(), 0);
+    /// ```
     pub fn new(width: usize, height: usize, tessellation: Tessellation) -> Self {
+        if width == 0 || height == 0 {
+            return Self {
+                data: ParsedBoard::new(),
+                tessellation,
+            };
+        }
+
         let row = vec![TileKind::Floor; width];
         Self {
             data: std::iter::repeat_n(row, height).collect(),
@@ -180,21 +204,31 @@ impl GameBoard {
     pub fn parsed(
         printed_board: &str, tessellation: Tessellation,
     ) -> Result<Self, BoardSyntaxError> {
-        Ok(Self {
-            data: match tessellation {
-                Tessellation::Sokoban => SokobanBoardParser::parse(printed_board),
-                Tessellation::Hexoban => HexobanBoardParser::parse(printed_board),
-                Tessellation::Trioban => TriobanBoardParser::parse(printed_board),
-                Tessellation::Octoban => OctobanBoardParser::parse(printed_board),
-            }?,
-            tessellation,
-        })
+        let mut data = match tessellation {
+            Tessellation::Sokoban => SokobanBoardParser::parse(printed_board),
+            Tessellation::Hexoban => HexobanBoardParser::parse(printed_board),
+            Tessellation::Trioban => TriobanBoardParser::parse(printed_board),
+            Tessellation::Octoban => OctobanBoardParser::parse(printed_board),
+        }?;
+        normalize_dimensions(&mut data);
+
+        Ok(Self { data, tessellation })
     }
 
+    /// Constructs board from row major slice of [TileKind](crate::TileKind).
+    ///
+    /// A board with no columns is the empty board: if either `width` or `height` is zero, `data`
+    /// must be empty and constructed board is the empty board.
+    ///
+    /// # Errors
+    ///
+    /// [InputSizeNotMatchedByDeclaredSize](crate::BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize)
+    /// when length of `data` is not exactly `width * height`. Sizes too large to be represented
+    /// are reported the same way.
     pub fn parsed_from_tiles(
         data: &[TileKind], width: usize, height: usize, tessellation: Tessellation,
     ) -> Result<Self, BoardSyntaxError> {
-        if data.len() != width * height {
+        if width.checked_mul(height) != Some(data.len()) {
             return Err(BoardSyntaxError::new(
                 BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize {
                     input:           data.len(),
@@ -204,14 +238,12 @@ impl GameBoard {
             ));
         }
 
-        let mut body: ParsedBoard = Vec::with_capacity(height);
-
-        for y in 0..height {
-            body.push(Vec::with_capacity(width));
-            for x in 0..width {
-                body[y].push(data[index_1d(x, y, width).unwrap()]);
-            }
-        }
+        // Size check above guarantees `data` is empty when either dimension is zero.
+        let body: ParsedBoard = if width == 0 || height == 0 {
+            ParsedBoard::new()
+        } else {
+            data.chunks_exact(width).map(|row| row.to_vec()).collect()
+        };
 
         Ok(Self {
             data: body,
@@ -285,6 +317,13 @@ impl GameBoard {
     /// ```
     pub fn iter(&self) -> GameBoardIter<'_> { GameBoardIter::new(self) }
 
+    /// Restores board data invariant after editing.
+    ///
+    /// Editing primitives are free to produce rows of zero length on their way to a final result;
+    /// a board with no columns is the empty board. Every method editing `self.data` must call
+    /// this. See `GameBoard` docs.
+    fn normalize(&mut self) { normalize_dimensions(&mut self.data); }
+
     pub fn reverse_rows(&mut self) {
         match self.tessellation {
             Tessellation::Sokoban => SokobanBoardParser::reverse_rows(&mut self.data),
@@ -292,6 +331,7 @@ impl GameBoard {
             Tessellation::Hexoban => HexobanBoardParser::reverse_rows(&mut self.data),
             Tessellation::Octoban => OctobanBoardParser::reverse_rows(&mut self.data),
         }
+        self.normalize();
     }
 
     pub fn reverse_columns(&mut self) {
@@ -301,6 +341,7 @@ impl GameBoard {
             Tessellation::Hexoban => HexobanBoardParser::reverse_columns(&mut self.data),
             Tessellation::Octoban => OctobanBoardParser::reverse_columns(&mut self.data),
         }
+        self.normalize();
     }
 
     /// Resizes the game board by adding / removing outer rows and columns.
@@ -353,6 +394,7 @@ impl GameBoard {
                 )
             }
         }
+        self.normalize();
     }
 
     /// Removes all "outer" rows and columns that are floor-only.
@@ -363,6 +405,7 @@ impl GameBoard {
             Tessellation::Hexoban => HexobanBoardParser::trim(&mut self.data),
             Tessellation::Octoban => OctobanBoardParser::trim(&mut self.data),
         }
+        self.normalize();
     }
 }
 
@@ -537,6 +580,39 @@ mod tests {
         GameBoard::parsed(&board_text(), Tessellation::Sokoban)
     }
 
+    const ALL_TESSELLATIONS: [Tessellation; 4] = [
+        Tessellation::Sokoban,
+        Tessellation::Hexoban,
+        Tessellation::Trioban,
+        Tessellation::Octoban,
+    ];
+
+    /// Board data invariant: all rows have exactly `width()` tiles and a board with no columns is
+    /// the empty board.
+    fn assert_invariant(board: &GameBoard) {
+        assert!(
+            board.data.iter().all(|row| row.len() == board.width()),
+            "rows are not width-normalized: {:?}",
+            board.data
+        );
+        assert_eq!(
+            board.width() == 0,
+            board.height() == 0,
+            "board is {}x{}, but a board with no columns must have no rows",
+            board.width(),
+            board.height()
+        );
+        assert_eq!(board.iter().count(), board.width() * board.height());
+    }
+
+    fn assert_empty(board: &GameBoard) {
+        assert_invariant(board);
+        assert_eq!(board.width(), 0);
+        assert_eq!(board.height(), 0);
+        assert!(board.data.is_empty());
+        assert!(board.iter().next().is_none());
+    }
+
     #[test]
     fn it_reports_width_and_height_of_non_square_board() -> Result<(), BoardSyntaxError> {
         let board = board()?;
@@ -701,16 +777,14 @@ mod tests {
         let mut board = board()?;
 
         board.resize(1, -1, 1, -1);
-        assert!(board.data.iter().all(|row| row.len() == board.width()));
-        assert_eq!(board.iter().count(), board.width() * board.height());
+        assert_invariant(&board);
 
         board.trim();
-        assert!(board.data.iter().all(|row| row.len() == board.width()));
-        assert_eq!(board.iter().count(), board.width() * board.height());
+        assert_invariant(&board);
 
         board.reverse_columns();
         board.reverse_rows();
-        assert!(board.data.iter().all(|row| row.len() == board.width()));
+        assert_invariant(&board);
 
         Ok(())
     }
@@ -1056,5 +1130,151 @@ mod tests {
         assert_eq!(board.printed(true), result);
 
         Ok(())
+    }
+
+    #[test]
+    fn when_board_is_constructed_with_zero_dimension_it_is_empty() {
+        for tessellation in ALL_TESSELLATIONS {
+            assert_empty(&GameBoard::new(0, 5, tessellation));
+            assert_empty(&GameBoard::new(5, 0, tessellation));
+            assert_empty(&GameBoard::new(0, 0, tessellation));
+        }
+    }
+
+    #[test]
+    fn when_board_text_has_no_columns_it_parses_to_empty_board() -> Result<(), BoardSyntaxError> {
+        // None of these are blank, but all of them RLE-decode to whitespace only.
+        for text in ["|", "|||", "3|", "2(|)", "3 ", "|  ", "  |  "] {
+            for tessellation in ALL_TESSELLATIONS {
+                let board = GameBoard::parsed(text, tessellation)?;
+                assert_empty(&board);
+            }
+        }
+
+        // Row separators still separate rows when there are tiles to separate.
+        let board = GameBoard::parsed("-|-", Tessellation::Sokoban)?;
+        assert_eq!(board.width(), 1);
+        assert_eq!(board.height(), 2);
+        assert_invariant(&board);
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_tiles_slice_is_empty_it_constructs_empty_board() -> Result<(), BoardSyntaxError> {
+        for tessellation in ALL_TESSELLATIONS {
+            assert_empty(&GameBoard::parsed_from_tiles(&[], 0, 5, tessellation)?);
+            assert_empty(&GameBoard::parsed_from_tiles(&[], 5, 0, tessellation)?);
+            assert_empty(&GameBoard::parsed_from_tiles(&[], 0, 0, tessellation)?);
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_declared_size_does_not_match_tiles_slice_it_errors() {
+        // Size is checked before any zero dimension is normalized away.
+        let err = GameBoard::parsed_from_tiles(&[TileKind::Wall], 0, 5, Tessellation::Sokoban)
+            .err()
+            .unwrap();
+        assert!(matches!(
+            err.kind(),
+            BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize { .. }
+        ));
+
+        // Declared size too large to be represented is reported the same way, not panicked on.
+        let err =
+            GameBoard::parsed_from_tiles(&[TileKind::Wall], usize::MAX, 2, Tessellation::Sokoban)
+                .err()
+                .unwrap();
+        assert!(matches!(
+            err.kind(),
+            BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize { .. }
+        ));
+    }
+
+    #[test]
+    fn when_resize_removes_all_columns_board_becomes_empty() -> Result<(), BoardSyntaxError> {
+        // More columns removed than there are, so removal runs past board edge.
+        let mut removed_right = board()?;
+        removed_right.resize(0, -20, 0, 0);
+        assert_empty(&removed_right);
+
+        let mut removed_left = board()?;
+        removed_left.resize(-20, 0, 0, 0);
+        assert_empty(&removed_left);
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_resize_removes_all_rows_board_becomes_empty() -> Result<(), BoardSyntaxError> {
+        // Rows are removed first and columns added back to a board that has none left.
+        let mut board = board()?;
+        board.resize(0, 0, 3, -11);
+        assert_empty(&board);
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_all_columns_are_removed_and_added_back_board_is_blank() -> Result<(), BoardSyntaxError>
+    {
+        // Rows survive removal of all columns, so this is a blank board, not an empty one.
+        let mut board = board()?;
+        board.resize(2, -20, 0, 0);
+
+        assert_eq!(board.width(), 2);
+        assert_eq!(board.height(), 11);
+        assert!(board.is_blank());
+        assert_invariant(&board);
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_board_has_no_border_elements_trim_empties_it() -> Result<(), BoardSyntaxError> {
+        let mut board = GameBoard::parsed("---", Tessellation::Sokoban)?;
+        board.trim();
+        assert_empty(&board);
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_board_is_empty_printing_round_trips() -> Result<(), BoardSyntaxError> {
+        for tessellation in ALL_TESSELLATIONS {
+            let board = GameBoard::new(0, 0, tessellation);
+
+            assert_eq!(board.printed(true), "");
+            assert_eq!(board.printed(false), "");
+            assert_eq!(GameBoard::parsed(&board.printed(true), tessellation)?, board);
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_board_is_empty_editing_preserves_the_invariant() {
+        for tessellation in ALL_TESSELLATIONS {
+            let mut board = GameBoard::new(0, 0, tessellation);
+
+            board.trim();
+            assert_empty(&board);
+
+            board.reverse_rows();
+            assert_empty(&board);
+
+            board.reverse_columns();
+            assert_empty(&board);
+
+            board.resize(-1, -1, -1, -1);
+            assert_empty(&board);
+
+            // Growing an empty board is order dependent, so this asserts the invariant rather
+            // than any concrete size. See `BoardResizer::resize` docs.
+            board.resize(1, 1, 1, 1);
+            assert_invariant(&board);
+        }
     }
 }

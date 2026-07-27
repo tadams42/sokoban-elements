@@ -2084,4 +2084,29 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn when_input_has_no_columns_parse_returns_empty_board() -> Result<(), BoardSyntaxError> {
+        for text in ["|", "3|", "  |  "] {
+            assert!(HexobanBoardParser::parse(text)?.is_empty());
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_board_is_empty_editing_does_not_panic() -> Result<(), BoardSyntaxError> {
+        // Editing an empty board round trips it through external representation and back.
+        let mut board = HexobanBoardParser::parse("")?;
+
+        HexobanBoardParser::add_row_top(&mut board);
+        HexobanBoardParser::remove_row_top(&mut board);
+        HexobanBoardParser::remove_row_bottom(&mut board);
+        HexobanBoardParser::reverse_columns(&mut board);
+        HexobanBoardParser::reverse_rows(&mut board);
+        HexobanBoardParser::trim(&mut board);
+        HexobanBoardParser::resize(&mut board, 1, 1, -1, -1);
+
+        Ok(())
+    }
 }

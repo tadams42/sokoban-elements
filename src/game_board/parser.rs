@@ -116,6 +116,22 @@ pub(crate) fn assert_width_normalized(body: &ParsedBoard) {
     );
 }
 
+/// Collapses board data that has rows but no columns into the empty board.
+///
+/// Editing primitives are free to produce rows of zero length on their way to a final result (ie.
+/// removing more columns than there are, or adding rows to an empty board). Such data is not a
+/// valid [GameBoard](crate::GameBoard): a board with no columns is the empty board. See
+/// `GameBoard` docs.
+///
+/// Board data is width-normalized, so testing the first row is enough.
+pub(crate) fn normalize_dimensions(body: &mut ParsedBoard) {
+    assert_width_normalized(body);
+
+    if body.first().is_some_and(Vec::is_empty) {
+        body.clear();
+    }
+}
+
 pub trait BoardParser {
     fn parse(board: &str) -> Result<ParsedBoard, BoardSyntaxError> {
         if is_blank(board) {
@@ -137,6 +153,13 @@ pub trait BoardParser {
         .map(|s| s.to_string())
         .collect();
         let max_width = lines.iter().map(|s| s.chars().count()).max().unwrap_or(0);
+
+        // A board with no columns is the empty board. Reachable for input that is not blank, but
+        // RLE-decodes to nothing, ie. "|" or "3 ". No character validation is skipped here:
+        // `max_width` of zero means every decoded line was empty.
+        if max_width == 0 {
+            return Ok(ParsedBoard::new());
+        }
 
         let mut body: ParsedBoard = Vec::with_capacity(lines.len());
         for (row_idx, line) in lines.iter().enumerate() {
@@ -391,6 +414,13 @@ pub trait BoardResizer {
         }
     }
 
+    /// # Todo
+    ///
+    /// Growing an empty board is order dependent: `resize(2, 0, 3, 0)` yields a 3x2 board (columns
+    /// are added left, *after* rows), while `resize(0, 2, 3, 0)` yields the empty board (columns
+    /// are added right, *before* there are any rows to add them to). Reordering these four loops
+    /// is not a fix on its own - see the trait level `# Todo` on Trioban and Octoban layout
+    /// shifting on top/left operations.
     fn resize(
         body: &mut ParsedBoard, cols_left: i8, cols_right: i8, rows_top: i8, rows_bottom: i8,
     ) {
