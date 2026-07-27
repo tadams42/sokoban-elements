@@ -17,8 +17,8 @@ mod tests {
     use super::super::file_format::{FileFormatReader, FileFormatWriter};
     use super::super::{IoReadError, WriterSettings};
     use super::*;
-    use crate::Tessellation;
     use crate::utilities::is_blank;
+    use crate::{SokobanPlus, Tessellation};
 
     macro_rules! tests_data_dir {
         () => {
@@ -281,6 +281,32 @@ mod tests {
         };
 
         assert_eq!(original.puzzles.len(), saved.puzzles.len());
+        assert_eq!(original.puzzles, saved.puzzles);
+
+        Ok(())
+    }
+
+    /// `boxorder` and `goalorder` are written into the file verbatim, so a collapsed interior gap
+    /// renumbers boxes on the next read - and that read succeeds, so nothing signals it.
+    #[test]
+    fn it_writes_sokoban_plus_interior_gaps_to_file() -> Result<(), Box<dyn std::error::Error>> {
+        let mut original = {
+            let src_file_path = PathBuf::from(tests_data_dir!()).join("Original_and_Extra.sok");
+            let mut file = BufReader::new(File::open(src_file_path)?);
+            SokReader::new(None, true).read(&mut file)?
+        };
+        original.puzzles[0].sokoban_plus = Some(SokobanPlus::parsed("1 0 0 2", "2 0 0 1")?);
+
+        let mut file1 = NamedTempFile::new()?;
+        let mut file2 = BufReader::new(file1.reopen()?);
+        SokWriter::new(None, false, WriterSettings::default())
+            .write_collection(&original, &mut file1)?;
+
+        let written = std::fs::read_to_string(file1.path())?;
+        assert!(written.contains("boxorder: 1 0 0 2"), "{written}");
+        assert!(written.contains("goalorder: 2 0 0 1"), "{written}");
+
+        let saved = SokReader::new(None, true).read(&mut file2)?;
         assert_eq!(original.puzzles, saved.puzzles);
 
         Ok(())

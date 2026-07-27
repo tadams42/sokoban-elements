@@ -1,7 +1,6 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 use std::num::ParseIntError;
-use std::rc::Rc;
 use std::str::FromStr;
 
 use ahash::AHashMap;
@@ -101,11 +100,11 @@ use crate::{BoxID, GoalID, PlusID};
 /// ```
 ///
 /// This deliberately does *not* reuse the textual [boxorder()](SokobanPlus::boxorder()) /
-/// [goalorder()](SokobanPlus::goalorder()) forms, which cannot represent this type faithfully: they
-/// pad only leading gaps, so interior gaps collapse, and they reserve `99` as a "no ID" marker, so
-/// a stored [PlusID](crate::PlusID) of `99` is not expressible. The array form has no such marker -
-/// `99` is an ordinary ID - and legacy `99` handling stays an explicit opt-in through
-/// [parsed_legacy()](SokobanPlus::parsed_legacy()).
+/// [goalorder()](SokobanPlus::goalorder()) forms. Those are dense and gap preserving too, but they
+/// reserve `99` as a "no ID" marker: a stored [PlusID](crate::PlusID) of `99` exports as `99` and
+/// is then read back as "no ID", surviving only if the caller opts into
+/// [parsed_legacy()](SokobanPlus::parsed_legacy()). The array form has no marker at all - `99` is
+/// an ordinary ID - so it needs no such opt in.
 ///
 /// Both fields may be omitted, trailing `null`s are never written, and unknown fields are rejected.
 /// Deserialization goes through [set_box_plus_id()](SokobanPlus::set_box_plus_id()) /
@@ -290,14 +289,44 @@ impl SokobanPlus {
         Ok(retv)
     }
 
+    /// Exports `Sokoban+ IDs` of boxes as the textual `boxorder` sequence.
+    ///
+    /// The sequence is dense: one position for each box from `0` up to the last box that has a
+    /// `Sokoban+ ID`, with `0` in every position whose box has none. Boxes past that one are
+    /// omitted entirely - per the [grammar](SokobanPlus::parsed()), a missing trailing position
+    /// already means "no `Sokoban+ ID`". [SokobanPlus::new()] exports as the empty string.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), SokobanPlusSyntaxError> {
+    /// let sokoban_plus = SokobanPlus::parsed("1 0 0 2", "")?;
+    ///
+    /// assert_eq!(sokoban_plus.boxorder(), "1 0 0 2");
+    /// assert_eq!(sokoban_plus.goalorder(), "");
+    /// #     Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Round trip
+    ///
+    /// `SokobanPlus::parsed(&sokoban_plus.boxorder(), &sokoban_plus.goalorder())` reproduces
+    /// `sokoban_plus`. The invariant is on the value, not on the string: because trailing
+    /// positions are omitted, re-exporting may produce a shorter string than was parsed.
     pub fn boxorder(&self) -> String {
         let data = Self::pieces_order(&self.boxorder);
-        Self::print(&data, true)
+        Self::print(&data)
     }
 
+    /// Exports `Sokoban+ IDs` of goals as the textual `goalorder` sequence.
+    ///
+    /// See [boxorder()](SokobanPlus::boxorder()), which is its counterpart for boxes and documents
+    /// the shape of both sequences.
     pub fn goalorder(&self) -> String {
         let data = Self::pieces_order(&self.goalorder);
-        Self::print(&data, true)
+        Self::print(&data)
     }
 
     pub fn is_empty(&self) -> bool { self.boxorder.is_empty() && self.goalorder.is_empty() }
@@ -373,39 +402,34 @@ impl SokobanPlus {
         }
     }
 
-    fn print(data: &[u16], treat_99_as_plus_id: bool) -> String {
-        data.iter()
-            .map(|v| {
-                if !treat_99_as_plus_id
-                    && (*v == Self::LEGACY_EXPLICIT_NO_PLUS_ID || *v == Self::EXPLICIT_NO_PLUS_ID)
-                {
-                    format!("{}", Self::LEGACY_EXPLICIT_NO_PLUS_ID)
-                } else {
-                    format!("{}", v)
-                }
-            })
-            .join(" ")
-    }
+    /// # Todo
+    ///
+    /// There is no writer counterpart to [parsed_legacy()](SokobanPlus::parsed_legacy()):
+    /// `boxorder` and `goalorder` are always written with `0` as the "no `Sokoban+ ID`" marker,
+    /// never `99`. Should [WriterSettings](crate::WriterSettings) ever gain a legacy flag, thread
+    /// the marker through [pieces_order()](SokobanPlus::pieces_order()) instead of rewriting at
+    /// print time - a print time rewrite maps both `0` and a real
+    /// [PlusID](crate::PlusID) of `99` to `"99"` and is therefore lossy.
+    fn print(data: &[u16]) -> String { data.iter().join(" ") }
 
-    fn pieces_order(data: &AHashMap<u16, u16>) -> Rc<[u16]> {
-        if data.is_empty() {
-            return Rc::new([]);
-        }
-
-        if let Some(min_key) = data.keys().min() {
-            let min_key = *min_key;
-
-            let values_sorted_by_key = data
-                .iter()
-                .sorted_by(|kv1, kv2| (*(kv1.0)).cmp(kv2.0))
-                .map(|(_k, v)| *v);
-
-            Rc::from_iter(
-                std::iter::repeat_n(Self::EXPLICIT_NO_PLUS_ID, usize::from(min_key))
-                    .chain(values_sorted_by_key),
-            )
-        } else {
-            Rc::new([])
+    /// Expands a sparse map of `Sokoban+ IDs` into the dense sequence the textual `boxorder` /
+    /// `goalorder` forms are made of, using [EXPLICIT_NO_PLUS_ID](Self::EXPLICIT_NO_PLUS_ID) for
+    /// every piece that has no ID.
+    ///
+    /// Gaps must be padded, including interior ones: emitting only the values that are present
+    /// would shift every later piece down and silently renumber it. Pieces past the last one that
+    /// has an ID are omitted - per the [grammar](SokobanPlus::parsed()), a missing trailing
+    /// position already means "no `Sokoban+ ID`".
+    ///
+    /// The serde wire format performs the same expansion in typed form, in `serde_impl::dense()`.
+    fn pieces_order(data: &AHashMap<u16, u16>) -> Vec<u16> {
+        match data.keys().max() {
+            None => Vec::new(),
+            Some(max_key) => {
+                (0..=*max_key)
+                    .map(|key| data.get(&key).copied().unwrap_or(Self::EXPLICIT_NO_PLUS_ID))
+                    .collect()
+            }
         }
     }
 
@@ -638,8 +662,10 @@ mod serde_impl {
 
     /// Expands a sparse id map into a dense sequence, `None` for every unset piece.
     ///
-    /// Sorted and gap-preserving, unlike the textual `boxorder` / `goalorder` forms, and
-    /// independent of `AHashMap` iteration order.
+    /// Sorted, gap preserving and independent of `AHashMap` iteration order. The textual form
+    /// performs the same expansion in `SokobanPlus::pieces_order()`; the two are kept separate on
+    /// purpose - see the `# Serde` section on [SokobanPlus] - so a change to one has to be
+    /// mirrored in the other.
     fn dense(data: &AHashMap<u16, u16>) -> Vec<Option<PlusID>> {
         match data.keys().max() {
             None => Vec::new(),
@@ -794,16 +820,94 @@ mod tests {
         let mut sokoban_plus = SokobanPlus::new();
 
         let box_id = BoxID::from(1_u8);
+        let other_box_id = BoxID::from(4_u8);
         let goal_id = GoalID::from(3_u8);
         let plus_id = Some(PlusID::try_from(42_u16)?);
+        let other_plus_id = Some(PlusID::try_from(7_u16)?);
 
         sokoban_plus.set_box_plus_id(box_id, plus_id);
+        sokoban_plus.set_box_plus_id(other_box_id, other_plus_id);
         sokoban_plus.set_goal_plus_id(goal_id, plus_id);
 
         let boxorder = sokoban_plus.boxorder();
         let goalorder = sokoban_plus.goalorder();
-        assert_eq!(boxorder, "0 42");
+
+        // Leading and interior gaps are padded, pieces past the last `Sokoban+ ID` are omitted.
+        assert_eq!(boxorder, "0 42 0 0 7");
         assert_eq!(goalorder, "0 0 0 42");
+
+        Ok(())
+    }
+
+    /// An interior gap must be padded with the explicit "no `Sokoban+ ID`" marker. Emitting only
+    /// the values that are present shifts every later piece down by the size of the gap, silently
+    /// renumbering boxes.
+    #[test]
+    fn it_pads_interior_gaps_in_boxorder_and_goalorder() -> Result<(), SokobanPlusSyntaxError> {
+        let sokoban_plus = SokobanPlus::parsed("1 0 0 2", "0 1 0 2 0")?;
+
+        assert_eq!(sokoban_plus.boxorder(), "1 0 0 2");
+        assert_eq!(sokoban_plus.goalorder(), "0 1 0 2");
+
+        Ok(())
+    }
+
+    /// The round trip invariant is on the value, not on the string: trailing "no `Sokoban+ ID`"
+    /// positions are omitted by design, so re-printed text may be shorter than what was parsed.
+    #[test]
+    fn it_round_trips_through_boxorder_and_goalorder() -> Result<(), SokobanPlusSyntaxError> {
+        let cases = [
+            ("1 2 3", "3 2 1"),       // no gaps
+            ("0 0 1 2", "1 2"),       // leading gap
+            ("1 0 0 2", "2 0 0 1"),   // interior gap
+            ("1 2 0 0", "0 0 2 1"),   // trailing gap
+            ("0 1 0 2 0", "0 2 0 1"), // leading, interior and trailing gap
+            ("", "1 2"),              // one side empty
+            ("", ""),                 // both sides empty
+        ];
+
+        for (boxorder, goalorder) in cases {
+            let sokoban_plus = SokobanPlus::parsed(boxorder, goalorder)?;
+            let reparsed =
+                SokobanPlus::parsed(&sokoban_plus.boxorder(), &sokoban_plus.goalorder())?;
+
+            assert_eq!(reparsed, sokoban_plus, "failed for {boxorder:?} / {goalorder:?}");
+        }
+
+        Ok(())
+    }
+
+    /// Clearing a `Sokoban+ ID` removes the piece from the map (see
+    /// [set_box_plus_id()](SokobanPlus::set_box_plus_id())), so the printed sequence must keep a
+    /// slot for it.
+    #[test]
+    fn when_a_plus_id_is_cleared_the_later_pieces_keep_their_positions() -> Result<(), PieceIdError>
+    {
+        let mut sokoban_plus = SokobanPlus::new();
+
+        sokoban_plus.set_box_plus_id(BoxID::from(0_u8), Some(PlusID::try_from(1_u16)?));
+        sokoban_plus.set_box_plus_id(BoxID::from(1_u8), Some(PlusID::try_from(2_u16)?));
+        sokoban_plus.set_box_plus_id(BoxID::from(2_u8), Some(PlusID::try_from(3_u16)?));
+
+        sokoban_plus.set_box_plus_id(BoxID::from(1_u8), None);
+
+        assert_eq!(sokoban_plus.boxorder(), "1 0 3");
+        assert_eq!(sokoban_plus.get_box_plus_id(BoxID::from(2_u8)), PlusID::new(3).ok());
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_there_are_no_plus_ids_the_order_is_blank() -> Result<(), PieceIdError> {
+        let mut sokoban_plus = SokobanPlus::new();
+
+        assert_eq!(sokoban_plus.boxorder(), "");
+        assert_eq!(sokoban_plus.goalorder(), "");
+
+        sokoban_plus.set_box_plus_id(BoxID::from(0_u8), Some(PlusID::try_from(1_u16)?));
+
+        assert_eq!(sokoban_plus.boxorder(), "1");
+        assert_eq!(sokoban_plus.goalorder(), "");
 
         Ok(())
     }
@@ -846,8 +950,10 @@ mod tests {
             Ok(())
         }
 
-        /// The textual form pads only leading gaps, so an interior gap collapses and shifts every
-        /// later ID. The array form must not.
+        /// A dropped interior gap shifts every later ID. The textual form pads them (see
+        /// `it_pads_interior_gaps_in_boxorder_and_goalorder`), but nothing routes the array form
+        /// through the textual one, and these tests only run under `--all-features` - so the array
+        /// form needs a guard of its own.
         #[test]
         fn it_preserves_interior_gaps() -> Result<(), Box<dyn Error>> {
             let mut sokoban_plus = SokobanPlus::new();

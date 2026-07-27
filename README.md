@@ -232,8 +232,9 @@ constructors:
 
 `SavedGame` has no `solving_mode` field: reverse mode is already encoded in the moves text as a
 leading jump section, so the text is the single source of truth. `SokobanPlus` deliberately does
-not reuse its textual `boxorder` / `goalorder` form, which cannot represent interior gaps or a
-`Sokoban+ ID` of `99`. All three reject unknown fields.
+not reuse its textual `boxorder` / `goalorder` form, which reserves `99` as a "no ID" marker and so
+cannot carry a `Sokoban+ ID` of `99` without an explicit opt-in when reading it back. All three
+reject unknown fields.
 
 These formats are part of the public API - changing them is a breaking change. Compact,
 non self-describing formats (`bincode`, `MessagePack`) are supported by construction, but only
