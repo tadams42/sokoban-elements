@@ -4,6 +4,9 @@ use std::num::NonZeroU16;
 use super::{PieceIdError, PieceIdErrorKind};
 
 /// `Sokoban+` identifier for box and goal.
+///
+/// See [BoxID](crate::BoxID), [GoalID](crate::GoalID) and
+/// [SokobanPlus](crate::SokobanPlus) for more details.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PlusID(NonZeroU16);
 

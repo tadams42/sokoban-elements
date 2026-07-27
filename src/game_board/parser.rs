@@ -7,7 +7,7 @@ use crate::TileKind;
 use crate::rle::Rle;
 use crate::utilities::is_blank;
 
-pub type ParsedBoard = Vec<Vec<TileKind>>;
+pub(super) type ParsedBoard = Vec<Vec<TileKind>>;
 
 pub struct ParserCommon;
 
@@ -92,17 +92,6 @@ pub(crate) fn is_board_line(line: &str) -> bool {
                 || (c == ParserCommon::RLE_GROUP_START)
                 || (c == ParserCommon::RLE_GROUP_END)
         })
-}
-
-#[inline(always)]
-pub(crate) fn index_x(position: usize, width: usize) -> usize { position % width }
-
-#[inline(always)]
-pub(crate) fn index_y(position: usize, width: usize) -> usize { position / width }
-
-pub(crate) fn index_1d(x: usize, y: usize, width: usize) -> Option<usize> {
-    // y * width + x
-    y.checked_mul(width)?.checked_add(x)
 }
 
 /// Asserts the board data invariant that all rows are of equal length.

@@ -60,12 +60,11 @@
 
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 use super::parser::{
-    BoardParser, BoardPrinter, BoardResizer, ParsedBoard, assert_width_normalized, index_1d,
-    index_x, index_y,
+    BoardParser, BoardPrinter, BoardResizer, ParsedBoard, assert_width_normalized,
 };
 use crate::TileKind;
 use crate::rle::Rle;
-use crate::utilities::is_blank;
+use crate::utilities::{index_1d, index_x, index_y, is_blank};
 
 struct HexobanHelper {}
 

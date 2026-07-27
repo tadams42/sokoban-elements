@@ -81,8 +81,8 @@ const FLAGS_DIRECTIONS: [Direction; Direction::COUNT] = [
 /// #####
 /// ```
 ///
-/// we can see that position `(0, 0)` is a wall that has neighbor wall on the right and below. Or,
-/// in terms of [DirectionsSet]:
+/// we can see that position `(0, 0)` is a wall that has neighbor wall on the right and below.
+/// Expressed in terms of [DirectionsSet]:
 ///
 /// ```rust
 /// use sokoban_files::*;

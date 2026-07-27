@@ -1,8 +1,3 @@
-use std::iter::FusedIterator;
-use std::ops::{Index, IndexMut};
-
-use crate::{Tessellation, TileKind};
-
 mod errors;
 mod parser;
 mod parsing_hexoban;
@@ -10,14 +5,19 @@ mod parsing_octoban;
 mod parsing_sokoban;
 mod parsing_trioban;
 
+use std::iter::FusedIterator;
+use std::ops::{Index, IndexMut};
+
 pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
-pub use parser::ParsedBoard;
-use parser::{BoardParser, BoardPrinter, BoardResizer, normalize_dimensions};
-pub(crate) use parser::{index_1d, index_x, index_y, is_board_line};
+pub(crate) use parser::is_board_line;
+use parser::{BoardParser, BoardPrinter, BoardResizer, ParsedBoard, normalize_dimensions};
 use parsing_hexoban::HexobanBoardParser;
 use parsing_octoban::OctobanBoardParser;
 use parsing_sokoban::SokobanBoardParser;
 use parsing_trioban::TriobanBoardParser;
+
+use crate::utilities::{index_1d, index_x, index_y};
+use crate::{Tessellation, TileKind};
 
 /// Parsed game board for some [Tessellation](crate::Tessellation).
 ///
@@ -34,7 +34,7 @@ use parsing_trioban::TriobanBoardParser;
 ///
 /// `GameBoard` doesn't place any restrictions on it's width, height or on number of pushers, boxes
 /// and goals. When implementing game engines or game solvers, you'll want to validate parsed
-/// `GameBoard` against concrete engine or solver requirement.
+/// `GameBoard` against concrete engine or solver requirements.
 ///
 /// Board data is always width-normalized: all rows have exactly [width()](GameBoard::width())
 /// tiles. Rows shorter than board width are padded with [TileKind::Floor](crate::TileKind::Floor)

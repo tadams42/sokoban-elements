@@ -8,7 +8,7 @@ use ahash::AHashMap;
 use itertools::Itertools;
 use regex::Regex;
 
-use crate::{BoxID, GoalID, MAX_BOXES_COUNT, PlusID};
+use crate::{BoxID, GoalID, PlusID};
 
 /// Data for `Sokoban+` variant of game rules.
 ///
@@ -525,7 +525,7 @@ impl Display for SokobanPlusSyntaxError {
                         SokobanPlusInputKind::Boxorder => "boxes",
                         SokobanPlusInputKind::Goalorder => "goals",
                     },
-                    MAX_BOXES_COUNT
+                    BoxID::MAX
                 )
             }
         }

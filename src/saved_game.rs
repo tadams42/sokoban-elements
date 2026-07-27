@@ -42,10 +42,6 @@ use crate::Tessellation;
 /// # Ok(())
 /// # }
 /// ```
-///
-/// # Todo
-///
-/// - mutation: insert / append / extend / remove Steps
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedGame {
     solving_mode: SolvingMode,

@@ -31,15 +31,11 @@ mod tile;
 mod utilities;
 
 pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
-pub use game_board::{
-    BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter, ParsedBoard,
-};
+pub use game_board::{BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter};
 pub use io::{
     FileFormat, IoReadError, IoReadErrorKind, IoWriteError, ReaderSettings, WriterSettings,
 };
-pub use piece_id::{
-    BoxID, GoalID, MAX_BOXES_COUNT, MAX_PUSHERS_COUNT, PieceIdError, PieceIdErrorKind, PusherID,
-};
+pub use piece_id::{BoxID, GoalID, PieceIdError, PieceIdErrorKind, PusherID};
 pub use plus_id::PlusID;
 pub use puzzle::{Collection, Puzzle};
 pub use saved_game::{

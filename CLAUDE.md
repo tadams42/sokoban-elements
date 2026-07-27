@@ -129,6 +129,11 @@ name **verbatim, with the hyphen** — `sokoban_files` (underscore) 404s, and on
 survives at `src/game_board.rs:177`. `doc/puzzles` holds real `.sok` files; nothing in `src/`
 currently reads them.
 
+### Ignored directories
+
+`scratchpad/` is used for temporary scripts, notes, experiments and similar. It is not
+used by any part of codebase and can be safely ignored by any codebase analysis.
+
 ## Conventions
 
 ### Lints shape the code
