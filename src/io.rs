@@ -5,6 +5,8 @@
 
 mod errors;
 mod file_format;
+#[cfg(feature = "json")]
+mod json_file_format;
 mod settings;
 mod slc_file_format;
 mod sok_file_format;

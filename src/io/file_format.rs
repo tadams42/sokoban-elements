@@ -2,6 +2,8 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Read, Seek, Write};
 use std::path::Path;
 
+#[cfg(feature = "json")]
+use super::json_file_format::{JsonReader, JsonWriter};
 use super::slc_file_format::{SlcReader, SlcWriter};
 use super::sok_file_format::{SokReader, SokWriter};
 use super::{IoReadError, IoWriteError, ReaderSettings, WriterSettings};
@@ -19,7 +21,13 @@ use crate::{Collection, Puzzle, Tessellation};
 /// | `.xsb`         | Only [Sokoban](Tessellation::Sokoban) puzzles                                       |
 /// | `.txt`         | Only [Sokoban](Tessellation::Sokoban) puzzles                                       |
 /// | `.slc`         | Only [Sokoban](Tessellation::Sokoban) puzzles                                       |
-///
+#[cfg_attr(
+    feature = "json",
+    doc = "| `.json`        | Any [Tessellation] puzzles, allows mixing different [Tessellation] in the same file |"
+)]
+// An explicit empty doc line, because `cargo +nightly fmt` strips a bare `///` that follows an
+// attribute - and without the blank line the paragraph below is swallowed as a table row.
+#[doc = ""]
 /// If file format restricts [Tessellation] of [Puzzle](crate::Puzzle) in it, `sokoban_files` will:
 ///
 /// - refuse to save [Puzzle](crate::Puzzle) of different [Tessellation] into these files
@@ -34,9 +42,9 @@ use crate::{Collection, Puzzle, Tessellation};
 /// - make writer for individual Puzzles
 ///   - with optional metadata
 ///   - with optional saved games
-/// - JSON file format?
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum FileFormat {
     /// XML format associated with [Sokoban for Windows](https://www.sourcecode.se/sokoban/index.php).
     ///
@@ -253,6 +261,43 @@ pub enum FileFormat {
     /// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     /// ```
     SokobanYASC,
+
+    /// JSON serialized [Collection], available with the `json` cargo feature.
+    ///
+    /// Files typically end with `.json` extension.
+    ///
+    /// The document is exactly what `serde_json` produces for a [Collection] - there is no
+    /// envelope and no version field - written pretty printed. Like
+    /// [SokobanYASC](FileFormat::SokobanYASC) it is lossless and unrestricted: it stores complete
+    /// [Collection], [Puzzle](crate::Puzzle) and [SavedGame](crate::SavedGame) data along with
+    /// [Sokoban+](crate::SokobanPlus), and it allows mixing [Tessellation]s in one file. See the
+    /// `# Serde` sections of those types for the shape of each.
+    ///
+    /// <div class="warning">
+    ///
+    /// Unlike the other formats, this one has no options:
+    ///
+    /// - [WriterSettings::print_visible_floor], [WriterSettings::rle_encode] and
+    ///   [WriterSettings::wrap_savegame_lines_at] are ignored. `print_visible_floor` *has* to be:
+    ///   boards are always serialized with visible floors, because trimming them loses board width.
+    /// - [ReaderSettings::legacy_sokoban_plus] is ignored. `Sokoban+` is stored as typed arrays
+    ///   rather than as text, so it has no `99` marker to reinterpret.
+    ///
+    /// Two reading quirks are worth knowing:
+    ///
+    /// - A board or saved game that fails to parse is reported as
+    ///   [JsonSyntaxError](crate::IoReadErrorKind::JsonSyntaxError), not as
+    ///   [BoardSyntaxError](crate::IoReadErrorKind::BoardSyntaxError), because `serde` flattens the
+    ///   underlying error into a message. To tell malformed JSON apart from JSON this crate's types
+    ///   rejected, downcast [Error::source](std::error::Error::source()) to `serde_json::Error` and
+    ///   inspect its `classify()`.
+    /// - Every field of [Collection] is optional, so any JSON object at all reads as a valid -
+    ///   possibly empty - collection. That is not specific to this format: a `.sok` file with no
+    ///   board in it also reads as an empty collection.
+    ///
+    /// </div>
+    #[cfg(feature = "json")]
+    Json,
 }
 
 impl FileFormat {
@@ -262,6 +307,8 @@ impl FileFormat {
     const TSB_EXT: &'static str = "tsb";
     const XSB_EXT: &'static str = "xsb";
     const SOK_EXT: &'static str = "sok";
+    #[cfg(feature = "json")]
+    const JSON_EXT: &'static str = "json";
 
     /// File extension for given file format.
     pub fn file_extension(&self) -> &str {
@@ -272,6 +319,8 @@ impl FileFormat {
             FileFormat::Xsb => FileFormat::XSB_EXT,
             FileFormat::Hsb => FileFormat::HSB_EXT,
             FileFormat::Tsb => FileFormat::TSB_EXT,
+            #[cfg(feature = "json")]
+            FileFormat::Json => FileFormat::JSON_EXT,
         }
     }
 
@@ -284,6 +333,8 @@ impl FileFormat {
             FileFormat::Tsb => Some(Tessellation::Trioban),
             FileFormat::Hsb => Some(Tessellation::Hexoban),
             FileFormat::SokobanYASC => None,
+            #[cfg(feature = "json")]
+            FileFormat::Json => None,
         }
     }
 
@@ -298,6 +349,8 @@ impl FileFormat {
             Self::HSB_EXT => Some(Self::Hsb),
             Self::TSB_EXT => Some(Self::Tsb),
             Self::SOK_EXT => Some(Self::SokobanYASC),
+            #[cfg(feature = "json")]
+            Self::JSON_EXT => Some(Self::Json),
             _ => None,
         }
     }
@@ -360,6 +413,8 @@ impl FileFormat {
             | FileFormat::Txt => {
                 SokReader::new(tessellation_hint, settings.legacy_sokoban_plus).read(src)
             }
+            #[cfg(feature = "json")]
+            FileFormat::Json => JsonReader::new().read(src),
         }
     }
 
@@ -472,6 +527,8 @@ impl FileFormat {
                 SokWriter::new(restrict_tessellation, true, settings)
                     .write_collection(collection, &mut dest)
             }
+            #[cfg(feature = "json")]
+            FileFormat::Json => JsonWriter::new().write_collection(collection, &mut dest),
         }
     }
 
@@ -529,17 +586,50 @@ pub(in crate::io) trait FileFormatWriter {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+    use std::path::PathBuf;
+
     use super::*;
 
+    macro_rules! tests_data_dir {
+        () => {
+            concat!(env!("CARGO_MANIFEST_DIR"), "/src/io/tests_data/")
+        };
+    }
+
+    /// Held as a slice rather than pushed under a `#[cfg]` statement, so that the `mut` in the
+    /// functions below stays used when the feature is off.
+    #[cfg(feature = "json")]
+    const JSON_FORMATS: &[FileFormat] = &[FileFormat::Json];
+    #[cfg(not(feature = "json"))]
+    const JSON_FORMATS: &[FileFormat] = &[];
+
     fn all_file_formats() -> Vec<FileFormat> {
-        vec![
+        let mut retv = vec![
             FileFormat::SokobanYASC,
             FileFormat::SokobanSLC,
             FileFormat::Txt,
             FileFormat::Xsb,
             FileFormat::Hsb,
             FileFormat::Tsb,
-        ]
+        ];
+        retv.extend_from_slice(JSON_FORMATS);
+
+        retv
+    }
+
+    /// The lossless formats, ie. the ones that can hold a whole [Collection].
+    fn lossless_file_formats() -> Vec<FileFormat> {
+        let mut retv = vec![FileFormat::SokobanYASC];
+        retv.extend_from_slice(JSON_FORMATS);
+
+        retv
+    }
+
+    fn small_collection() -> Result<Collection, IoReadError> {
+        let src_file_path = PathBuf::from(tests_data_dir!()).join("small_collection.sok");
+
+        FileFormat::read_from_path(src_file_path, None)
     }
 
     /// Guards against a new [FileFormat] gaining an extension that
@@ -563,5 +653,55 @@ mod tests {
         assert_eq!(FileFormat::from_file_extension("collection.bin"), None);
         assert_eq!(FileFormat::from_file_extension("collection"), None);
         assert_eq!(FileFormat::from_file_extension(""), None);
+    }
+
+    #[test]
+    fn it_round_trips_a_collection_through_write_and_read() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let collection = small_collection()?;
+
+        for file_format in lossless_file_formats() {
+            let mut data: Vec<u8> = Vec::new();
+            FileFormat::write(
+                &mut data,
+                &collection,
+                WriterSettings {
+                    file_format,
+                    ..WriterSettings::default()
+                },
+            )?;
+
+            let reread = FileFormat::read(
+                &mut Cursor::new(data),
+                ReaderSettings {
+                    file_format,
+                    ..ReaderSettings::default()
+                },
+            )?;
+
+            assert_eq!(reread, collection, "failed for {:?}", file_format);
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_round_trips_a_collection_through_a_file() -> Result<(), Box<dyn std::error::Error>> {
+        let collection = small_collection()?;
+
+        for file_format in lossless_file_formats() {
+            // The format is taken from the file extension, so a suffix-less temporary file would
+            // be rejected as an unknown format.
+            let file = tempfile::Builder::new()
+                .suffix(&format!(".{}", file_format.file_extension()))
+                .tempfile()?;
+
+            file_format.save_to_file(&collection, file.path(), None)?;
+            let reread = FileFormat::read_from_path(file.path(), None)?;
+
+            assert_eq!(reread, collection, "failed for {:?}", file_format);
+        }
+
+        Ok(())
     }
 }

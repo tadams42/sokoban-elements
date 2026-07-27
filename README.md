@@ -8,6 +8,7 @@
 - it supports `Classic`, `Sokoban+` and `Multiban` variants of game rules
 - it supports reading and writing of common Sokoban file formats like [SokobanYASC]
   `.sok`, [Sokoban for Windows] `.slc` and traditional [XSokoban] `.xsb`
+- it can read and write whole collections as `.json`, with the `json` feature
 
 ## About Sokoban
 
@@ -211,14 +212,19 @@ println!("{:?}", reverse_saved_game.solving_mode());
 
 ## Feature flags
 
-| Feature | Default | Description                                              |
-| ------- | ------- | -------------------------------------------------------- |
-| `serde` | no      | `Serialize` / `Deserialize` for the public types |
+| Feature | Default | Description                                                          |
+| ------- | ------- | -------------------------------------------------------------------- |
+| `serde` | no      | `Serialize` / `Deserialize` for the public types                     |
+| `json`  | no      | `.json` file format (`FileFormat::Json`). Implies `serde`            |
 
 ```toml
 [dependencies]
-sokoban-files = { version = "0.1", features = ["serde"] }
+sokoban-files = { version = "0.1", features = ["json"] }
 ```
+
+`serde` alone pulls in no JSON parser, so it stays useful for compact formats like `bincode` or
+`MessagePack`. A `.json` file is exactly the `Collection` wire format below, pretty printed; like
+`.sok` it is lossless and may mix tessellations, and unlike `.sok` any JSON library can read it.
 
 Most types serialize the obvious way. Three do not, because their invariants live in their
 constructors rather than in their fields, and deserialization is routed back through those

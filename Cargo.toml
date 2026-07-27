@@ -10,6 +10,7 @@ categories = ["games"]
 
 [features]
 serde = ["dep:serde"]
+json = ["dep:serde_json", "serde"]
 
 [dependencies]
 itertools = "0.15.0"
@@ -19,6 +20,7 @@ peginator = "0.7.0"
 roxmltree = "0.21.1"
 simple-xml-builder = "1.1.0"
 serde = { version = "1.0", optional = true, features = ["derive"] }
+serde_json = { version = "1.0", optional = true }
 
 [build-dependencies]
 fs_extra = "1.3.0"

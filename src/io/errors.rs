@@ -14,6 +14,7 @@ pub enum IoReadErrorKind {
     InvalidFileExtension { ext: String },
     UnknownTessellationName { ln: usize, name: String },
     XMLSyntaxError { ln: usize },
+    JsonSyntaxError { ln: usize },
     IoError,
 }
 
@@ -66,6 +67,20 @@ impl IoReadError {
             kind:   IoReadErrorKind::SokobanPlusSyntaxError { ln },
             source: Some(Box::new(source)),
             msg:    None,
+        }))
+    }
+
+    /// Wraps a `serde_json` failure, be it malformed JSON or valid JSON that this crate's types
+    /// rejected.
+    ///
+    /// Distinguishing the two is up to the caller: downcast [source()](Error::source()) to
+    /// `serde_json::Error` and inspect its `classify()`.
+    #[cfg(feature = "json")]
+    pub(in crate::io) fn new_json_syntax_error(source: serde_json::Error) -> Self {
+        Self(Box::new(IoReadErrorPayload {
+            kind:   IoReadErrorKind::JsonSyntaxError { ln: source.line() },
+            msg:    Some(source.to_string()),
+            source: Some(Box::new(source)),
         }))
     }
 
@@ -133,6 +148,16 @@ impl Display for IoReadError {
                     None => String::new(),
                 };
                 write!(f, "XML syntax error at line {} while reading Sokoban data{}", ln, msg)
+            }
+
+            // `serde_json` messages already end in "at line N column M", so `ln` is not repeated
+            // here.
+            IoReadErrorKind::JsonSyntaxError { .. } => {
+                let msg = match &self.0.msg {
+                    Some(v) if !is_blank(v) => format!(": {}", v),
+                    _ => String::new(),
+                };
+                write!(f, "JSON syntax error while reading Sokoban data{}", msg)
             }
 
             IoReadErrorKind::IoError => {
