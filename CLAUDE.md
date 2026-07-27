@@ -163,8 +163,11 @@ invariants that only their constructors enforce, so each has a hand-written impl
 - `SokobanPlus` → `{ boxorder, goalorder }` as dense `Vec<Option<PlusID>>`. The text form round
   trips losslessly too, but it encodes "no ID" as a marker value (`0`, or `99` under
   `parsed_legacy()`), so decoding it depends on the reader's marker convention; the array form has
-  no marker. `pieces_order()` (text) and `dense()` (serde) both expand a sparse map densely and are
-  kept deliberately separate — a change to one must be mirrored in the other.
+  no marker, and a non-Rust client decodes it without reimplementing those rules. That consumer
+  argument is the load-bearing one — the format was first justified by the text form collapsing
+  interior gaps and losing a `PlusID(99)`, and both of those turned out to be bugs, since fixed.
+  `pieces_order()` (text) and `dense()` (serde) both expand a sparse map densely and are kept
+  deliberately separate — a change to one must be mirrored in the other.
 - The four ID newtypes get `serde(try_from = "u16", into = "u16")`, so their bounds are enforced on
   deserialize. A bare `derive` there would silently bypass `MAX_BOXES_COUNT` / `MAX_PUSHERS_COUNT`.
 

@@ -106,6 +106,10 @@ use crate::{BoxID, GoalID, PlusID};
 /// [parsed_legacy()](SokobanPlus::parsed_legacy()). The array form has no marker at all: absence is
 /// `null` and every number is an ordinary ID, so the wire format carries no parse mode decision.
 ///
+/// That is what a consumer in another language gets for free. Deserializing the array yields
+/// `Option<Sokoban+ ID>` per piece directly, while the text would leave every such client
+/// reimplementing this crate's marker rules - which is precisely where the bugs were.
+///
 /// Both fields may be omitted, trailing `null`s are never written, and unknown fields are rejected.
 /// Deserialization goes through [set_box_plus_id()](SokobanPlus::set_box_plus_id()) /
 /// [set_goal_plus_id()](SokobanPlus::set_goal_plus_id()), so piece indexes are bound checked

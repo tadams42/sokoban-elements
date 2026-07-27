@@ -234,7 +234,9 @@ constructors:
 leading jump section, so the text is the single source of truth. `SokobanPlus` deliberately does
 not reuse its textual `boxorder` / `goalorder` form: that form encodes "no `Sokoban+ ID`" as a
 marker value, so reading it back depends on which marker convention the reader picks, whereas the
-array form has no marker at all. All three reject unknown fields.
+array form has no marker at all. A client in another language therefore decodes one `Sokoban+ ID`
+or `null` per piece directly, instead of reimplementing those marker rules. All three reject
+unknown fields.
 
 These formats are part of the public API - changing them is a breaking change. Compact,
 non self-describing formats (`bincode`, `MessagePack`) are supported by construction, but only
