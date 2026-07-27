@@ -1,8 +1,8 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 
-const MAX_BOXES_COUNT: u16 = 5000;
-const MAX_PUSHERS_COUNT: u16 = 100;
+const MAX_BOXES_COUNT: u16 = 4096;
+const MAX_PUSHERS_COUNT: u16 = 512;
 
 /// Box identifier.
 ///

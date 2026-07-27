@@ -34,8 +34,8 @@ use crate::Tessellation;
 /// # use sokoban_files::*;
 /// #
 /// # fn main() -> Result<(), SavedGameSyntaxError> {
-/// let saved_game: SavedGame = SavedGame::parsed("llRRddsssSSSnNN", Tessellation::Hexoban)?;
-/// let saved_game: SavedGame = SavedGame::parsed("nlLNrr", Tessellation::Trioban)?;
+/// let saved_game = SavedGame::parsed("llRRddsssSSSnNN", Tessellation::Hexoban)?;
+/// let saved_game = SavedGame::parsed("nlLNrr", Tessellation::Trioban)?;
 ///
 /// assert_eq!(saved_game[3].direction(), Direction::NorthEast);
 /// assert_eq!(saved_game[3], Step::PushOrPull(Direction::NorthEast));
