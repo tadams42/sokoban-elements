@@ -529,7 +529,11 @@ impl FileFormat {
             }
             #[cfg(feature = "json")]
             FileFormat::Json => JsonWriter::new().write_collection(collection, &mut dest),
-        }
+        }?;
+
+        // Everything above wrote into the buffer, so this is where a failing `dest` is found out.
+        // Leaving it to `BufWriter::drop()` would discard the error and report success.
+        dest.flush().map_err(|e| IoWriteError::new_io_error(e, 0))
     }
 
     /// Writes [Collection] to file.
@@ -541,7 +545,10 @@ impl FileFormat {
         settings: Option<WriterSettings>,
     ) -> Result<(), IoWriteError> {
         if let Some(file_format) = FileFormat::from_file_extension(&dest_file_path) {
-            let mut dest = BufWriter::new(File::create(&dest_file_path)?);
+            // Deliberately unbuffered: `write()` does its own buffering and flushes it. Wrapping
+            // here too would add a second buffer that only `Drop` ever empties, discarding any
+            // error it hit.
+            let mut dest = File::create(&dest_file_path)?;
 
             let settings = if let Some(s) = settings {
                 WriterSettings { file_format, ..s }
@@ -653,6 +660,56 @@ mod tests {
         assert_eq!(FileFormat::from_file_extension("collection.bin"), None);
         assert_eq!(FileFormat::from_file_extension("collection"), None);
         assert_eq!(FileFormat::from_file_extension(""), None);
+    }
+
+    /// Fails every write, but only once something is actually handed to it - which, behind a
+    /// [BufWriter], is at flush time.
+    struct FailingWriter;
+
+    impl Write for FailingWriter {
+        fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "no"))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    }
+
+    /// A collection small enough to fit inside [BufWriter]'s buffer, so that nothing reaches the
+    /// destination until that buffer is emptied.
+    fn tiny_collection() -> Result<Collection, crate::BoardSyntaxError> {
+        let mut collection = Collection::new();
+        collection.puzzles.push(Puzzle {
+            board:        crate::GameBoard::parsed("#@$.#", Tessellation::Sokoban)?,
+            title:        "Tiny".to_string(),
+            author:       String::new(),
+            notes:        String::new(),
+            saved_games:  Vec::new(),
+            sokoban_plus: None,
+        });
+
+        Ok(collection)
+    }
+
+    /// Writers write into a buffer, so a broken destination is only found out when that buffer is
+    /// emptied. Left to `BufWriter::drop()`, the error is discarded and writing reports success.
+    #[test]
+    fn when_the_destination_fails_writing_reports_it() -> Result<(), Box<dyn std::error::Error>> {
+        let collection = tiny_collection()?;
+
+        for file_format in all_file_formats() {
+            let result = FileFormat::write(
+                &mut FailingWriter,
+                &collection,
+                WriterSettings {
+                    file_format,
+                    ..WriterSettings::default()
+                },
+            );
+
+            assert!(result.is_err(), "{:?} reported success", file_format);
+        }
+
+        Ok(())
     }
 
     #[test]
