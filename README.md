@@ -105,6 +105,50 @@ fn main() -> Result<(), BoardSyntaxError> {
 }
 ```
 
+## Dev notes
+
+Formatting the code of this crate requires `nightly`:
+
+```sh
+cargo +nightly fmt
+```
+
+It can be useful to build docs with warnings:
+
+```sh
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --open
+```
+
+Linting requires `--all-targets` and `--all-features` so that it lints both, the code
+using optional crate features and the code for tests:
+
+```sh
+cargo check --workspace --all-targets --all-features
+cargo clippy --no-deps --all-targets --all-features
+```
+
+`clippy` skips re-linting files unchanged since the last build (incremental cache). To
+get a fresh lint of all local source without recompiling dependencies use:
+
+```sh
+cargo clean --package sokoban-files
+cargo clippy --no-deps --all-targets --all-features
+```
+
+Running tests requires `--all-features` so that tests using optional crate features are
+also ran:
+
+```sh
+cargo test --all-features
+```
+
+`nextest` is cool and fast(!!) tests runner but it doesn't support `doctests`. If using
+it, you need to run two commands:
+
+```sh
+cargo nextest run --all-features --show-progress only && cargo test --doc
+```
+
 [SokobanYASC]: https://sourceforge.net/projects/sokobanyasc/
 [Wikipedia Sokoban rules]: https://en.wikipedia.org/wiki/Sokoban#Rules
 [Sokoban for Windows]: https://www.sourcecode.se/sokoban/
