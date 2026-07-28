@@ -22,6 +22,7 @@ mod game_board;
 mod io;
 mod piece_id;
 mod plus_id;
+mod point2d;
 mod puzzle;
 mod rle;
 mod saved_game;
@@ -41,6 +42,7 @@ pub use io::{
 };
 pub use piece_id::{BoxID, GoalID, PieceIdError, PieceIdErrorKind, PusherID};
 pub use plus_id::PlusID;
+pub use point2d::Point2D;
 pub use puzzle::{Collection, Puzzle};
 pub use saved_game::{
     SavedGame, SavedGameEditError, SavedGameSyntaxError, SavedGameSyntaxErrorKind, SolvingMode,

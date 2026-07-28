@@ -1,5 +1,6 @@
 use std::fmt;
 use std::fmt::Display;
+use std::num::TryFromIntError;
 
 /// 2D size of game boards.
 #[derive(Default, Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -41,6 +42,30 @@ impl From<(u16, u16)> for Size2D {
             width:  value.0.into(),
             height: value.1.into(),
         }
+    }
+}
+
+impl TryFrom<(u32, u32)> for Size2D {
+    type Error = TryFromIntError;
+
+    /// `value` is `(width, height)`
+    fn try_from(value: (u32, u32)) -> Result<Self, Self::Error> {
+        Ok(Size2D {
+            width:  value.0.try_into()?,
+            height: value.1.try_into()?,
+        })
+    }
+}
+
+impl TryFrom<(u64, u64)> for Size2D {
+    type Error = TryFromIntError;
+
+    /// `value` is `(width, height)`
+    fn try_from(value: (u64, u64)) -> Result<Self, Self::Error> {
+        Ok(Size2D {
+            width:  value.0.try_into()?,
+            height: value.1.try_into()?,
+        })
     }
 }
 
