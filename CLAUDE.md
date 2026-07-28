@@ -27,11 +27,13 @@ cover.
 whole repo while exiting 0. Always `cargo +nightly fmt`, then `git diff --stat` to confirm only
 intended files changed.
 
-`cargo +nightly fmt` also rewrites four files with pre-existing import-grouping drift —
-`src/rle.rs`, `src/rle/grammar.rs`, `src/saved_game/grammar.rs`,
-`src/saved_game/saved_game_errors.rs`. `cargo +nightly fmt --check` therefore fails on a clean
-checkout. Revert those four (`git checkout --`) to keep a change focused, unless cleaning up
-formatting is the actual task.
+`cargo +nightly fmt --check` currently passes on a clean checkout (verified with
+`rustfmt 1.9.0-nightly (f46ec5218f 2026-06-30)`). It did not always: four files carried
+import-grouping drift until incidental reformatting in `47cd451` cleared it. Generated files are the
+likely place for it to come back on a toolchain bump, so if `fmt` starts rewriting files you did not
+touch — historically `src/rle.rs`, `src/rle/grammar.rs`, `src/saved_game/grammar.rs`,
+`src/saved_game/saved_game_errors.rs` — revert those (`git checkout --`) to keep a change focused,
+unless cleaning up formatting is the actual task. Either way, `git diff --stat` after formatting.
 
 After `cargo clean --doc` or deleting `target/doc` by hand, run `touch build.rs` — otherwise the
 build script doesn't re-run and doc images vanish (see `build.rs`).
@@ -45,11 +47,15 @@ crate, refer to types as `crate::TileKind`, never by module path. Doc examples u
 `use sokoban_files::*;`. A new public type must be added to the `pub use` list in `src/lib.rs` or it
 is unnameable by callers.
 
-### Four game tessellations, two different dispatch patterns
+`src/main.rs` is a leftover `Hello, world!` stub, not part of the library. It gives the package a
+binary target, which is why every `cargo test` run reports an extra `Running unittests src/main.rs`
+with `0 tests` — that line is expected, not a missing-test symptom.
+
+### Four game tessellations, three different dispatch patterns
 
 `Tessellation` is `Sokoban | Hexoban | Trioban | Octoban`, and nearly every text operation varies by
-tessellation. The two subsystems dispatch differently — match the local pattern rather than unifying
-them:
+tessellation. The three subsystems dispatch differently — match the local pattern rather than
+unifying them:
 
 - **`src/game_board/`** — traits with default method bodies (`BoardParser`, `BoardPrinter`,
   `BoardResizer`, all in `src/game_board/parser.rs`) plus four unit-struct implementors in
@@ -62,9 +68,26 @@ them:
 - **`src/saved_game/`** — plain structs with inherent associated functions
   (`<Tessellation>MovesParser::direction_to_char` / `char_to_direction`), dispatched by an explicit
   `match tessellation` in `src/saved_game/parser.rs`. No trait involved.
+- **`src/tessellation/`** — the geometry itself, in four private sibling modules
+  (`sokoban.rs`, `hexoban.rs`, `trioban.rs`, `octoban.rs`), each exposing the same four items:
+  `KNOWN_DIRECTIONS`, `TILE_SHAPES`, `tile_shape_from_pos()` and `neighbor_checked()`.
+  `Tessellation` reaches them via four separate `match self` blocks in its own inherent methods
+  (`known_directions`, `tile_shapes`, `tile_shape_from_pos`, `neighbor`). Note the two
+  `tile_shape_from_pos()` arities: Sokoban and Hexoban take no arguments (one shape everywhere),
+  Trioban and Octoban take `(x, y)`.
 
 `GameBoard` and `SavedGame` themselves each `match self.tessellation` to pick an implementor, so
 adding a tessellation means touching every such match.
+
+**The `Tessellation` match arms are easy to miswire.** All four arms of a block are the same shape,
+the module names echo the variant names, and getting two arms crossed compiles cleanly. `1e3874d`
+fixed exactly that: `Sokoban` and `Hexoban` had been swapped in `tile_shape_from_pos()` and
+`neighbor()`, so a Sokoban board ran hexoban geometry and `Direction::Up` — absent from hexoban's
+`KNOWN_DIRECTIONS` — returned `None` from every position. Only two of the six possible pairwise
+swaps compile at all; the other four are caught by the arity difference above. Both compiling
+swaps (`Sokoban`/`Hexoban` and `Trioban`/`Octoban`) are now caught by `tessellation::tests`, which
+is also the only coverage of the dispatch itself — the tests in the four submodules call
+`neighbor_checked()` directly and never go through `Tessellation`.
 
 ### GameBoard data model and its invariant
 
@@ -206,9 +229,13 @@ containing boards need `r##"..."##`, not `r#"..."#`.
 
 `build.rs` copies `doc/img` and `doc/puzzles` into `<target>/doc/static.files/sokoban-files/`, so doc
 comments can link them as `../static.files/sokoban-files/img/foo.png`. The directory is the package
-name **verbatim, with the hyphen** — `sokoban_files` (underscore) 404s, and one such stale link
-survives at `src/game_board.rs:177`. `doc/puzzles` holds real `.sok` files; nothing in `src/`
-currently reads them.
+name **verbatim, with the hyphen** — `sokoban_files` (underscore) 404s. All 15 such links in `src/`
+currently use the hyphen and resolve to a real file under `doc/img`. `doc/puzzles` holds real `.sok`
+files; nothing in `src/` currently reads them.
+
+Neither `README.md` nor `src/lib.rs.md` references an image, so this applies only to `///` comments.
+Note `RUSTDOCFLAGS="-D warnings" cargo doc` does **not** catch a broken asset link — rustdoc checks
+intra-doc links, not image paths — so check new links by opening the page.
 
 ### Ignored directories
 
@@ -230,15 +257,22 @@ used by any part of codebase and can be safely ignored by any codebase analysis.
 - Use `usize::from` / `TryFrom` instead of `as`.
 - `.clippy.toml` permits `unwrap`/`expect` in tests, so tests need no ceremony.
 
-Clippy is not warning-free at baseline — around ten warnings spread across unused items and
-generated grammar code. When judging whether a change is clean, diff warnings against the pre-change
-state rather than expecting zero.
+Baseline is **two** warnings, both `unwrap` in `#[cfg(test)]` code in `src/io/slc_file_format.rs`,
+identical under every feature combination. Treat any third warning as yours. (`01f295b` and
+`d7e9191` cleaned up the ten or so that preceded them.)
+
+Both live in test code, so they only appear with `--all-targets` — plain
+`cargo clippy --all-features` compiles no `#[cfg(test)]` code and prints nothing at all. Clippy also
+caches aggressively: a second run with the same flags is silent even when warnings exist. To get a
+true count, `cargo clean -p sokoban-files` first, or you will "confirm" a clean tree that isn't one.
 
 ### Tests
 
 Inline `#[cfg(test)] mod tests` at the bottom of the file under test — there is no `tests/`
 directory. `use super::*;`, stock `#[test]` with `assert!` / `assert_eq!` /
-`assert!(matches!(..))`; the only dev-dependency is `indoc` (used for multi-line board fixtures).
+`assert!(matches!(..))`. There are three dev-dependencies: `indoc` (multi-line board fixtures),
+`tempfile` (round-trip tests in the four `src/io/*_file_format.rs` files) and `serde_json` (kept
+unconditional, see the features section above).
 No `rstest`, no `pretty_assertions`. Tests return `Result<(), XxxError>` and use `?` rather than
 unwrapping, ending in `Ok(())`. Names are prose-style `it_*` / `when_*`. Private state is in scope,
 so a test may reach for it (e.g. `board.data`) where that state *is* what's being asserted — an
@@ -268,10 +302,16 @@ File-format specification quotes use a non-Rust `sok_file_format` fence so they 
 `# Todo` sections are used as in-code design notes and are worth reading before changing nearby
 behavior — several describe known rough edges (e.g. Trioban/Octoban resizing shifting board layout).
 
-Crate-level documentation is `README.md`, included via `#![doc = include_str!("../README.md")]`, so
-edits there change the rendered crate docs. It describes the game tessellations (grid tessellations),
-rules variants (Classic / Multiban / Sokoban+), and solving modes (forward / reverse, including jump
-rules) that the types in this crate model.
+Crate-level documentation is `src/lib.rs.md`, included via `#![doc = include_str!("./lib.rs.md")]`,
+so edits there change the rendered crate docs. It describes the game tessellations (grid
+tessellations), rules variants (Classic / Multiban / Sokoban+), and solving modes (forward / reverse,
+including jump rules) that the types in this crate model, then adds a `## Usage` walkthrough and a
+`## Feature flags` section. Its four doctests run as `src/./lib.rs.md - (line N)`.
+
+`README.md` is a separate, shorter file (`readme = "README.md"` in `Cargo.toml`, for crates.io and
+GitHub) — `src/lib.rs` does not include it. `46524f9` split the two, and **their first 82 lines are
+byte-identical**: everything from the title through `## Usage`. Nothing enforces that, so an edit to
+the shared part must be made in both files.
 
 ### Git
 
