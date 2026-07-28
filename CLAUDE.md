@@ -47,9 +47,10 @@ crate, refer to types as `crate::TileKind`, never by module path. Doc examples u
 `use sokoban_files::*;`. A new public type must be added to the `pub use` list in `src/lib.rs` or it
 is unnameable by callers.
 
-`src/main.rs` is a leftover `Hello, world!` stub, not part of the library. It gives the package a
-binary target, which is why every `cargo test` run reports an extra `Running unittests src/main.rs`
-with `0 tests` — that line is expected, not a missing-test symptom.
+This is a library-only package: the only targets are the lib and `build.rs`. There is deliberately
+no `src/main.rs` and no `src/bin/`, and `Cargo.toml` declares no `[[bin]]`. Cargo auto-discovers
+either path, so adding one silently adds a binary target to every build and test run — don't,
+unless a binary is genuinely wanted.
 
 ### Four game tessellations, three different dispatch patterns
 
