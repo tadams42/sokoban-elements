@@ -64,7 +64,7 @@ use super::parser::{
 };
 use crate::TileKind;
 use crate::rle::Rle;
-use crate::utilities::{index_1d, index_x, index_y, is_blank};
+use crate::utilities::{checked_index_1d, index_x, index_y, is_blank};
 
 struct HexobanHelper {}
 
@@ -304,7 +304,7 @@ impl HexobanHelper {
         }
 
         if cell_found {
-            index_1d(x, y, width)
+            checked_index_1d(x, y, width)
         } else {
             None
         }
@@ -353,10 +353,10 @@ impl HexobanHelper {
         }
 
         if non_floor_found {
-            index_1d(x, y, width)
+            checked_index_1d(x, y, width)
         } else {
             //  Empty board, assuming scheme1
-            index_1d(1, 0, width)
+            checked_index_1d(1, 0, width)
         }
     }
 

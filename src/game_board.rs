@@ -18,7 +18,7 @@ use parsing_octoban::OctobanBoardParser;
 use parsing_sokoban::SokobanBoardParser;
 use parsing_trioban::TriobanBoardParser;
 
-use crate::utilities::{index_1d, index_x, index_y};
+use crate::utilities::{checked_index_1d, index_x, index_y};
 use crate::{BoxID, GoalID, PlusID, PusherID, SokobanPlus, Tessellation, TileKind};
 
 /// Pusher on game board.
@@ -846,8 +846,8 @@ impl Iterator for GameBoardIter<'_> {
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let total = self.width * self.height;
-        let consumed = index_1d(self.x, self.y, self.width).unwrap_or(total);
+        let total = self.width.saturating_mul(self.height);
+        let consumed = checked_index_1d(self.x, self.y, self.width).unwrap_or(total);
         let remaining = total.saturating_sub(consumed);
 
         (remaining, Some(remaining))
