@@ -147,8 +147,8 @@ impl Tessellation {
     /// plane, not just to some part of it enclosed by some game board.
     pub const fn tile_shape_from_pos(&self, x: usize, y: usize) -> TileShape {
         match self {
-            Tessellation::Hexoban => sokoban::tile_shape_from_pos(),
-            Tessellation::Sokoban => hexoban::tile_shape_from_pos(),
+            Tessellation::Sokoban => sokoban::tile_shape_from_pos(),
+            Tessellation::Hexoban => hexoban::tile_shape_from_pos(),
             Tessellation::Octoban => octoban::tile_shape_from_pos(x, y),
             Tessellation::Trioban => trioban::tile_shape_from_pos(x, y),
         }
@@ -169,8 +169,8 @@ impl Tessellation {
         &self, x: usize, y: usize, to: Direction, width: usize, height: usize,
     ) -> Option<(usize, usize)> {
         match self {
-            Tessellation::Hexoban => sokoban::neighbor_checked(x, y, to, width, height).ok(),
-            Tessellation::Sokoban => hexoban::neighbor_checked(x, y, to, width, height).ok(),
+            Tessellation::Sokoban => sokoban::neighbor_checked(x, y, to, width, height).ok(),
+            Tessellation::Hexoban => hexoban::neighbor_checked(x, y, to, width, height).ok(),
             Tessellation::Octoban => octoban::neighbor_checked(x, y, to, width, height).ok(),
             Tessellation::Trioban => trioban::neighbor_checked(x, y, to, width, height).ok(),
         }
@@ -299,5 +299,244 @@ fn validate_and_apply_delta(
         Err(TessellationError::OffBoard(x, y, to))
     } else {
         Ok((new_x, new_y))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Board size used by all dispatch tests.
+    ///
+    /// Chosen so that positions `(2, 2)` and `(3, 2)` have every one of their neighbors on-board in
+    /// every tessellation, which keeps `None` in the expectations below meaning "this direction is
+    /// not legal here" rather than "we walked off the edge".
+    const WIDTH: usize = 5;
+    const HEIGHT: usize = 5;
+
+    /// Every [Direction], in the order the expectation rows below use.
+    const ALL_DIRECTIONS: [Direction; Direction::COUNT] = [
+        Direction::Up,
+        Direction::NorthEast,
+        Direction::Right,
+        Direction::SouthEast,
+        Direction::Down,
+        Direction::SouthWest,
+        Direction::Left,
+        Direction::NorthWest,
+    ];
+
+    /// `(x, y, tile shape, neighbor in each of [ALL_DIRECTIONS])`
+    type PositionExpectation =
+        (usize, usize, TileShape, [Option<(usize, usize)>; Direction::COUNT]);
+
+    /// Hand-computed expectations, one row per position, derived from the coordinate systems
+    /// documented on the [Tessellation] variants rather than from the implementation modules.
+    ///
+    /// Every row covers all eight directions, so directions a tessellation does not support are
+    /// pinned as `None` and cannot silently start working.
+    #[rustfmt::skip]
+    const EXPECTATIONS: [(Tessellation, [PositionExpectation; 2]); 4] = [
+        //                                   Up            NorthEast     Right         SouthEast     Down          SouthWest     Left          NorthWest
+        (Tessellation::Sokoban, [
+            (2, 2, TileShape::Square,       [Some((2, 1)), None,         Some((3, 2)), None,         Some((2, 3)), None,         Some((1, 2)), None]),
+            (3, 2, TileShape::Square,       [Some((3, 1)), None,         Some((4, 2)), None,         Some((3, 3)), None,         Some((2, 2)), None]),
+        ]),
+        (Tessellation::Hexoban, [
+            (2, 2, TileShape::Hexagon,      [None,         Some((2, 1)), Some((3, 2)), Some((2, 3)), None,         Some((1, 3)), Some((1, 2)), Some((1, 1))]),
+            (3, 2, TileShape::Hexagon,      [None,         Some((3, 1)), Some((4, 2)), Some((3, 3)), None,         Some((2, 3)), Some((2, 2)), Some((2, 1))]),
+        ]),
+        (Tessellation::Trioban, [
+            (2, 2, TileShape::TriangleDown, [None,         Some((2, 1)), Some((3, 2)), Some((3, 2)), None,         Some((1, 2)), Some((1, 2)), Some((2, 1))]),
+            (3, 2, TileShape::TriangleUp,   [None,         Some((4, 2)), Some((4, 2)), Some((3, 3)), None,         Some((3, 3)), Some((2, 2)), Some((2, 2))]),
+        ]),
+        (Tessellation::Octoban, [
+            (2, 2, TileShape::Octagon,      [Some((2, 1)), Some((3, 1)), Some((3, 2)), Some((3, 3)), Some((2, 3)), Some((1, 3)), Some((1, 2)), Some((1, 1))]),
+            (3, 2, TileShape::Square,       [Some((3, 1)), None,         Some((4, 2)), None,         Some((3, 3)), None,         Some((2, 2)), None]),
+        ]),
+    ];
+
+    /// The four `match self` blocks in [Tessellation] are the only place a variant is bound to its
+    /// implementation module, and every arm has the same shape — mixing two of them up compiles
+    /// cleanly and is invisible on a read-through. This pins each variant to hand-computed
+    /// behavior that no two tessellations share.
+    #[test]
+    fn it_dispatches_to_the_behavior_of_its_own_tessellation() {
+        for (tessellation, positions) in EXPECTATIONS {
+            for (x, y, tile_shape, neighbors) in positions {
+                assert_eq!(
+                    tessellation.tile_shape_from_pos(x, y),
+                    tile_shape,
+                    "{:?} tile shape at ({}, {})",
+                    tessellation,
+                    x,
+                    y
+                );
+
+                for (direction, expected) in ALL_DIRECTIONS.into_iter().zip(neighbors) {
+                    assert_eq!(
+                        tessellation.neighbor(x, y, direction, WIDTH, HEIGHT),
+                        expected,
+                        "{:?} neighbor of ({}, {}) to {}",
+                        tessellation,
+                        x,
+                        y,
+                        direction
+                    );
+                }
+            }
+        }
+    }
+
+    /// [Tessellation::neighbor_directions] is derived state: a direction belongs in the set exactly
+    /// when [Tessellation::neighbor] yields a position for it, so the same hand-computed rows pin
+    /// it too.
+    ///
+    /// This says little about [Tessellation::known_directions] on its own. A *shorter* list than
+    /// the tessellation needs does show up here, as directions missing from the set. A longer one
+    /// does not — the surplus directions are filtered out by [Tessellation::neighbor] anyway.
+    /// [Self::it_agrees_with_its_implementation_module_over_the_whole_board] is what checks the
+    /// list itself.
+    #[test]
+    fn its_neighbor_directions_are_the_directions_that_have_a_neighbor() {
+        for (tessellation, positions) in EXPECTATIONS {
+            for (x, y, _, neighbors) in positions {
+                let expected = DirectionsSet::from_iter(
+                    ALL_DIRECTIONS
+                        .into_iter()
+                        .zip(neighbors)
+                        .filter_map(|(direction, neighbor)| neighbor.map(|_| direction)),
+                );
+
+                assert_eq!(
+                    tessellation.neighbor_directions(x, y, WIDTH, HEIGHT),
+                    Some(expected),
+                    "{:?} neighbor directions at ({}, {})",
+                    tessellation,
+                    x,
+                    y
+                );
+            }
+        }
+    }
+
+    type TileShapeFn = fn(usize, usize) -> TileShape;
+    type NeighborFn =
+        fn(usize, usize, Direction, usize, usize) -> Result<(usize, usize), TessellationError>;
+
+    /// The implementation module a [Tessellation] variant is supposed to dispatch to.
+    struct Module {
+        tessellation:        Tessellation,
+        known_directions:    &'static [Direction],
+        tile_shapes:         &'static [TileShape],
+        tile_shape_from_pos: TileShapeFn,
+        neighbor_checked:    NeighborFn,
+    }
+
+    /// Broader than the hand-computed rows above: sweeps the whole board and asserts that each
+    /// variant agrees with its module everywhere, not just at the two anchor positions. Also the
+    /// only coverage of [Tessellation::known_directions] and [Tessellation::tile_shapes].
+    ///
+    /// On its own this table could be miswired the same way the dispatch is; it is
+    /// [Self::it_dispatches_to_the_behavior_of_its_own_tessellation] that anchors which module
+    /// belongs to which variant.
+    #[test]
+    fn it_agrees_with_its_implementation_module_over_the_whole_board() {
+        let modules: [Module; 4] = [
+            Module {
+                tessellation:        Tessellation::Sokoban,
+                known_directions:    &sokoban::KNOWN_DIRECTIONS,
+                tile_shapes:         &sokoban::TILE_SHAPES,
+                tile_shape_from_pos: |_x, _y| sokoban::tile_shape_from_pos(),
+                neighbor_checked:    sokoban::neighbor_checked,
+            },
+            Module {
+                tessellation:        Tessellation::Hexoban,
+                known_directions:    &hexoban::KNOWN_DIRECTIONS,
+                tile_shapes:         &hexoban::TILE_SHAPES,
+                tile_shape_from_pos: |_x, _y| hexoban::tile_shape_from_pos(),
+                neighbor_checked:    hexoban::neighbor_checked,
+            },
+            Module {
+                tessellation:        Tessellation::Trioban,
+                known_directions:    &trioban::KNOWN_DIRECTIONS,
+                tile_shapes:         &trioban::TILE_SHAPES,
+                tile_shape_from_pos: trioban::tile_shape_from_pos,
+                neighbor_checked:    trioban::neighbor_checked,
+            },
+            Module {
+                tessellation:        Tessellation::Octoban,
+                known_directions:    &octoban::KNOWN_DIRECTIONS,
+                tile_shapes:         &octoban::TILE_SHAPES,
+                tile_shape_from_pos: octoban::tile_shape_from_pos,
+                neighbor_checked:    octoban::neighbor_checked,
+            },
+        ];
+
+        for module in modules {
+            let tessellation = module.tessellation;
+
+            assert_eq!(
+                tessellation.known_directions(),
+                module.known_directions,
+                "{:?}",
+                tessellation
+            );
+            assert_eq!(tessellation.tile_shapes(), module.tile_shapes, "{:?}", tessellation);
+
+            for y in 0..HEIGHT {
+                for x in 0..WIDTH {
+                    assert_eq!(
+                        tessellation.tile_shape_from_pos(x, y),
+                        (module.tile_shape_from_pos)(x, y),
+                        "{:?} tile shape at ({}, {})",
+                        tessellation,
+                        x,
+                        y
+                    );
+
+                    for direction in ALL_DIRECTIONS {
+                        assert_eq!(
+                            tessellation.neighbor(x, y, direction, WIDTH, HEIGHT),
+                            (module.neighbor_checked)(x, y, direction, WIDTH, HEIGHT).ok(),
+                            "{:?} neighbor of ({}, {}) to {}",
+                            tessellation,
+                            x,
+                            y,
+                            direction
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn it_has_no_neighbor_directions_off_board() {
+        for (tessellation, _) in EXPECTATIONS {
+            assert!(
+                tessellation
+                    .neighbor_directions(WIDTH, 0, WIDTH, HEIGHT)
+                    .is_none()
+            );
+            assert!(
+                tessellation
+                    .neighbor_directions(0, HEIGHT, WIDTH, HEIGHT)
+                    .is_none()
+            );
+
+            for direction in ALL_DIRECTIONS {
+                assert!(
+                    tessellation
+                        .neighbor(WIDTH, 0, direction, WIDTH, HEIGHT)
+                        .is_none()
+                );
+                assert!(
+                    tessellation
+                        .neighbor(0, HEIGHT, direction, WIDTH, HEIGHT)
+                        .is_none()
+                );
+            }
+        }
     }
 }
