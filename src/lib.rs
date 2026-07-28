@@ -17,6 +17,7 @@
     clippy::unwrap_used,
 )]
 
+mod board_area;
 mod direction;
 mod game_board;
 mod io;
@@ -32,6 +33,7 @@ mod tessellation;
 mod tile;
 mod utilities;
 
+pub use board_area::{BoardArea, BoardAreaIntoIter, BoardAreaIter};
 pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
 pub use game_board::{
     BoardSyntaxError, BoardSyntaxErrorKind, Boxbox, GameBoard, GameBoardIter, Goal, HorizontalEdge,
