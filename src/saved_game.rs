@@ -19,7 +19,7 @@ use parser::Parser;
 pub use solving_mode::SolvingMode;
 pub use step::Step;
 
-use crate::{Direction, GameBoard, Tessellation};
+use crate::{Direction, GameBoard, SokobanPlus, Tessellation};
 
 /// Sequence of pusher steps with accompanying metadata (ie. title, author, etc..).
 ///
@@ -68,6 +68,14 @@ use crate::{Direction, GameBoard, Tessellation};
 /// That replay is a private one, and stays that way. It is not a game engine: nothing here plays,
 /// validates or edits a game. Game engines and solvers will keep their own board state, and are
 /// expected to compute these metrics as they go rather than replay a [SavedGame] to get them.
+///
+/// # Solutions
+///
+/// The same replay answers two more questions about a [SavedGame] paired with a [GameBoard]:
+/// [is_solution()](crate::SavedGame::is_solution()) - optionally under `Sokoban+` rules - and
+/// [is_replayable()](crate::SavedGame::is_replayable()), which reports how far the steps get.
+/// Neither reports an error: a game and a board that have nothing to do with each other are simply
+/// not a solution, and replay nothing.
 ///
 /// # Serde
 ///
@@ -452,6 +460,91 @@ impl SavedGame {
         }
     }
 
+    /// Tests if replaying `self` on `to` ends in a solved position.
+    ///
+    /// `to` is the puzzle's board, in either [SolvingMode] - a [SolvingMode::Reverse] game is
+    /// replayed from the solved position, with box and goal positions switched, and is solved when
+    /// every box is back where the puzzle's boxes started.
+    ///
+    /// `sokoban_plus` enables `Sokoban+` rules, under which a box may only be paired with a goal
+    /// carrying the same [PlusID](crate::PlusID) - and a box without one only with a goal without
+    /// one. Pass [None] for classic rules. For a whole [Puzzle](crate::Puzzle) that is
+    /// `puzzle.sokoban_plus.as_ref()`.
+    ///
+    /// Nothing here is an error. `false` is the answer for a game that isn't a solution, for a game
+    /// that can't even be [replayed](SavedGame::is_replayable()) on `to`, and for a `to` that is
+    /// not a playable puzzle in the first place: it must have at least one pusher, at least one
+    /// box, as many goals as boxes, and, with `Sokoban+` rules, a
+    /// [playable](crate::SokobanPlus::is_playable()) `sokoban_plus`. Without that last requirement
+    /// a board with no boxes would report itself solved by any game at all.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+    ///
+    /// assert!(SavedGame::parsed("R", Tessellation::Sokoban)?.is_solution(&board, None));
+    /// assert!(!SavedGame::parsed("r", Tessellation::Sokoban)?.is_solution(&board, None));
+    ///
+    /// // The same puzzle solved backwards: the box starts on the goal and is pulled back.
+    /// assert!(SavedGame::parsed("[]rL", Tessellation::Sokoban)?.is_solution(&board, None));
+    /// #     Ok(())
+    /// # }
+    /// ```
+    pub fn is_solution(&self, to: &GameBoard, sokoban_plus: Option<&SokobanPlus>) -> bool {
+        replay::is_solution(self, to, sokoban_plus)
+    }
+
+    /// Tests how much of `self` can be replayed on `on`.
+    ///
+    /// Returns the number of steps that could be played, and whether that was all of them. The last
+    /// step that replayed is therefore at index `count - 1`, and a count of `0` means the very
+    /// first step already failed - or that there are no steps.
+    ///
+    /// A step fails when it can't be played on `on`: it would leave the board, walk into a wall, a
+    /// box or another pusher, or push nothing at all. Two things to know about the count:
+    ///
+    /// - Jump and pusher selection sections replay as a whole, since a jump is only complete once
+    ///   the pusher lands and a `{...}` path is only meaningful at its end. A section that fails
+    ///   part way therefore contributes **no** steps, and the count is the one from before it.
+    /// - This is about geometry and occupancy only. [SolvingMode::Reverse] rules that no part of
+    ///   this crate enforces - jumping only before the first pull, say - are not checked here
+    ///   either, so a game breaking one of them can still be replayable.
+    ///
+    /// A board of another [Tessellation] replays nothing: `(false, 0)`.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let board = GameBoard::parsed(
+    ///     "#######|#     #|#     #|# $$  #|# @   #|#######",
+    ///     Tessellation::Sokoban,
+    /// )?;
+    ///
+    /// let saved_game = SavedGame::parsed("UUddrU", Tessellation::Sokoban)?;
+    /// assert_eq!(saved_game.is_replayable(&board), (true, 6));
+    ///
+    /// // A third push would drive the box into the wall, so two steps replay.
+    /// let saved_game = SavedGame::parsed("UUU", Tessellation::Sokoban)?;
+    /// assert_eq!(saved_game.is_replayable(&board), (false, 2));
+    /// #     Ok(())
+    /// # }
+    /// ```
+    pub fn is_replayable(&self, on: &GameBoard) -> (bool, usize) {
+        match replay::replayed_steps(self, on) {
+            Some(replayed) => (replayed == self.steps.len(), replayed),
+            // Not `unwrap_or(0)`: a game with no steps replays all zero of them, but not on a board
+            // it has nothing to do with.
+            None => (false, 0),
+        }
+    }
+
     /// Groups consecutive steps into pusher lines.
     ///
     /// Steps that move the pusher one cell key on their direction, so a run of them shares a key.
@@ -815,6 +908,62 @@ mod tests {
             // Every switch to another box also starts a box line, and so does the first push.
             assert!(box_lines > box_changes);
         }
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_reports_how_many_steps_replay() -> Result<(), Box<dyn std::error::Error>> {
+        let board = GameBoard::parsed(
+            "#######|#     #|#     #|# $$  #|# @   #|#######",
+            Tessellation::Sokoban,
+        )?;
+
+        let saved_game = SavedGame::parsed("UUddrU", Tessellation::Sokoban)?;
+        assert_eq!(saved_game.is_replayable(&board), (true, 6));
+
+        // A third push would drive the box into the wall, so the first two steps are all that
+        // replay.
+        let saved_game = SavedGame::parsed("UUU", Tessellation::Sokoban)?;
+        assert_eq!(saved_game.is_replayable(&board), (false, 2));
+
+        // Nothing to push to the right, so not even the first step replays.
+        let saved_game = SavedGame::parsed("R", Tessellation::Sokoban)?;
+        assert_eq!(saved_game.is_replayable(&board), (false, 0));
+
+        // A game with no steps replays all zero of them.
+        let saved_game = SavedGame::from_steps(&[], Tessellation::Sokoban, None)?;
+        assert_eq!(saved_game.is_replayable(&board), (true, 0));
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_failing_jump_section_replays_none_of_its_steps() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let board = GameBoard::parsed(
+            "#######|#     #|#     #|# $$  #|# @   #|#######",
+            Tessellation::Sokoban,
+        )?;
+        let saved_game = SavedGame::parsed("[]l[uuuuuu]", Tessellation::Sokoban)?;
+
+        // The `l` replays. The jump then walks off the top of the board, and since a jump is only
+        // complete once the pusher lands, none of its six steps count.
+        assert_eq!(saved_game.is_replayable(&board), (false, 1));
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_board_of_another_tessellation_replays_nothing() -> Result<(), Box<dyn std::error::Error>> {
+        let board = GameBoard::new(6, 6, Tessellation::Hexoban);
+
+        let saved_game = SavedGame::parsed("UUddrU", Tessellation::Sokoban)?;
+        assert_eq!(saved_game.is_replayable(&board), (false, 0));
+
+        // Not `(true, 0)`: a game with no steps still has nothing to do with this board.
+        let saved_game = SavedGame::from_steps(&[], Tessellation::Sokoban, None)?;
+        assert_eq!(saved_game.is_replayable(&board), (false, 0));
 
         Ok(())
     }

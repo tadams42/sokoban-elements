@@ -144,20 +144,40 @@ Note `TileShape` is *not* stored per tile — it is derived from position by
 
 ### The one place a board and a saved game meet
 
-`SavedGame::metrics(board: Option<&GameBoard>)` reports the full standard metric set. Four of the six
-come from the step sequence alone; `box_lines` and `box_changes` need to know *which box* each push
-moved, which no saved-game text format encodes — so they are `Option<usize>`, and they come from
-`src/saved_game/replay.rs` replaying the steps against the board. `27b5ea0` had removed these four as
-`todo!()`, arguing the set belongs in a game engine; `Point2D::neighbor()` is what made the replay
-small enough to keep here.
+Three public methods pair a `SavedGame` with a `GameBoard`, and all three are the same replay
+(`src/saved_game/replay.rs`) asking a different question:
+
+- `metrics(board: Option<&GameBoard>)` — four of the six metrics come from the step sequence alone;
+  `box_lines` and `box_changes` need to know *which box* each push moved, which no saved-game text
+  format encodes, so they are `Option<usize>`. `27b5ea0` had removed these four as `todo!()`, arguing
+  the set belongs in a game engine; `Point2D::neighbor()` is what made the replay small enough to keep
+  here.
+- `is_replayable(on: &GameBoard) -> (bool, usize)` — the `usize` is the **count of steps that
+  replayed**, not the index of the last one, so `(false, 0)` is "nothing replayed" and `(true, 0)` is
+  "no steps". Since jump and pusher-change sections replay as whole units, a section failing part way
+  contributes zero steps.
+- `is_solution(to: &GameBoard, sokoban_plus: Option<&SokobanPlus>) -> bool` — see the Sokoban+ note
+  below. It also requires `to` to be a *playable* puzzle: ≥1 pusher, ≥1 box, `boxes_count ==
+  goals_count`, and `SokobanPlus::is_playable()` when tags are given. Without that, a board with no
+  boxes reports itself solved by every game. Note `is_playable()` takes a count and only compares the
+  *assigned* tag multisets — it never looks at a board, so the box/goal count check is ours.
 
 Things to know before touching `replay.rs`:
 
 - **It is not an engine and must not grow into one.** Private module, no public state type, no
-  legality API, no undo. Its only entry point is `box_metrics()`, returning `Option<(usize, usize)>`.
-- **Any illegality returns `None`, never an error** — walking into a wall, a push with no box, a
-  pusher-change path ending nowhere. That is also how a mismatched board is detected, so loosening a
+  legality API, no undo. Three `pub(super)` entry points (`box_metrics`, `replayed_steps`,
+  `is_solution`) over one private `played()` prologue; `run()` returns how many steps it applied, and
+  every `apply_*` leaves the state untouched when it fails, which is what makes that count meaningful.
+- **Any illegality returns `None`/`false`, never an error** — walking into a wall, a push with no box,
+  a pusher-change path ending nowhere. That is also how a mismatched board is detected, so loosening a
   check silently turns "wrong board" into believable-but-wrong numbers.
+- **Sokoban+ tags join on position, never on piece id.** `BoxID` and `GoalID` come from two separate
+  scans — `boxes()` over `has_box()`, `goals()` over `has_goal()`, and `has_goal()` also matches
+  `BoxOnGoal` *and* `PusherOnGoal` — so the n-th box and the n-th goal are not a pair. `GameBoard`'s
+  own doctest shows it: on `"#####|#@$*#|#####"` the only goal is `GoalID(0)` while the box on it is
+  `BoxID(1)`. `plus_ids()` therefore keys both sides by `Point2D`, and `Replay::starts` records where
+  each box began so its tag can be looked up after it has moved. `boxes[i].plus_id ==
+  goals[i].plus_id` is always wrong.
 - **A reverse game is replayed from the *solved* position**, boxes taken from the goal cells per
   `SolvingMode::Reverse`, so callers pass the puzzle's board in either solving mode. Pushers are not
   moved by that switch, which is why boxes and pushers are tracked as separate collections rather

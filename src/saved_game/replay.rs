@@ -1,18 +1,20 @@
 //! Replay of [SavedGame](crate::SavedGame) steps against a [GameBoard](crate::GameBoard).
 //!
-//! This exists for the sole purpose of computing the two
-//! [metrics](crate::SavedGame::metrics()) that need to know *which* box each push moved:
-//! `box_lines` and `box_changes`. It is deliberately not a game engine - there is no undo, no
-//! public state type and no legality API. It only answers "does this step sequence play on this
-//! board, and if so, which box moved when".
+//! This answers the three questions about a saved game that its steps alone can't:
 //!
-//! Any illegality ends the replay: the caller reports `None` rather than numbers computed from a
-//! board the saved game never belonged to.
+//! - which box each push moved, for the [box_lines](crate::SavedGameMetrics::box_lines) and
+//!   [box_changes](crate::SavedGameMetrics::box_changes) metrics
+//! - how far the steps get on a board, for [SavedGame::is_replayable()]
+//! - whether they end in a solved position, for [SavedGame::is_solution()]
+//!
+//! It is deliberately not a game engine - there is no undo, no public state type and no legality
+//! API. Any illegality ends the replay, and the caller reports that rather than numbers computed
+//! from a board the saved game never belonged to.
 
 use std::collections::HashMap;
 
 use super::{SavedGame, SolvingMode, Step};
-use crate::{BoardArea, Direction, GameBoard, Point2D, Size2D, Tessellation};
+use crate::{BoardArea, Direction, GameBoard, PlusID, Point2D, Size2D, SokobanPlus, Tessellation};
 
 /// Identity of a box within a single replay.
 ///
@@ -20,16 +22,126 @@ use crate::{BoardArea, Direction, GameBoard, Point2D, Size2D, Tessellation};
 /// that assigned them - all the metrics need is to tell two boxes apart.
 type BoxId = usize;
 
+/// `Sokoban+ IDs` of a set of board cells, keyed by position.
+type PlusIDs = HashMap<Point2D, Option<PlusID>>;
+
 /// Replays `saved_game` on `board`, returning `(box_lines, box_changes)`.
 ///
 /// Returns `None` if the two don't fit together: different tessellations, or any step that can't be
 /// played on `board`.
 pub(super) fn box_metrics(saved_game: &SavedGame, board: &GameBoard) -> Option<(usize, usize)> {
+    let (replay, replayed) = played(saved_game, board)?;
+
+    if replayed != saved_game.steps().len() {
+        return None;
+    }
+
+    Some((replay.box_lines, replay.box_changes))
+}
+
+/// Replays `saved_game` on `board`, returning how many steps could be played.
+///
+/// Returns `None` only when the two are of different tessellations, which keeps that apart from a
+/// game with no steps at all - both replay zero steps, but only one of them fits the board.
+pub(super) fn replayed_steps(saved_game: &SavedGame, board: &GameBoard) -> Option<usize> {
+    played(saved_game, board).map(|(_replay, replayed)| replayed)
+}
+
+/// Tests if replaying `saved_game` on `board` ends in a solved position.
+///
+/// See [SavedGame::is_solution()] for what is required, and why none of it is an error.
+pub(super) fn is_solution(
+    saved_game: &SavedGame, board: &GameBoard, sokoban_plus: Option<&SokobanPlus>,
+) -> bool {
+    if !is_playable(board, sokoban_plus) {
+        return false;
+    }
+
+    let Some((replay, replayed)) = played(saved_game, board) else {
+        return false;
+    };
+
+    if replayed != saved_game.steps().len() {
+        return false;
+    }
+
+    // A box may only end on a target tagged with its own `Sokoban+ ID`, and a box without one only
+    // on a target without one. Both sides of that comparison are keyed by position, because
+    // `BoxID` and `GoalID` are assigned by separate scans over different tiles and don't line up:
+    // `has_goal()` matches `BoxOnGoal` and `PusherOnGoal` too, so the n-th box and the n-th goal
+    // are not a pair.
+    let Some((starts, targets)) = plus_ids(board, sokoban_plus, replay.is_reverse) else {
+        return false;
+    };
+
+    replay.boxes.iter().all(|(position, id)| {
+        let start = replay.starts.get(*id);
+
+        match (start.and_then(|start| starts.get(start)), targets.get(position)) {
+            (Some(box_plus_id), Some(target_plus_id)) => box_plus_id == target_plus_id,
+            // No target here, so this box is not home - or `board` grew a piece the replay never
+            // saw, which is the same answer.
+            _ => false,
+        }
+    })
+}
+
+/// Tests if `board` is a puzzle that can be solved at all.
+///
+/// This is not full board validation, just enough of it that a solved position means something: a
+/// board with no boxes would otherwise report itself solved, and one with more boxes than goals
+/// could never be.
+fn is_playable(board: &GameBoard, sokoban_plus: Option<&SokobanPlus>) -> bool {
+    let boxes_count = board.boxes_count();
+
+    (board.pushers_count() > 0)
+        && (boxes_count > 0)
+        && (boxes_count == board.goals_count())
+        // `is_playable()` compares the assigned `Sokoban+ IDs` against each other and against a
+        // count. It never looks at a board, which is why the count check above is ours to make.
+        && sokoban_plus.is_none_or(|plus| plus.is_playable(boxes_count).is_ok())
+}
+
+/// `Sokoban+ IDs` of the cells boxes start on and of the cells they must end on, keyed by position.
+///
+/// A reverse game starts from the solved position and ends where a forward game would begin, so the
+/// two sets of cells trade places - but the pairing they must satisfy is the same one.
+fn plus_ids(
+    board: &GameBoard, sokoban_plus: Option<&SokobanPlus>, is_reverse: bool,
+) -> Option<(PlusIDs, PlusIDs)> {
+    let boxes: PlusIDs = board
+        .boxes(sokoban_plus)
+        .ok()?
+        .iter()
+        .map(|boxbox| (Point2D::new(boxbox.x, boxbox.y), boxbox.plus_id))
+        .collect();
+    let goals: PlusIDs = board
+        .goals(sokoban_plus)
+        .ok()?
+        .iter()
+        .map(|goal| (Point2D::new(goal.x, goal.y), goal.plus_id))
+        .collect();
+
+    if is_reverse {
+        Some((goals, boxes))
+    } else {
+        Some((boxes, goals))
+    }
+}
+
+/// Replays `saved_game` on `board`, returning the state it ended in and how many steps it played.
+///
+/// Returns `None` when the two are of different tessellations - the one mismatch that makes the
+/// replay meaningless rather than merely short.
+fn played(saved_game: &SavedGame, board: &GameBoard) -> Option<(Replay, usize)> {
     if saved_game.tessellation() != board.tessellation() {
         return None;
     }
 
-    Replay::new(board, saved_game.solving_mode()).run(saved_game.steps())
+    let mut replay = Replay::new(board, saved_game.solving_mode());
+    let replayed = replay.run(saved_game.steps());
+
+    Some((replay, replayed))
 }
 
 /// Board state as it changes while stepping through a saved game.
@@ -45,6 +157,12 @@ struct Replay {
     boxes:      HashMap<Point2D, BoxId>,
     pushers:    Vec<Point2D>,
     active_idx: usize,
+
+    /// Cell each box started on, indexed by [BoxId].
+    ///
+    /// A box carries its `Sokoban+ ID` from where it started, so the solved check needs to look
+    /// back there once a box has moved.
+    starts: Vec<Point2D>,
 
     box_lines:   usize,
     box_changes: usize,
@@ -63,8 +181,8 @@ impl Replay {
 
         let mut walls = BoardArea::new(size);
         let mut boxes = HashMap::new();
+        let mut starts = Vec::new();
         let mut pushers = Vec::new();
-        let mut next_box_id: BoxId = 0;
 
         for ((x, y), tile) in board.iter() {
             let position = Point2D::new(x, y);
@@ -82,8 +200,8 @@ impl Replay {
             };
 
             if starts_with_box {
-                boxes.insert(position, next_box_id);
-                next_box_id += 1;
+                boxes.insert(position, starts.len());
+                starts.push(position);
             }
 
             if tile.has_pusher() {
@@ -101,33 +219,48 @@ impl Replay {
             // one a game starts with, and the one a leading `{...}` section is relative to.
             pushers,
             active_idx: 0,
+            starts,
             box_lines: 0,
             box_changes: 0,
             last_push: None,
         }
     }
 
-    fn run(mut self, steps: &[Step]) -> Option<(usize, usize)> {
+    /// Applies `steps` until one of them can't be played, returning how many were applied.
+    ///
+    /// Every `apply_*` leaves `self` untouched when it fails, so the state this stops in is the one
+    /// the last applied step produced.
+    fn run(&mut self, steps: &[Step]) -> usize {
         let mut idx: usize = 0;
 
-        while let Some(step) = steps.get(idx) {
-            match *step {
-                Step::Move(direction) => {
-                    self.apply_move(direction)?;
-                    idx += 1;
-                }
-                Step::PushOrPull(direction) => {
-                    self.apply_push_or_pull(direction)?;
-                    idx += 1;
-                }
-                // Both of these are runs rather than single steps: a jump is only complete once
-                // the pusher lands, and a pusher change is a path to the next pusher.
-                Step::Jump(_) => idx = self.apply_jump(steps, idx)?,
-                Step::PusherChange(_) => idx = self.apply_pusher_change(steps, idx)?,
-            }
+        while idx < steps.len() {
+            let Some(next_idx) = self.apply(steps, idx) else {
+                break;
+            };
+
+            idx = next_idx;
         }
 
-        Some((self.box_lines, self.box_changes))
+        idx
+    }
+
+    /// Applies the step at `idx`, returning the index of the first step after it.
+    fn apply(&mut self, steps: &[Step], idx: usize) -> Option<usize> {
+        match *steps.get(idx)? {
+            Step::Move(direction) => {
+                self.apply_move(direction)?;
+                Some(idx + 1)
+            }
+            Step::PushOrPull(direction) => {
+                self.apply_push_or_pull(direction)?;
+                Some(idx + 1)
+            }
+            // Both of these are runs rather than single steps: a jump is only complete once the
+            // pusher lands, and a pusher change is a path to the next pusher. A run that fails part
+            // way applies none of its steps.
+            Step::Jump(_) => self.apply_jump(steps, idx),
+            Step::PusherChange(_) => self.apply_pusher_change(steps, idx),
+        }
     }
 
     fn apply_move(&mut self, direction: Direction) -> Option<()> {
@@ -292,6 +425,17 @@ mod tests {
         box_metrics(&saved_game, &board)
     }
 
+    /// Returns `Result` rather than a bare `bool` so a fixture that fails to parse can't pass for
+    /// an expected `false`.
+    fn solves(
+        board: &str, steps: &str, sokoban_plus: Option<&SokobanPlus>,
+    ) -> Result<bool, Box<dyn Error>> {
+        let board = GameBoard::parsed(board, Tessellation::Sokoban)?;
+        let saved_game = SavedGame::parsed(steps, Tessellation::Sokoban)?;
+
+        Ok(is_solution(&saved_game, &board, sokoban_plus))
+    }
+
     #[test]
     fn it_counts_a_run_of_pushes_of_the_same_box_as_a_single_box_line() {
         let board = "#######|#     #|#     #|# $$  #|# @   #|#######";
@@ -401,6 +545,134 @@ mod tests {
         let saved_game = SavedGame::parsed("R", Tessellation::Hexoban)?;
 
         assert_eq!(box_metrics(&saved_game, &board), None);
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_solution_is_a_game_that_puts_every_box_on_a_goal() -> Result<(), Box<dyn Error>> {
+        assert!(solves("#####|#@$.#|#####", "R", None)?);
+
+        // Replays, but leaves the box one cell short of the goal.
+        assert!(!solves("#######|#@$ . #|#######", "R", None)?);
+
+        // Doesn't replay at all - the pusher walks into a wall.
+        assert!(!solves("#####|#@$.#|#####", "l", None)?);
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_reverse_game_is_solved_where_the_puzzle_starts() -> Result<(), Box<dyn Error>> {
+        let board = "#####|#@$.#|#####";
+
+        // The box starts on the goal at (3, 1), so it is solved by ending on (2, 1) - the cell the
+        // puzzle's own box starts on.
+        assert!(solves(board, "[]rL", None)?);
+
+        // Replays, but leaves the box where the reverse game started it.
+        assert!(!solves(board, "[]r", None)?);
+
+        Ok(())
+    }
+
+    #[test]
+    fn an_already_solved_board_needs_no_steps() -> Result<(), Box<dyn Error>> {
+        let board = GameBoard::parsed("####|#@*#|####", Tessellation::Sokoban)?;
+        let saved_game = SavedGame::from_steps(&[], Tessellation::Sokoban, None)?;
+
+        assert!(is_solution(&saved_game, &board, None));
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_board_that_is_not_a_playable_puzzle_is_never_solved() -> Result<(), Box<dyn Error>> {
+        // A game with no steps always replays, so the playability check is the only thing that can
+        // be rejecting these.
+        let saved_game = SavedGame::from_steps(&[], Tessellation::Sokoban, None)?;
+
+        let boards = [
+            "####|#@ #|####", // no boxes, so nothing to solve
+            "####|#@$#|####", // a box and no goal for it
+            "####|# *#|####", // solved position, but nobody to play it
+        ];
+
+        for board in boards {
+            let board = GameBoard::parsed(board, Tessellation::Sokoban)?;
+
+            assert!(!is_solution(&saved_game, &board, None));
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_board_of_another_tessellation_is_never_solved() -> Result<(), Box<dyn Error>> {
+        // Playable, and `R` is a legal direction in both tessellations, so without the tessellation
+        // check this board would report itself solved.
+        let mut board = GameBoard::new(4, 3, Tessellation::Hexoban);
+        board[(1, 1)] = TileKind::Pusher;
+        board[(2, 1)] = TileKind::Box;
+        board[(3, 1)] = TileKind::Goal;
+
+        let saved_game = SavedGame::parsed("R", Tessellation::Sokoban)?;
+
+        assert!(!is_solution(&saved_game, &board, None));
+
+        Ok(())
+    }
+
+    /// Board with two boxes and two goals, solved by pushing the top box to its goal and then
+    /// walking around to push the bottom one to the other.
+    ///
+    /// `BoxID(0)` at `(2, 1)` ends on `GoalID(0)` at `(5, 1)`, and `BoxID(1)` at `(2, 3)` on
+    /// `GoalID(1)` at `(5, 3)`, so `Sokoban+` tags have to pair up in that order.
+    const TWO_BOX_BOARD: &str = "#######|#@$  .#|#     #|# $  .#|#######";
+    const TWO_BOX_SOLUTION: &str = "RRRdllldRRR";
+
+    #[test]
+    fn sokoban_plus_pairs_a_box_with_a_goal_carrying_the_same_tag() -> Result<(), Box<dyn Error>> {
+        // Pin the replay on its own first: a fixture that stopped early would fail every assertion
+        // below as "not solved", which reads like a bug in the tag matching.
+        let board = GameBoard::parsed(TWO_BOX_BOARD, Tessellation::Sokoban)?;
+        let saved_game = SavedGame::parsed(TWO_BOX_SOLUTION, Tessellation::Sokoban)?;
+        assert_eq!(replayed_steps(&saved_game, &board), Some(11));
+
+        assert!(solves(TWO_BOX_BOARD, TWO_BOX_SOLUTION, None)?);
+
+        let expectations = [
+            // Tags pair up in the order the boxes arrive.
+            ("1 2", "1 2", true),
+            // Only the first box and goal are tagged; the other two pair up by both having no tag.
+            ("1", "1", true),
+            // Playable - both sides use the same tags - but the pairing is crossed.
+            ("1 2", "2 1", false),
+            // Tagged box with no goal to match, so there is nothing to solve.
+            ("1 1", "1 2", false),
+        ];
+
+        for (boxorder, goalorder, expected) in expectations {
+            let sokoban_plus = SokobanPlus::parsed(boxorder, goalorder)?;
+
+            assert_eq!(
+                solves(TWO_BOX_BOARD, TWO_BOX_SOLUTION, Some(&sokoban_plus))?,
+                expected,
+                "boxorder {boxorder:?}, goalorder {goalorder:?}"
+            );
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn every_box_must_be_home_for_a_solution() -> Result<(), Box<dyn Error>> {
+        // The top box reaches its goal, the bottom one never moves.
+        let tagged = SokobanPlus::parsed("1 2", "1 2")?;
+
+        for sokoban_plus in [None, Some(&tagged)] {
+            assert!(!solves(TWO_BOX_BOARD, "RRR", sokoban_plus)?);
+        }
 
         Ok(())
     }
