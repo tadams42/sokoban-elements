@@ -414,14 +414,13 @@ impl SokobanPlus {
         }
     }
 
-    /// # Todo
-    ///
     /// There is no writer counterpart to [parsed_legacy()](SokobanPlus::parsed_legacy()):
     /// `boxorder` and `goalorder` are always written with `0` as the "no `Sokoban+ ID`" marker,
-    /// never `99`. Should [WriterSettings](crate::WriterSettings) ever gain a legacy flag, thread
-    /// the marker through [pieces_order()](SokobanPlus::pieces_order()) instead of rewriting at
-    /// print time - a print time rewrite maps both `0` and a real
-    /// [PlusID](crate::PlusID) of `99` to `"99"` and is therefore lossy.
+    /// never `99`. `print()` maps both `0` and a real [PlusID](crate::PlusID) of `99` to `"99"` and
+    /// is therefore lossy for legacy Sokoban+.
+    ///
+    /// This behavior is by design - we want to allow intentional reading of legacy `Sokoban+` but
+    /// newer writing it.
     fn print(data: &[u16]) -> String { data.iter().join(" ") }
 
     /// Expands a sparse map of `Sokoban+ IDs` into the dense sequence the textual `boxorder` /
