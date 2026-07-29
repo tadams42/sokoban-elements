@@ -5,6 +5,7 @@ mod parsing_hexoban;
 mod parsing_octoban;
 mod parsing_sokoban;
 mod parsing_trioban;
+mod zobrist_hasher;
 
 use std::fmt::{Display, Formatter};
 use std::iter::FusedIterator;
@@ -18,6 +19,7 @@ use parsing_hexoban::HexobanBoardParser;
 use parsing_octoban::OctobanBoardParser;
 use parsing_sokoban::SokobanBoardParser;
 use parsing_trioban::TriobanBoardParser;
+pub use zobrist_hasher::ZobristHasher;
 
 use crate::utilities::{checked_index_1d, index_x, index_y};
 use crate::{
