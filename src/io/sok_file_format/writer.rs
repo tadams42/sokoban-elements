@@ -86,11 +86,12 @@ impl SokWriter {
         if !is_blank(&saved_game.title) {
             writeln!(dest, "{}", saved_game.title)?;
         } else {
+            let metrics = saved_game.metrics();
             writeln!(
                 dest,
                 "Save game {}/{}",
-                saved_game.moves_count() + saved_game.pushes_count(),
-                saved_game.pushes_count()
+                metrics.moves_count + metrics.pushes_count,
+                metrics.pushes_count
             )?;
         }
 

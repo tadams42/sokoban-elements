@@ -54,9 +54,7 @@ use crate::Tessellation;
 /// # Solution metrics
 ///
 /// [SavedGame] implements only those metrics derivable from the step sequence alone:
-/// [moves_count()](crate::SavedGame::moves_count()),
-/// [pushes_count()](crate::SavedGame::pushes_count()) and
-/// [jumps_count()](crate::SavedGame::jumps_count()).
+/// [metrics()](crate::SavedGame::metrics()).
 ///
 /// The four "minor" metrics of the standard set - box lines, box changes, pushing sessions and
 /// pusher (player) lines - are deliberately absent, as a set. Pushing sessions and pusher lines
@@ -143,6 +141,23 @@ pub(crate) fn is_saved_game_line(line: &str) -> bool {
                 || (c == Parser::RLE_GROUP_START)
                 || (c == Parser::RLE_GROUP_END)
         })
+}
+
+/// Metrics for [SavedGame].
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct SavedGameMetrics {
+    /// Total number of [Step::Move] steps in this [SavedGame].
+    pub moves_count:  usize,
+    /// Total number of [Step::PushOrPull] steps in this [SavedGame].
+    pub pushes_count: usize,
+    /// Total number of [Step::Jump] sequences.
+    ///
+    /// <div class="warning">
+    ///
+    /// This is not a total number of individual jump steps!
+    ///
+    /// </div>
+    pub jumps_count:  usize,
 }
 
 impl SavedGame {
@@ -317,36 +332,26 @@ impl SavedGame {
 
     pub fn is_empty(&self) -> bool { self.steps.is_empty() }
 
-    /// Total number of [Step::Move] steps in this [SavedGame].
-    pub fn moves_count(&self) -> usize {
-        self.steps
-            .iter()
-            .filter(|s| matches!(s, Step::Move(_)))
-            .count()
-    }
-
-    /// Total number of [Step::PushOrPull] steps in this [SavedGame].
-    pub fn pushes_count(&self) -> usize {
-        self.steps
-            .iter()
-            .filter(|s| matches!(s, Step::PushOrPull(_)))
-            .count()
-    }
-
-    /// Total number of [Step::Jump] sequences.
-    ///
-    /// <div class="warning">
-    ///
-    /// This is not a total number of individual jump steps!
-    ///
-    /// </div>
-    pub fn jumps_count(&self) -> usize {
-        self.steps
-            .iter()
-            .chunk_by(|step| matches!(**step, Step::Jump(_)))
-            .into_iter()
-            .filter(|(key, _group)| *key)
-            .count()
+    pub fn metrics(&self) -> SavedGameMetrics {
+        SavedGameMetrics {
+            moves_count:  self
+                .steps
+                .iter()
+                .filter(|s| matches!(s, Step::Move(_)))
+                .count(),
+            pushes_count: self
+                .steps
+                .iter()
+                .filter(|s| matches!(s, Step::PushOrPull(_)))
+                .count(),
+            jumps_count:  self
+                .steps
+                .iter()
+                .chunk_by(|step| matches!(**step, Step::Jump(_)))
+                .into_iter()
+                .filter(|(key, _group)| *key)
+                .count(),
+        }
     }
 }
 
@@ -437,9 +442,12 @@ mod tests {
     fn it_can_be_constructed_from_char_data() -> Result<(), SavedGameSyntaxError> {
         let saved_game: SavedGame = SavedGame::parsed("lurdLURD", Tessellation::Sokoban)?;
         assert_eq!(saved_game.len(), 8);
-        assert_eq!(saved_game.moves_count(), 4);
-        assert_eq!(saved_game.pushes_count(), 4);
-        assert_eq!(saved_game.jumps_count(), 0);
+
+        let metrics = saved_game.metrics();
+
+        assert_eq!(metrics.moves_count, 4);
+        assert_eq!(metrics.pushes_count, 4);
+        assert_eq!(metrics.jumps_count, 0);
 
         Ok(())
     }
@@ -452,15 +460,15 @@ mod tests {
 
         let saved_game: SavedGame = SavedGame::parsed("[]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
-        assert_eq!(saved_game.jumps_count(), 0);
+        assert_eq!(saved_game.metrics().jumps_count, 0);
 
         let saved_game: SavedGame = SavedGame::parsed("lurd[]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
-        assert_eq!(saved_game.jumps_count(), 0);
+        assert_eq!(saved_game.metrics().jumps_count, 0);
 
         let saved_game: SavedGame = SavedGame::parsed("l[u]rd[]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
-        assert_eq!(saved_game.jumps_count(), 1);
+        assert_eq!(saved_game.metrics().jumps_count, 1);
 
         Ok(())
     }
@@ -468,16 +476,16 @@ mod tests {
     #[test]
     fn it_correctly_counts_jumps() -> Result<(), SavedGameSyntaxError> {
         let saved_game: SavedGame = SavedGame::parsed("[lurd]", Tessellation::Sokoban)?;
-        assert_eq!(saved_game.jumps_count(), 1);
+        assert_eq!(saved_game.metrics().jumps_count, 1);
 
         let saved_game: SavedGame = SavedGame::parsed("[][lurd]", Tessellation::Sokoban)?;
-        assert_eq!(saved_game.jumps_count(), 1);
+        assert_eq!(saved_game.metrics().jumps_count, 1);
 
         let saved_game: SavedGame = SavedGame::parsed("[lurd][lurd]", Tessellation::Sokoban)?;
-        assert_eq!(saved_game.jumps_count(), 1);
+        assert_eq!(saved_game.metrics().jumps_count, 1);
 
         let saved_game: SavedGame = SavedGame::parsed("[lurd]l[lurd]", Tessellation::Sokoban)?;
-        assert_eq!(saved_game.jumps_count(), 2);
+        assert_eq!(saved_game.metrics().jumps_count, 2);
 
         Ok(())
     }
@@ -492,10 +500,11 @@ mod tests {
         ];
 
         let saved_game: SavedGame = SavedGame::from_steps(&moves, Tessellation::Sokoban, None)?;
+        let metrics = saved_game.metrics();
 
-        assert_eq!(saved_game.moves_count(), 1);
-        assert_eq!(saved_game.pushes_count(), 2);
-        assert_eq!(saved_game.jumps_count(), 1);
+        assert_eq!(metrics.moves_count, 1);
+        assert_eq!(metrics.pushes_count, 2);
+        assert_eq!(metrics.jumps_count, 1);
 
         Ok(())
     }
