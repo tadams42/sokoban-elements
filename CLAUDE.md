@@ -113,12 +113,17 @@ Width-normalization alone does not give this: N rows of length 0 *are* all equal
 yields nothing. Both clauses together are what make indexing and iteration well defined.
 
 Enforcement is a funnel at the `GameBoard` boundary, not in the resizer primitives: private
-`GameBoard::normalize()` (wrapping `normalize_dimensions` in `parser.rs`) is called by `new()`,
-`parsed()`, `parsed_from_tiles()` and by every mutator — `add_rows()`, `remove_rows()`,
+`GameBoard::normalize_dimensions()` (wrapping `normalize_dimensions` in `parser.rs`) is called by
+`new()`, `parsed()`, `parsed_from_tiles()` and by every mutator — `add_rows()`, `remove_rows()`,
 `add_columns()`, `remove_columns()`, `trim()`, `reverse_rows()`, `reverse_columns()`. **A new
 `&mut self` method must call it**; that is the one way this leaks, and it leaks silently. The
 primitives themselves are left free to produce zero-length rows in intermediate states, since
-`normalize()` cleans up after the whole call.
+`normalize_dimensions()` cleans up after the whole call.
+
+Do not confuse it with public `GameBoard::normalize()`, which is a different and *destructive*
+operation: it runs a `StaticBoardAnalysis`, replaces every non-playable tile with floor,
+reconstructs missing walls around the play area, and trims to the significant walls. That one is a
+board-content rewrite a caller asks for, not an invariant fixup.
 
 ### Editing is one edge at a time
 
@@ -131,7 +136,8 @@ consequences worth knowing:
 
 - **Removals saturate.** `remove_rows(Top, 42)` on a 11-row board removes 11, it is not an error.
   Removing every column removes the rows with it, per the invariant above.
-- **An emptied board cannot be grown back.** Because `normalize()` runs at the end of *each* call,
+- **An emptied board cannot be grown back.** Because `normalize_dimensions()` runs at the end of
+  *each* call,
   `add_rows` on an empty board produces zero-length rows that are immediately collapsed away, and
   `add_columns` has no rows to add to. Build a board of a wanted size with `GameBoard::new()`.
 
@@ -337,12 +343,15 @@ used by any part of codebase and can be safely ignored by any codebase analysis.
 - Use `usize::from` / `TryFrom` instead of `as`.
 - `.clippy.toml` permits `unwrap`/`expect` in tests, so tests need no ceremony.
 
-Baseline is **two** warnings, both `unwrap` in `#[cfg(test)]` code in `src/io/slc_file_format.rs`,
-identical under every feature combination. Treat any third warning as yours. (`01f295b` and
-`d7e9191` cleaned up the ten or so that preceded them.)
+Baseline is **zero** warnings, under every feature combination (verified for no-features,
+`--features serde`, `--features json` and `--all-features`, each with `--all-targets`). Treat any
+warning as yours. (`01f295b` and `d7e9191` cleaned up the ten or so that preceded them; the last two
+— `unwrap` in `#[cfg(test)]` code in `src/io/slc_file_format.rs` — went with a rewrite to
+`match … Err(_) => unreachable!()`. Note `.clippy.toml` permits `unwrap`/`expect` in tests, so those
+two were never obligated to go.)
 
-Both live in test code, so they only appear with `--all-targets` — plain
-`cargo clippy --all-features` compiles no `#[cfg(test)]` code and prints nothing at all. Clippy also
+A warning in test code only appears with `--all-targets` — plain `cargo clippy --all-features`
+compiles no `#[cfg(test)]` code, so it stays silent no matter what the tests contain. Clippy also
 caches aggressively: a second run with the same flags is silent even when warnings exist. To get a
 true count, `cargo clean -p sokoban-files` first, or you will "confirm" a clean tree that isn't one.
 

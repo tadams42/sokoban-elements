@@ -29,6 +29,7 @@ mod rle;
 mod saved_game;
 mod size2d;
 mod sokoban_plus;
+mod static_board_analysis;
 mod tessellation;
 mod tile;
 mod utilities;
@@ -54,5 +55,6 @@ pub use size2d::Size2D;
 pub use sokoban_plus::{
     SokobanPlus, SokobanPlusIsPlayable, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind,
 };
+pub use static_board_analysis::StaticBoardAnalysis;
 pub use tessellation::Tessellation;
 pub use tile::{TileKind, TileShape};

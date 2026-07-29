@@ -20,7 +20,10 @@ use parsing_sokoban::SokobanBoardParser;
 use parsing_trioban::TriobanBoardParser;
 
 use crate::utilities::{checked_index_1d, index_x, index_y};
-use crate::{BoxID, GoalID, PlusID, PusherID, Size2D, SokobanPlus, Tessellation, TileKind};
+use crate::{
+    BoxID, GoalID, PlusID, Point2D, PusherID, Size2D, SokobanPlus, StaticBoardAnalysis,
+    Tessellation, TileKind,
+};
 
 /// Smallest board that can be played on.
 ///
@@ -452,6 +455,13 @@ impl GameBoard {
     /// zero or both greater than zero.
     pub fn height(&self) -> usize { self.data.len() }
 
+    pub fn size(&self) -> Size2D {
+        Size2D {
+            width:  self.width(),
+            height: self.height(),
+        }
+    }
+
     pub fn pushers_count(&self) -> usize {
         self.data
             .iter()
@@ -528,8 +538,7 @@ impl GameBoard {
             has_no_goal:                           goals_count == 0,
             count_of_boxes_and_goals_is_not_equal: boxes_count != goals_count,
             // `Size2D::size()` saturates instead of overflowing.
-            size_is_too_small:                     Size2D::new(self.width(), self.height()).size()
-                < MIN_PLAYABLE_TILES,
+            size_is_too_small:                     self.size().size() < MIN_PLAYABLE_TILES,
         }
     }
 
@@ -575,11 +584,8 @@ impl GameBoard {
             .filter(|(_, tile)| tile.has_pusher())
             .enumerate()
             .map(|(idx, ((x, y), _))| {
-                let id = PusherID::try_from(idx).map_err(|e| {
-                    BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::TooManyPushers, Some(e))
-                })?;
-
-                Ok(Pusher { id, x, y })
+                let p = StaticBoardAnalysis::build_pusher(idx, x, y)?;
+                Ok(p)
             })
             .collect()
     }
@@ -662,16 +668,8 @@ impl GameBoard {
             .filter(|(_, tile)| tile.has_box())
             .enumerate()
             .map(|(idx, ((x, y), _))| {
-                let id = BoxID::try_from(idx).map_err(|e| {
-                    BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::TooManyBoxes, Some(e))
-                })?;
-
-                Ok(Boxbox {
-                    id,
-                    x,
-                    y,
-                    plus_id: sokoban_plus.and_then(|plus| plus.get_box_plus_id(id)),
-                })
+                let b = StaticBoardAnalysis::build_box(idx, x, y, sokoban_plus)?;
+                Ok(b)
             })
             .collect()
     }
@@ -727,16 +725,8 @@ impl GameBoard {
             .filter(|(_, tile)| tile.has_goal())
             .enumerate()
             .map(|(idx, ((x, y), _))| {
-                let id = GoalID::try_from(idx).map_err(|e| {
-                    BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::TooManyGoals, Some(e))
-                })?;
-
-                Ok(Goal {
-                    id,
-                    x,
-                    y,
-                    plus_id: sokoban_plus.and_then(|plus| plus.get_goal_plus_id(id)),
-                })
+                let g = StaticBoardAnalysis::build_goal(idx, x, y, sokoban_plus)?;
+                Ok(g)
             })
             .collect()
     }
@@ -761,7 +751,7 @@ impl GameBoard {
     /// Editing primitives are free to produce rows of zero length on their way to a final result;
     /// a board with no columns is the empty board. Every method editing `self.data` must call
     /// this. See `GameBoard` docs.
-    fn normalize(&mut self) { normalize_dimensions(&mut self.data); }
+    fn normalize_dimensions(&mut self) { normalize_dimensions(&mut self.data); }
 
     pub fn reverse_rows(&mut self) {
         match self.tessellation {
@@ -770,7 +760,7 @@ impl GameBoard {
             Tessellation::Hexoban => HexobanBoardParser::reverse_rows(&mut self.data),
             Tessellation::Octoban => OctobanBoardParser::reverse_rows(&mut self.data),
         }
-        self.normalize();
+        self.normalize_dimensions();
     }
 
     pub fn reverse_columns(&mut self) {
@@ -780,7 +770,7 @@ impl GameBoard {
             Tessellation::Hexoban => HexobanBoardParser::reverse_columns(&mut self.data),
             Tessellation::Octoban => OctobanBoardParser::reverse_columns(&mut self.data),
         }
-        self.normalize();
+        self.normalize_dimensions();
     }
 
     /// Adds `count` rows of [TileKind::Floor](crate::TileKind::Floor) to given board edge.
@@ -808,7 +798,7 @@ impl GameBoard {
             Tessellation::Hexoban => HexobanBoardParser::add_rows(&mut self.data, edge, count),
             Tessellation::Octoban => OctobanBoardParser::add_rows(&mut self.data, edge, count),
         }
-        self.normalize();
+        self.normalize_dimensions();
     }
 
     /// Removes `count` rows from given board edge.
@@ -837,7 +827,7 @@ impl GameBoard {
             Tessellation::Hexoban => HexobanBoardParser::remove_rows(&mut self.data, edge, count),
             Tessellation::Octoban => OctobanBoardParser::remove_rows(&mut self.data, edge, count),
         }
-        self.normalize();
+        self.normalize_dimensions();
     }
 
     /// Adds `count` columns of [TileKind::Floor](crate::TileKind::Floor) to given board edge.
@@ -864,7 +854,7 @@ impl GameBoard {
             Tessellation::Hexoban => HexobanBoardParser::add_columns(&mut self.data, edge, count),
             Tessellation::Octoban => OctobanBoardParser::add_columns(&mut self.data, edge, count),
         }
-        self.normalize();
+        self.normalize_dimensions();
     }
 
     /// Removes `count` columns from given board edge.
@@ -901,7 +891,7 @@ impl GameBoard {
                 OctobanBoardParser::remove_columns(&mut self.data, edge, count)
             }
         }
-        self.normalize();
+        self.normalize_dimensions();
     }
 
     /// Removes all "outer" rows and columns that are floor-only.
@@ -912,7 +902,77 @@ impl GameBoard {
             Tessellation::Hexoban => HexobanBoardParser::trim(&mut self.data),
             Tessellation::Octoban => OctobanBoardParser::trim(&mut self.data),
         }
-        self.normalize();
+        self.normalize_dimensions();
+    }
+
+    /// All non-playable tiles are replaced by floors and missing walls around play area are
+    /// reconstructed.
+    ///
+    /// ![](../static.files/sokoban-files/img/playable_area2.png)
+    ///
+    /// becomes
+    ///
+    /// ![](../static.files/sokoban-files/img/normalized_board.png)
+    ///
+    /// # Todo
+    ///
+    /// Following is the stuff that SokobanYASC does, see what we can implement too
+    ///
+    /// - fill jagged (i.e., "stair-case" like) wall edges
+    /// - remove redundant walls and floors,
+    /// - remove unused boxes and goals
+    /// - change immovable boxes on non goal squares to walls
+    /// - change immovable boxes on goal squares to walls
+    /// - fill unnecessary illegal box squares
+    pub fn normalize(&mut self) -> Result<(), BoardSyntaxError> {
+        let analysis = StaticBoardAnalysis::new(
+            self.iter().map(|(_, t)| t),
+            self.size(),
+            self.tessellation,
+            None,
+        )?;
+        let playable_area = analysis.playable_area();
+        let significant_walls = analysis.significant_walls();
+
+        // Replace all non-playable tiles with floor
+        let tmp: Vec<Point2D> = self
+            .iter()
+            .filter_map(|((x, y), _)| {
+                let pos = Point2D::new(x, y);
+                if !playable_area.contains(pos) && !significant_walls.contains(pos) {
+                    Some(pos)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for pos in tmp {
+            self[(pos.x, pos.y)] = TileKind::Floor;
+        }
+
+        // reconstruct missing walls
+        for pos in significant_walls.iter() {
+            self[(pos.x, pos.y)] = TileKind::Wall;
+        }
+
+        let size = self.size();
+        let cols_left = significant_walls.min_x().unwrap_or(0);
+        let cols_right = size
+            .width
+            .saturating_sub(1)
+            .saturating_sub(significant_walls.max_x().unwrap_or(0));
+        let rows_top = significant_walls.min_y().unwrap_or(0);
+        let rows_bottom = size
+            .height
+            .saturating_sub(1)
+            .saturating_sub(significant_walls.max_y().unwrap_or(0));
+
+        self.remove_columns(VerticalEdge::Left, cols_left);
+        self.remove_columns(VerticalEdge::Right, cols_right);
+        self.remove_rows(HorizontalEdge::Top, rows_top);
+        self.remove_rows(HorizontalEdge::Bottom, rows_bottom);
+
+        Ok(())
     }
 }
 
@@ -2005,6 +2065,113 @@ mod tests {
             board.add_columns(VerticalEdge::Left, 1);
             assert_empty(&board);
         }
+    }
+
+    #[test]
+    fn it_can_normalize_board() -> Result<(), BoardSyntaxError> {
+        let src = indoc! {"     ########
+                               ## *. #*#
+                           #####  @# #*#
+                            #  $.$######
+                            #   #  $ .#
+                           ###### $  .#
+                                #######
+                                #     #"};
+
+        let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
+        board.normalize()?;
+
+        let result = indoc! {"    ######
+                                 ## *. #
+                              ####  @# #
+                              #  $.$#####
+                              #   #  $ .#
+                              ##### $  .#
+                                  #######"};
+
+        assert_eq!(board.printed(false), result);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_can_normalize_sokoban_board() -> Result<(), BoardSyntaxError> {
+        let src = indoc! {"#####   ###########
+                           #@  ######       ##
+                           #$  #   # . * $   #
+                           #. *#$  ##        #
+                           #####  $###  ######
+                            ##  $ $  #      ##
+                           ### # ##   # ######
+                           #   # ##  ##### ..#
+                           # $  $          ..#
+                           ##### ### #@    .+#
+                           #  ##     #########
+                           #   ####  ##  ### #
+                           ########  #   ### #
+                           #    ###  ####### #
+                           # ##              #
+                           ###################"};
+
+        let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
+        board.normalize()?;
+
+        let result = indoc! {"#####
+                              #@  #####
+                              #$  #   #
+                              #. *#$  #
+                              #####  $###
+                                #  $ $  ##
+                              ### # ##   #  #####
+                              #   # ##  ##### ..#
+                              # $  $          ..#
+                              ##### ### #@    .+#
+                                  #     #########
+                                  ####  #     # #
+                              ###### #  #     # #
+                              #    ###  ####### #
+                              # ##              #
+                              ###################"};
+
+        assert_eq!(board.printed(false), result);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_can_normalize_hexoban_board() -> Result<(), BoardSyntaxError> {
+        let src = indoc! {"-----#-#-#-#-------------------
+                           ----#-*-----#-#-#-#-#-#--------
+                           ---#-----$-#---#-------#-------
+                           --#-----.-#-----#-.-$---#------
+                           ---#-+---#---$---#---*-#-------
+                           ----#-#-#---------#-#-#-#-#-#--
+                           ---#-@-----$-#-#-----------#---
+                           --#-----$---#-#-#---*-*---#----
+                           ---#-.-.-.---#-#-----------#---
+                           --#-------------#---------#----
+                           ---#-----------#-----#-----#---
+                           ----#-#-#-#-#-#-#-#-#-#-#-#----"};
+
+        let mut board = GameBoard::parsed(src, Tessellation::Hexoban)?;
+        board.normalize()?;
+
+        let result = indoc! {"-----#-#-#-#----------------
+                              ----#-*-----#-#-------------
+                              ---#-----$-#---#------------
+                              --#-----.-#-----#-----------
+                              ---#-+---#---$---#----------
+                              ----#-#-#---------#-#-#-#-#-
+                              ---#-@-----$-#-#-----------#
+                              --#-----$---#---#---*-*---#-
+                              ---#-.-.-.---#-#-----------#
+                              --#-------------#---------#-
+                              ---#-----------#-----#-----#
+                              ----#-#-#-#-#-#-#-#-#-#-#-#-"};
+
+        assert_eq!(board.printed(true), result);
+
+        Ok(())
     }
 
     mod is_playable {

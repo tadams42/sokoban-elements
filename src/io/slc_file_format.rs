@@ -319,7 +319,12 @@ mod tests {
             let data_dir = PathBuf::from(tests_data_dir!());
             let src_file_path = data_dir.join("Green_Machine.slc");
             let mut file = BufReader::new(File::open(src_file_path)?);
-            SlcReader::new().read(&mut file).unwrap()
+            match SlcReader::new().read(&mut file) {
+                Ok(c) => c,
+                Err(_) => {
+                    unreachable!()
+                }
+            }
         };
 
         let collection2 = {
@@ -330,7 +335,12 @@ mod tests {
             // Write some test data to the first handle.
             SlcWriter::new().write_collection(&collection1, &mut file1)?;
             // Read collect from second handle
-            SlcReader::new().read(&mut file2).unwrap()
+            match SlcReader::new().read(&mut file2) {
+                Ok(c) => c,
+                Err(_) => {
+                    unreachable!()
+                }
+            }
         };
 
         assert_eq!(collection1.title, collection2.title);
