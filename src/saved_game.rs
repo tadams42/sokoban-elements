@@ -4,6 +4,7 @@ mod parsing_hexoban;
 mod parsing_octoban;
 mod parsing_sokoban;
 mod parsing_trioban;
+mod replay;
 mod solving_mode;
 mod step;
 
@@ -18,7 +19,7 @@ use parser::Parser;
 pub use solving_mode::SolvingMode;
 pub use step::Step;
 
-use crate::Tessellation;
+use crate::{Direction, GameBoard, Tessellation};
 
 /// Sequence of pusher steps with accompanying metadata (ie. title, author, etc..).
 ///
@@ -53,16 +54,20 @@ use crate::Tessellation;
 ///
 /// # Solution metrics
 ///
-/// [SavedGame] implements only those metrics derivable from the step sequence alone:
-/// [metrics()](crate::SavedGame::metrics()).
+/// [metrics()](crate::SavedGame::metrics()) computes the whole standard set: moves, pushes and
+/// jumps, plus the four "minor" metrics - box lines, box changes, pushing sessions and pusher
+/// (player) lines.
 ///
-/// The four "minor" metrics of the standard set - box lines, box changes, pushing sessions and
-/// pusher (player) lines - are deliberately absent, as a set. Pushing sessions and pusher lines
-/// could be computed here, but box changes cannot, and neither can box lines under the reading
-/// where repositioning the pusher does not end a line: both need to know which box each push
-/// moved, and no saved game text format encodes box identity. Since the set is only meaningful
-/// whole, all four belong to a game engine that can replay steps against a board and compute them
-/// consistently.
+/// Pushing sessions and pusher lines follow from the step sequence alone. Box lines and box changes
+/// do not: both need to know *which* box each push moved, and no saved game text format encodes box
+/// identity. They are computed by replaying the steps against a [GameBoard], which is why
+/// [metrics()](crate::SavedGame::metrics()) takes one, and why those two are
+/// [Option](std::option::Option) - a game and a board that don't fit together yield
+/// [None](std::option::Option::None) rather than an error.
+///
+/// That replay is a private one, and stays that way. It is not a game engine: nothing here plays,
+/// validates or edits a game. Game engines and solvers will keep their own board state, and are
+/// expected to compute these metrics as they go rather than replay a [SavedGame] to get them.
 ///
 /// # Serde
 ///
@@ -158,6 +163,35 @@ pub struct SavedGameMetrics {
     ///
     /// </div>
     pub jumps_count:  usize,
+
+    /// Number of runs of pushes of the same box in the same direction.
+    ///
+    /// Walking the pusher between two pushes of the same box in the same direction does not end a
+    /// box line - only a change of direction or a push of another box does.
+    ///
+    /// [None] when [metrics()](SavedGame::metrics()) was given no board, or a board this
+    /// [SavedGame] can't be played on.
+    pub box_lines: Option<usize>,
+
+    /// Number of times pushing switched from one box to another.
+    ///
+    /// The first push is not a switch. Coming back to a box that was pushed before counts, since
+    /// pushing switched away from it in between.
+    ///
+    /// [None] when [metrics()](SavedGame::metrics()) was given no board, or a board this
+    /// [SavedGame] can't be played on.
+    pub box_changes: Option<usize>,
+
+    /// Number of runs of consecutive [Step::PushOrPull] steps.
+    ///
+    /// Any other kind of step ends a pushing session.
+    pub pushing_sessions: usize,
+
+    /// Number of runs of [Step::Move] and [Step::PushOrPull] steps sharing a single direction.
+    ///
+    /// A change of direction ends a pusher line, and so does a [Step::Jump] or a
+    /// [Step::PusherChange] - neither of which is a pusher line of its own.
+    pub pusher_lines: usize,
 }
 
 impl SavedGame {
@@ -332,9 +366,55 @@ impl SavedGame {
 
     pub fn is_empty(&self) -> bool { self.steps.is_empty() }
 
-    pub fn metrics(&self) -> SavedGameMetrics {
+    /// Solution metrics for this [SavedGame].
+    ///
+    /// `board` is the board this game was played on, and is needed only for
+    /// [box_lines](SavedGameMetrics::box_lines) and [box_changes](SavedGameMetrics::box_changes):
+    /// which box a push moved follows from the board, not from the steps. Pass [None] when those
+    /// two are not wanted - the other four metrics are unaffected.
+    ///
+    /// A board this game can't be played on is not an error: the two box metrics come back as
+    /// [None]. That covers a board of another [Tessellation], a board whose boxes and pushers stand
+    /// somewhere else, and a board from a different puzzle entirely.
+    ///
+    /// A [SolvingMode::Reverse] game is replayed from the solved position, with box and goal
+    /// positions switched, so `board` is the puzzle's board in both solving modes.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let board = GameBoard::parsed(
+    ///     "#######|#     #|#     #|# $$  #|# @   #|#######",
+    ///     Tessellation::Sokoban,
+    /// )?;
+    /// let saved_game = SavedGame::parsed("UUddrU", Tessellation::Sokoban)?;
+    ///
+    /// let metrics = saved_game.metrics(Some(&board));
+    ///
+    /// assert_eq!(metrics.moves_count, 3);
+    /// assert_eq!(metrics.pushes_count, 3);
+    /// assert_eq!(metrics.box_lines, Some(2));
+    /// assert_eq!(metrics.box_changes, Some(1));
+    /// assert_eq!(metrics.pushing_sessions, 2);
+    /// assert_eq!(metrics.pusher_lines, 4);
+    ///
+    /// // Without a board, the two box metrics are unknown.
+    /// assert_eq!(saved_game.metrics(None).box_lines, None);
+    /// #     Ok(())
+    /// # }
+    /// ```
+    pub fn metrics(&self, board: Option<&GameBoard>) -> SavedGameMetrics {
+        let (box_lines, box_changes) =
+            match board.and_then(|board| replay::box_metrics(self, board)) {
+                Some((box_lines, box_changes)) => (Some(box_lines), Some(box_changes)),
+                None => (None, None),
+            };
+
         SavedGameMetrics {
-            moves_count:  self
+            moves_count: self
                 .steps
                 .iter()
                 .filter(|s| matches!(s, Step::Move(_)))
@@ -344,13 +424,43 @@ impl SavedGame {
                 .iter()
                 .filter(|s| matches!(s, Step::PushOrPull(_)))
                 .count(),
-            jumps_count:  self
+            jumps_count: self
                 .steps
                 .iter()
                 .chunk_by(|step| matches!(**step, Step::Jump(_)))
                 .into_iter()
                 .filter(|(key, _group)| *key)
                 .count(),
+
+            box_lines,
+            box_changes,
+
+            pushing_sessions: self
+                .steps
+                .iter()
+                .chunk_by(|step| matches!(**step, Step::PushOrPull(_)))
+                .into_iter()
+                .filter(|(key, _group)| *key)
+                .count(),
+            pusher_lines: self
+                .steps
+                .iter()
+                .chunk_by(|step| Self::pusher_line_key(**step))
+                .into_iter()
+                .filter(|(key, _group)| key.is_some())
+                .count(),
+        }
+    }
+
+    /// Groups consecutive steps into pusher lines.
+    ///
+    /// Steps that move the pusher one cell key on their direction, so a run of them shares a key.
+    /// Jumps and pusher changes key on [None], which both keeps them out of the count and stops a
+    /// line from continuing across them.
+    fn pusher_line_key(step: Step) -> Option<Direction> {
+        match step {
+            Step::Move(direction) | Step::PushOrPull(direction) => Some(direction),
+            Step::Jump(_) | Step::PusherChange(_) => None,
         }
     }
 }
@@ -443,7 +553,7 @@ mod tests {
         let saved_game: SavedGame = SavedGame::parsed("lurdLURD", Tessellation::Sokoban)?;
         assert_eq!(saved_game.len(), 8);
 
-        let metrics = saved_game.metrics();
+        let metrics = saved_game.metrics(None);
 
         assert_eq!(metrics.moves_count, 4);
         assert_eq!(metrics.pushes_count, 4);
@@ -460,15 +570,15 @@ mod tests {
 
         let saved_game: SavedGame = SavedGame::parsed("[]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
-        assert_eq!(saved_game.metrics().jumps_count, 0);
+        assert_eq!(saved_game.metrics(None).jumps_count, 0);
 
         let saved_game: SavedGame = SavedGame::parsed("lurd[]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
-        assert_eq!(saved_game.metrics().jumps_count, 0);
+        assert_eq!(saved_game.metrics(None).jumps_count, 0);
 
         let saved_game: SavedGame = SavedGame::parsed("l[u]rd[]", Tessellation::Sokoban)?;
         assert_eq!(saved_game.solving_mode(), SolvingMode::Reverse);
-        assert_eq!(saved_game.metrics().jumps_count, 1);
+        assert_eq!(saved_game.metrics(None).jumps_count, 1);
 
         Ok(())
     }
@@ -476,16 +586,16 @@ mod tests {
     #[test]
     fn it_correctly_counts_jumps() -> Result<(), SavedGameSyntaxError> {
         let saved_game: SavedGame = SavedGame::parsed("[lurd]", Tessellation::Sokoban)?;
-        assert_eq!(saved_game.metrics().jumps_count, 1);
+        assert_eq!(saved_game.metrics(None).jumps_count, 1);
 
         let saved_game: SavedGame = SavedGame::parsed("[][lurd]", Tessellation::Sokoban)?;
-        assert_eq!(saved_game.metrics().jumps_count, 1);
+        assert_eq!(saved_game.metrics(None).jumps_count, 1);
 
         let saved_game: SavedGame = SavedGame::parsed("[lurd][lurd]", Tessellation::Sokoban)?;
-        assert_eq!(saved_game.metrics().jumps_count, 1);
+        assert_eq!(saved_game.metrics(None).jumps_count, 1);
 
         let saved_game: SavedGame = SavedGame::parsed("[lurd]l[lurd]", Tessellation::Sokoban)?;
-        assert_eq!(saved_game.metrics().jumps_count, 2);
+        assert_eq!(saved_game.metrics(None).jumps_count, 2);
 
         Ok(())
     }
@@ -500,7 +610,7 @@ mod tests {
         ];
 
         let saved_game: SavedGame = SavedGame::from_steps(&moves, Tessellation::Sokoban, None)?;
-        let metrics = saved_game.metrics();
+        let metrics = saved_game.metrics(None);
 
         assert_eq!(metrics.moves_count, 1);
         assert_eq!(metrics.pushes_count, 2);
@@ -597,6 +707,114 @@ mod tests {
             SavedGame::from_steps(&moves, Tessellation::Sokoban, Some(SolvingMode::Reverse))?;
         let converted = saved_game.printed_steps();
         assert_eq!(converted, "[l]LuR");
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_counts_pushing_sessions_and_pusher_lines_without_a_board()
+    -> Result<(), SavedGameSyntaxError> {
+        let metrics = SavedGame::parsed("UUddrU", Tessellation::Sokoban)?.metrics(None);
+
+        assert_eq!(metrics.pushing_sessions, 2);
+        assert_eq!(metrics.pusher_lines, 4);
+        assert_eq!(metrics.box_lines, None);
+        assert_eq!(metrics.box_changes, None);
+
+        // Pushes of two different boxes with no walking in between are a single pushing session,
+        // and one pusher line per direction.
+        let metrics = SavedGame::parsed("RU", Tessellation::Sokoban)?.metrics(None);
+
+        assert_eq!(metrics.pushing_sessions, 1);
+        assert_eq!(metrics.pusher_lines, 2);
+
+        Ok(())
+    }
+
+    #[test]
+    fn jumps_and_pusher_changes_are_not_pusher_lines() -> Result<(), SavedGameSyntaxError> {
+        // Two pusher lines, not one: the jump in between breaks the line, and is none itself.
+        let metrics = SavedGame::parsed("u[ll]u", Tessellation::Sokoban)?.metrics(None);
+
+        assert_eq!(metrics.pusher_lines, 2);
+        assert_eq!(metrics.pushing_sessions, 0);
+
+        let metrics = SavedGame::parsed("{rr}lD", Tessellation::Sokoban)?.metrics(None);
+
+        assert_eq!(metrics.pusher_lines, 2);
+        assert_eq!(metrics.pushing_sessions, 1);
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_computes_box_metrics_from_a_board() -> Result<(), Box<dyn std::error::Error>> {
+        let board = GameBoard::parsed(
+            "#######|#     #|#  $  #|# @$  #|#     #|#######",
+            Tessellation::Sokoban,
+        )?;
+        let metrics = SavedGame::parsed("RU", Tessellation::Sokoban)?.metrics(Some(&board));
+
+        assert_eq!(metrics.moves_count, 0);
+        assert_eq!(metrics.pushes_count, 2);
+        assert_eq!(metrics.jumps_count, 0);
+        assert_eq!(metrics.box_lines, Some(2));
+        assert_eq!(metrics.box_changes, Some(1));
+        assert_eq!(metrics.pushing_sessions, 1);
+        assert_eq!(metrics.pusher_lines, 2);
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_the_board_does_not_fit_box_metrics_are_none() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let saved_game = SavedGame::parsed("UUddrU", Tessellation::Sokoban)?;
+
+        // Same size, wrong puzzle: nothing to push where the first step pushes.
+        let board = GameBoard::parsed(
+            "#######|#     #|#     #|#   $$#|# @   #|#######",
+            Tessellation::Sokoban,
+        )?;
+        let metrics = saved_game.metrics(Some(&board));
+
+        assert_eq!(metrics.box_lines, None);
+        assert_eq!(metrics.box_changes, None);
+
+        // A board of another tessellation.
+        let board = GameBoard::new(5, 5, Tessellation::Hexoban);
+        let metrics = saved_game.metrics(Some(&board));
+
+        assert_eq!(metrics.box_lines, None);
+        assert_eq!(metrics.box_changes, None);
+
+        // The other four metrics never depend on the board.
+        assert_eq!(metrics.moves_count, 3);
+        assert_eq!(metrics.pushes_count, 3);
+        assert_eq!(metrics.pushing_sessions, 2);
+        assert_eq!(metrics.pusher_lines, 4);
+
+        Ok(())
+    }
+
+    #[test]
+    fn box_metrics_stay_within_their_bounds() -> Result<(), Box<dyn std::error::Error>> {
+        let board = GameBoard::parsed(
+            "#######|#     #|#     #|# $$  #|# @   #|#######",
+            Tessellation::Sokoban,
+        )?;
+
+        for steps in ["UU", "UduU", "UUddrU"] {
+            let metrics = SavedGame::parsed(steps, Tessellation::Sokoban)?.metrics(Some(&board));
+
+            let box_lines = metrics.box_lines.ok_or("board should fit")?;
+            let box_changes = metrics.box_changes.ok_or("board should fit")?;
+
+            assert!(metrics.pushing_sessions <= metrics.pushes_count);
+            assert!(box_lines <= metrics.pushes_count);
+            // Every switch to another box also starts a box line, and so does the first push.
+            assert!(box_lines > box_changes);
+        }
 
         Ok(())
     }

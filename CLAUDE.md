@@ -68,7 +68,9 @@ unifying them:
   override.
 - **`src/saved_game/`** — plain structs with inherent associated functions
   (`<Tessellation>MovesParser::direction_to_char` / `char_to_direction`), dispatched by an explicit
-  `match tessellation` in `src/saved_game/parser.rs`. No trait involved.
+  `match tessellation` in `src/saved_game/parser.rs`. No trait involved. `replay.rs` is tessellation-
+  agnostic instead: it reaches geometry only through `Point2D::neighbor()`, so it needs no arm per
+  tessellation.
 - **`src/tessellation/`** — the geometry itself, in four private sibling modules
   (`sokoban.rs`, `hexoban.rs`, `trioban.rs`, `octoban.rs`), each exposing the same four items:
   `KNOWN_DIRECTIONS`, `TILE_SHAPES`, `tile_shape_from_pos()` and `neighbor_checked()`.
@@ -139,6 +141,39 @@ consequences worth knowing:
 
 Note `TileShape` is *not* stored per tile — it is derived from position by
 `Tessellation::tile_shape_from_pos(x, y)`.
+
+### The one place a board and a saved game meet
+
+`SavedGame::metrics(board: Option<&GameBoard>)` reports the full standard metric set. Four of the six
+come from the step sequence alone; `box_lines` and `box_changes` need to know *which box* each push
+moved, which no saved-game text format encodes — so they are `Option<usize>`, and they come from
+`src/saved_game/replay.rs` replaying the steps against the board. `27b5ea0` had removed these four as
+`todo!()`, arguing the set belongs in a game engine; `Point2D::neighbor()` is what made the replay
+small enough to keep here.
+
+Things to know before touching `replay.rs`:
+
+- **It is not an engine and must not grow into one.** Private module, no public state type, no
+  legality API, no undo. Its only entry point is `box_metrics()`, returning `Option<(usize, usize)>`.
+- **Any illegality returns `None`, never an error** — walking into a wall, a push with no box, a
+  pusher-change path ending nowhere. That is also how a mismatched board is detected, so loosening a
+  check silently turns "wrong board" into believable-but-wrong numbers.
+- **A reverse game is replayed from the *solved* position**, boxes taken from the goal cells per
+  `SolvingMode::Reverse`, so callers pass the puzzle's board in either solving mode. Pushers are not
+  moved by that switch, which is why boxes and pushers are tracked as separate collections rather
+  than as tiles: in reverse a pusher can legitimately start on top of a box.
+- **Pulls find their box by the invariant `neighbor(box, direction) == pusher`**, not by stepping
+  back with `Direction::opposite()`. `opposite()` does happen to be the geometric inverse in all four
+  tessellations for legal directions, but nothing enforces that, and the invariant needs no such
+  assumption.
+- **Jumps and pusher changes are consumed as runs, not single steps.** A jump is only complete once
+  the pusher lands (nothing along the way is validated — it passes over walls); a `{...}` path names
+  the next pusher and moves nobody, and nothing guarantees the path itself is walkable, so only its
+  endpoint is checked.
+- A box line survives pusher repositioning — the last-push tracker is deliberately *not* cleared by
+  moves, jumps or pusher changes. `box_lines <= pushing_sessions` is therefore **not** an invariant
+  (nor is the reverse); `src/saved_game/replay.rs`'s `a_box_change_needs_no_pause_in_pushing` and
+  `a_box_line_survives_repositioning_of_the_pusher` pin both directions.
 
 ### Text formats and generated PEG parsers
 
