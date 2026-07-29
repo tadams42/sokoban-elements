@@ -157,10 +157,9 @@ Three public methods pair a `SavedGame` with a `GameBoard`, and all three are th
   "no steps". Since jump and pusher-change sections replay as whole units, a section failing part way
   contributes zero steps.
 - `is_solution(to: &GameBoard, sokoban_plus: Option<&SokobanPlus>) -> bool` — see the Sokoban+ note
-  below. It also requires `to` to be a *playable* puzzle: ≥1 pusher, ≥1 box, `boxes_count ==
-  goals_count`, and `SokobanPlus::is_playable()` when tags are given. Without that, a board with no
-  boxes reports itself solved by every game. Note `is_playable()` takes a count and only compares the
-  *assigned* tag multisets — it never looks at a board, so the box/goal count check is ours.
+  below. It also requires `to` to be playable, which is `GameBoard::is_playable()` plus
+  `SokobanPlus::is_playable()` when tags are given (see the next section). Without that, a board with
+  no boxes reports itself solved by every game.
 
 Things to know before touching `replay.rs`:
 
@@ -211,6 +210,31 @@ Each fallible subsystem pairs a public `XxxErrorKind` enum with a `XxxError(Box<
 newtype exposing `kind()`, a hand-written `Display`, and `Error::source`. The `Box` keeps the error
 small in `Result`. Follow this shape for new errors rather than deriving from a helper crate — there
 is no `thiserror`/`anyhow` dependency.
+
+### Playability is a report, not an error
+
+`GameBoard::is_playable() -> GameBoardIsPlayable` and
+`SokobanPlus::is_playable(for_boxes_count) -> SokobanPlusIsPlayable` deliberately break the error
+convention above: both return a struct of `pub bool` flags, one per cause, with `impl From<X> for
+bool` (`true` when no flag is set) and a `Display` listing the failures or `"playable"`. The
+`SokobanPlus` one used to return `Result<(), SokobanPlusNotPlayableError>`; that type is gone.
+
+The reasoning, which applies to any similar check added later: unplayable data is a *state* to ask
+about, not a failure. Invalid Sokoban+ parses, exports and round trips deliberately, and `GameBoard`
+places no restrictions on itself at all — nothing in the crate calls either method on a caller's
+behalf except `replay.rs`'s private `is_playable()`, which combines the two for `is_solution()`.
+
+Two traps:
+
+- `SokobanPlus::is_playable()` takes a **count** and never looks at a board. It compares only the
+  *assigned* tag multisets against each other and against that count, so an empty `SokobanPlus` is
+  playable for any board, and `has_non_equal_count_of_boxes_and_goals` is a multiset comparison
+  despite its name — `"1 1 3 3"` against `"1 1 1 3"` sets it though both assign four tags.
+- `size_is_too_small` is `width * height < MIN_PLAYABLE_TILES` (3), via `Size2D::size()` because that
+  saturates rather than overflowing. It is a floor for degenerate boards only: a `1x3` corridor is
+  playable, and no real puzzle is ever rejected by it.
+
+Neither struct is `#[non_exhaustive]`, so adding a flag is a breaking change.
 
 ### ID newtypes
 

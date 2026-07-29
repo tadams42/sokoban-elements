@@ -36,8 +36,8 @@ mod utilities;
 pub use board_area::{BoardArea, BoardAreaIntoIter, BoardAreaIter};
 pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
 pub use game_board::{
-    BoardSyntaxError, BoardSyntaxErrorKind, Boxbox, GameBoard, GameBoardIter, Goal, HorizontalEdge,
-    Pusher, VerticalEdge,
+    BoardSyntaxError, BoardSyntaxErrorKind, Boxbox, GameBoard, GameBoardIsPlayable, GameBoardIter,
+    Goal, HorizontalEdge, Pusher, VerticalEdge,
 };
 pub use io::{
     FileFormat, IoReadError, IoReadErrorKind, IoWriteError, ReaderSettings, WriterSettings,
@@ -52,7 +52,7 @@ pub use saved_game::{
 };
 pub use size2d::Size2D;
 pub use sokoban_plus::{
-    SokobanPlus, SokobanPlusNotPlayableError, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind,
+    SokobanPlus, SokobanPlusIsPlayable, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind,
 };
 pub use tessellation::Tessellation;
 pub use tile::{TileKind, TileShape};

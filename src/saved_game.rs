@@ -473,10 +473,10 @@ impl SavedGame {
     ///
     /// Nothing here is an error. `false` is the answer for a game that isn't a solution, for a game
     /// that can't even be [replayed](SavedGame::is_replayable()) on `to`, and for a `to` that is
-    /// not a playable puzzle in the first place: it must have at least one pusher, at least one
-    /// box, as many goals as boxes, and, with `Sokoban+` rules, a
-    /// [playable](crate::SokobanPlus::is_playable()) `sokoban_plus`. Without that last requirement
-    /// a board with no boxes would report itself solved by any game at all.
+    /// not a playable puzzle in the first place - see
+    /// [GameBoard::is_playable()](crate::GameBoard::is_playable()) and, with `Sokoban+` rules,
+    /// [SokobanPlus::is_playable()](crate::SokobanPlus::is_playable()). Without that requirement a
+    /// board with no boxes would report itself solved by any game at all.
     ///
     /// # Examples
     ///

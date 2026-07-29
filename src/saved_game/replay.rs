@@ -86,20 +86,12 @@ pub(super) fn is_solution(
     })
 }
 
-/// Tests if `board` is a puzzle that can be solved at all.
+/// Tests if `board` is a puzzle that can be solved at all, under the rules `sokoban_plus` enables.
 ///
-/// This is not full board validation, just enough of it that a solved position means something: a
-/// board with no boxes would otherwise report itself solved, and one with more boxes than goals
-/// could never be.
+/// A board with no boxes would otherwise report itself solved by every game there is.
 fn is_playable(board: &GameBoard, sokoban_plus: Option<&SokobanPlus>) -> bool {
-    let boxes_count = board.boxes_count();
-
-    (board.pushers_count() > 0)
-        && (boxes_count > 0)
-        && (boxes_count == board.goals_count())
-        // `is_playable()` compares the assigned `Sokoban+ IDs` against each other and against a
-        // count. It never looks at a board, which is why the count check above is ours to make.
-        && sokoban_plus.is_none_or(|plus| plus.is_playable(boxes_count).is_ok())
+    bool::from(board.is_playable())
+        && sokoban_plus.is_none_or(|plus| bool::from(plus.is_playable(board.boxes_count())))
 }
 
 /// `Sokoban+ IDs` of the cells boxes start on and of the cells they must end on, keyed by position.

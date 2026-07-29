@@ -6,6 +6,7 @@ mod parsing_octoban;
 mod parsing_sokoban;
 mod parsing_trioban;
 
+use std::fmt::{Display, Formatter};
 use std::iter::FusedIterator;
 use std::ops::{Index, IndexMut};
 
@@ -19,7 +20,13 @@ use parsing_sokoban::SokobanBoardParser;
 use parsing_trioban::TriobanBoardParser;
 
 use crate::utilities::{checked_index_1d, index_x, index_y};
-use crate::{BoxID, GoalID, PlusID, PusherID, SokobanPlus, Tessellation, TileKind};
+use crate::{BoxID, GoalID, PlusID, PusherID, Size2D, SokobanPlus, Tessellation, TileKind};
+
+/// Smallest board that can be played on.
+///
+/// A push needs three tiles in a line - the pusher, the box and the tile the box goes to - so
+/// nothing smaller than that can ever be played, whichever shape those tiles are in.
+const MIN_PLAYABLE_TILES: usize = 3;
 
 /// Pusher on game board.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -50,6 +57,91 @@ pub struct Goal {
     pub x:       usize,
     pub y:       usize,
     pub plus_id: Option<PlusID>,
+}
+
+/// Result of [validating](GameBoard::is_playable()) a [GameBoard].
+///
+/// Aggregates the ways a board can be unplayable into a single struct with a flag per cause.
+/// Converting to `bool` yields the summary: `true` when no flag is set.
+///
+/// `Sokoban+` rules are out of scope here - see
+/// [SokobanPlus::is_playable()](crate::SokobanPlus::is_playable()) for those.
+///
+/// # Examples
+///
+/// ```rust
+/// use sokoban_files::*;
+///
+/// # fn main() -> Result<(), BoardSyntaxError> {
+/// let board = GameBoard::parsed("#####|#@$$#|#####", Tessellation::Sokoban)?;
+/// let is_playable = board.is_playable();
+///
+/// assert!(!bool::from(is_playable));
+/// assert!(is_playable.has_no_goal);
+/// assert!(is_playable.count_of_boxes_and_goals_is_not_equal);
+/// assert!(!is_playable.has_no_pusher);
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Hash)]
+pub struct GameBoardIsPlayable {
+    /// Board has no [Pusher], so there is nobody to play it.
+    pub has_no_pusher: bool,
+
+    /// Board has no [Boxbox], so there is nothing to push.
+    pub has_no_box: bool,
+
+    /// Board has no [Goal], so there is nowhere to push to.
+    pub has_no_goal: bool,
+
+    /// Board has boxes and goals, but not the same number of them, so it can never be solved.
+    pub count_of_boxes_and_goals_is_not_equal: bool,
+
+    /// Board is smaller than the smallest board a push fits on.
+    pub size_is_too_small: bool,
+}
+
+impl From<GameBoardIsPlayable> for bool {
+    /// `true` when no flag is set, ie. when the board is playable.
+    fn from(value: GameBoardIsPlayable) -> Self {
+        !value.has_no_pusher
+            && !value.has_no_box
+            && !value.has_no_goal
+            && !value.count_of_boxes_and_goals_is_not_equal
+            && !value.size_is_too_small
+    }
+}
+
+impl Display for GameBoardIsPlayable {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        let mut msgs: Vec<&str> = Vec::default();
+
+        if self.size_is_too_small {
+            msgs.push("board is too small to be played");
+        }
+
+        if self.has_no_pusher {
+            msgs.push("board has no pusher");
+        }
+
+        if self.has_no_box {
+            msgs.push("board has no box");
+        }
+
+        if self.has_no_goal {
+            msgs.push("board has no goal");
+        }
+
+        if self.count_of_boxes_and_goals_is_not_equal {
+            msgs.push("board doesn't have equal count of boxes and goals");
+        }
+
+        if msgs.is_empty() {
+            msgs.push("playable");
+        }
+
+        write!(f, "{}", msgs.join("; "))
+    }
 }
 
 /// Parsed game board for some [Tessellation](crate::Tessellation).
@@ -368,6 +460,53 @@ impl GameBoard {
         self.data
             .iter()
             .all(|row| row.iter().all(|tile| *tile == TileKind::Floor))
+    }
+
+    /// Validates that this board is a puzzle that can be played at all.
+    ///
+    /// `GameBoard` places no restrictions on itself - it is the end result of parsing and editing,
+    /// and happily holds a board with nine pushers and no goals. Nothing in this crate calls
+    /// this method on a caller's behalf either. It is here for game engines and solvers to
+    /// check a board against the one requirement they all share, before doing anything with it.
+    ///
+    /// What it does *not* cover: whether a solution exists, whether every box can reach a goal, and
+    /// `Sokoban+` rules - for those see
+    /// [SokobanPlus::is_playable()](crate::SokobanPlus::is_playable()).
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), BoardSyntaxError> {
+    /// let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+    /// assert!(bool::from(board.is_playable()));
+    ///
+    /// // Empty board of floor tiles: no pieces of any kind.
+    /// let board = GameBoard::new(5, 5, Tessellation::Sokoban);
+    /// let is_playable = board.is_playable();
+    ///
+    /// assert!(!bool::from(is_playable));
+    /// assert_eq!(
+    ///     is_playable.to_string(),
+    ///     "board has no pusher; board has no box; board has no goal"
+    /// );
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn is_playable(&self) -> GameBoardIsPlayable {
+        let boxes_count = self.boxes_count();
+        let goals_count = self.goals_count();
+
+        GameBoardIsPlayable {
+            has_no_pusher:                         self.pushers_count() == 0,
+            has_no_box:                            boxes_count == 0,
+            has_no_goal:                           goals_count == 0,
+            count_of_boxes_and_goals_is_not_equal: boxes_count != goals_count,
+            // `Size2D::size()` saturates instead of overflowing.
+            size_is_too_small:                     Size2D::new(self.width(), self.height()).size()
+                < MIN_PLAYABLE_TILES,
+        }
     }
 
     /// All [Pusher] pieces on this board, in row major order.
@@ -1809,6 +1948,115 @@ mod tests {
             board.add_rows(HorizontalEdge::Top, 1);
             board.add_columns(VerticalEdge::Left, 1);
             assert_empty(&board);
+        }
+    }
+
+    mod is_playable {
+        use super::*;
+
+        #[test]
+        fn it_reports_a_playable_board() -> Result<(), Box<dyn Error>> {
+            let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+
+            assert_eq!(board.is_playable(), GameBoardIsPlayable::default());
+            assert_eq!(board.is_playable().to_string(), "playable");
+
+            // The crate's own bigger fixture, six boxes and six goals.
+            assert_eq!(super::board()?.is_playable(), GameBoardIsPlayable::default());
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_reports_missing_pieces() -> Result<(), Box<dyn Error>> {
+            let expectations = [
+                (
+                    "#####|# $.#|#####",
+                    GameBoardIsPlayable {
+                        has_no_pusher: true,
+                        ..GameBoardIsPlayable::default()
+                    },
+                ),
+                (
+                    "#####|#@ .#|#####",
+                    GameBoardIsPlayable {
+                        has_no_box: true,
+                        count_of_boxes_and_goals_is_not_equal: true,
+                        ..GameBoardIsPlayable::default()
+                    },
+                ),
+                (
+                    "#####|#@$ #|#####",
+                    GameBoardIsPlayable {
+                        has_no_goal: true,
+                        count_of_boxes_and_goals_is_not_equal: true,
+                        ..GameBoardIsPlayable::default()
+                    },
+                ),
+                (
+                    "######|#@$$.#|######",
+                    GameBoardIsPlayable {
+                        count_of_boxes_and_goals_is_not_equal: true,
+                        ..GameBoardIsPlayable::default()
+                    },
+                ),
+            ];
+
+            for (printed_board, expected) in expectations {
+                let board = GameBoard::parsed(printed_board, Tessellation::Sokoban)?;
+
+                assert_eq!(board.is_playable(), expected, "board {printed_board:?}");
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn a_blank_board_is_missing_every_kind_of_piece() {
+            let board = GameBoard::new(5, 5, Tessellation::Sokoban);
+
+            assert_eq!(
+                board.is_playable(),
+                GameBoardIsPlayable {
+                    has_no_pusher: true,
+                    has_no_box: true,
+                    has_no_goal: true,
+                    ..GameBoardIsPlayable::default()
+                }
+            );
+            assert_eq!(
+                board.is_playable().to_string(),
+                "board has no pusher; board has no box; board has no goal"
+            );
+        }
+
+        #[test]
+        fn a_board_smaller_than_a_single_push_is_too_small() {
+            for (width, height) in [(0, 0), (1, 1), (2, 1), (1, 2)] {
+                let board = GameBoard::new(width, height, Tessellation::Sokoban);
+
+                assert!(board.is_playable().size_is_too_small, "{width}x{height}");
+            }
+
+            // A corridor is a real board, in either direction.
+            for (width, height) in [(1, 3), (3, 1), (2, 2)] {
+                let board = GameBoard::new(width, height, Tessellation::Sokoban);
+
+                assert!(!board.is_playable().size_is_too_small, "{width}x{height}");
+            }
+        }
+
+        /// Pins which way the conversion runs: playable is `true`, and it takes only one flag to
+        /// make it `false`.
+        #[test]
+        fn it_converts_to_true_only_when_playable() -> Result<(), Box<dyn Error>> {
+            let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+            assert!(bool::from(board.is_playable()));
+
+            let board = GameBoard::parsed("#####|# $.#|#####", Tessellation::Sokoban)?;
+            assert!(!bool::from(board.is_playable()));
+
+            Ok(())
         }
     }
 

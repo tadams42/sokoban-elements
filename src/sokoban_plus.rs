@@ -343,7 +343,8 @@ impl SokobanPlus {
 
     pub fn is_empty(&self) -> bool { self.boxorder.is_empty() && self.goalorder.is_empty() }
 
-    /// Validates current state of [SokobanPlus] instance.
+    /// Validates current state of [SokobanPlus] instance against a board with `for_boxes_count`
+    /// boxes.
     ///
     /// Validity rules are:
     ///
@@ -354,35 +355,46 @@ impl SokobanPlus {
     /// - `boxorder` and `goalorder` can't define more `Sokoban+` IDs than there are actual boxes
     ///   and goals on the game board (`for_boxes_count`).
     ///
+    /// The second rule compares the assigned IDs themselves, not how many there are: the example
+    /// above assigns four of them on either side and is still invalid. And since only *assigned*
+    /// IDs take part, a piece without one is invisible to all three rules - which makes an
+    /// ["empty"](SokobanPlus::new()) `SokobanPlus` playable for any board.
+    ///
     /// `SokobanPlus` does not enforce validity rules. For example, it is perfectly fine to
     /// [parse](SokobanPlus::parsed()) invalid `SokobanPlus` and it is also perfectly fine to export
-    /// invalid `boxorder` and `goalorder`.
+    /// invalid `boxorder` and `goalorder`. This is a state to ask about, not an error: the result
+    /// names each broken rule, and converts to `bool` for the summary.
     ///
     /// This method is relevant only when starting puzzle solving session (either automated or
     /// interactive) with `Sokoban+` rules enabled for that session.
-    pub fn is_playable(&self, for_boxes_count: usize) -> Result<(), SokobanPlusNotPlayableError> {
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), SokobanPlusSyntaxError> {
+    /// let sokoban_plus = SokobanPlus::parsed("1 2", "2 1")?;
+    /// assert!(bool::from(sokoban_plus.is_playable(2)));
+    ///
+    /// // More `Sokoban+ IDs` than the board has pieces for.
+    /// let is_playable = sokoban_plus.is_playable(1);
+    ///
+    /// assert!(!bool::from(is_playable));
+    /// assert!(is_playable.has_more_boxes_than_board);
+    /// assert!(is_playable.has_more_goals_than_board);
+    /// assert!(!is_playable.has_non_equal_count_of_boxes_and_goals);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn is_playable(&self, for_boxes_count: usize) -> SokobanPlusIsPlayable {
         let b: Vec<u16> = self.boxorder.values().sorted().copied().collect();
         let g: Vec<u16> = self.goalorder.values().sorted().copied().collect();
 
-        let more_boxes_ids_than_boxes = b.len() > for_boxes_count;
-        let more_goals_ids_than_goals = g.len() > for_boxes_count;
-        let count_of_boxes_and_goals_ids_not_equal = b != g;
-
-        if more_boxes_ids_than_boxes
-            || more_goals_ids_than_goals
-            || count_of_boxes_and_goals_ids_not_equal
-        {
-            Err(SokobanPlusNotPlayableError {
-                more_boxes_ids_than_boxes,
-                more_goals_ids_than_goals,
-                count_of_boxes_and_goals_ids_not_equal,
-                boxes_count: for_boxes_count,
-                goals_count: for_boxes_count,
-                boxes_ids_count: b.len(),
-                goals_ids_count: g.len(),
-            })
-        } else {
-            Ok(())
+        SokobanPlusIsPlayable {
+            has_more_boxes_than_board:              b.len() > for_boxes_count,
+            has_more_goals_than_board:              g.len() > for_boxes_count,
+            has_non_equal_count_of_boxes_and_goals: b != g,
         }
     }
 
@@ -597,58 +609,81 @@ impl Error for SokobanPlusSyntaxError {
     }
 }
 
-/// [`std::Error`](std::error::Error) when validating [SokobanPlus].
+/// Result of [validating](SokobanPlus::is_playable()) [SokobanPlus] against a game board.
 ///
-/// It aggregates validation errors into single struct having boolean flag for each error cause.
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
-pub struct SokobanPlusNotPlayableError {
-    /// Number of `Sokoban+ IDs`for boxes is not equal to number od `Sokoban+ IDs` for goals.
-    pub more_boxes_ids_than_boxes: bool,
+/// Aggregates the ways `Sokoban+` data can be unplayable into a single struct with a flag per
+/// cause. Converting to `bool` yields the summary: `true` when no flag is set.
+///
+/// This is deliberately not an [Error](std::error::Error). Invalid `Sokoban+` data parses, exports
+/// and round trips like any other - it only stops a solving session from starting, which is a
+/// question a caller asks rather than a failure the crate reports.
+///
+/// # Examples
+///
+/// ```rust
+/// use sokoban_files::*;
+///
+/// # fn main() -> Result<(), SokobanPlusSyntaxError> {
+/// let sokoban_plus = SokobanPlus::parsed("1 1", "1 2")?;
+///
+/// assert!(!bool::from(sokoban_plus.is_playable(2)));
+/// assert_eq!(
+///     sokoban_plus.is_playable(2).to_string(),
+///     "boxorder and goalorder must assign equal sets of Sokoban+ IDs"
+/// );
+///
+/// // "Empty" `Sokoban+` assigns no IDs at all, so there is nothing to be wrong with it.
+/// assert_eq!(SokobanPlus::new().is_playable(2), SokobanPlusIsPlayable::default());
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Debug, Copy, Clone, Default, Eq, PartialEq, Hash)]
+pub struct SokobanPlusIsPlayable {
+    /// `boxorder` assigns more `Sokoban+ IDs` than the board has boxes.
+    pub has_more_boxes_than_board: bool,
 
-    /// Number of `Sokoban+ IDs`for boxes is not equal to number od `Sokoban+ IDs` for goals.
-    pub more_goals_ids_than_goals: bool,
+    /// `goalorder` assigns more `Sokoban+ IDs` than the board has goals.
+    pub has_more_goals_than_board: bool,
 
-    /// Tried to validate [SokobanPlus] against game board that doesn't have equal count of boxes
-    /// and goals
-    pub count_of_boxes_and_goals_ids_not_equal: bool,
-
-    boxes_count:     usize,
-    goals_count:     usize,
-    boxes_ids_count: usize,
-    goals_ids_count: usize,
+    /// `boxorder` and `goalorder` don't assign the same `Sokoban+ IDs`.
+    ///
+    /// This compares the IDs themselves and not merely how many of them there are, so
+    /// `boxorder = "1 1 3 3"` against `goalorder = "1 1 1 3"` sets this flag.
+    pub has_non_equal_count_of_boxes_and_goals: bool,
 }
 
-impl Display for SokobanPlusNotPlayableError {
+impl From<SokobanPlusIsPlayable> for bool {
+    /// `true` when no flag is set, ie. when `Sokoban+` data is playable.
+    fn from(value: SokobanPlusIsPlayable) -> Self {
+        !value.has_more_boxes_than_board
+            && !value.has_more_goals_than_board
+            && !value.has_non_equal_count_of_boxes_and_goals
+    }
+}
+
+impl Display for SokobanPlusIsPlayable {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        let mut msgs: Vec<String> = Vec::default();
+        let mut msgs: Vec<&str> = Vec::default();
 
-        if self.count_of_boxes_and_goals_ids_not_equal {
-            msgs.push(
-            format!(
-                "boxorder and goalorder must define Sokoban+ IDs for same number of boxes ({}) and goals ({})",
-                self.boxes_ids_count, self.goals_ids_count
-            ));
+        if self.has_non_equal_count_of_boxes_and_goals {
+            msgs.push("boxorder and goalorder must assign equal sets of Sokoban+ IDs");
         }
 
-        if self.more_boxes_ids_than_boxes {
-            msgs.push(format!(
-                "boxorder defines more Sokoban+ IDs ({}) than there are boxes on board ({})",
-                self.boxes_ids_count, self.boxes_count
-            ));
+        if self.has_more_boxes_than_board {
+            msgs.push("boxorder assigns more Sokoban+ IDs than there are boxes on board");
         }
 
-        if self.more_goals_ids_than_goals {
-            msgs.push(format!(
-                "goalorder defines more Sokoban+ IDs ({}) than there are goals on board ({})",
-                self.goals_ids_count, self.goals_count
-            ));
+        if self.has_more_goals_than_board {
+            msgs.push("goalorder assigns more Sokoban+ IDs than there are goals on board");
+        }
+
+        if msgs.is_empty() {
+            msgs.push("playable");
         }
 
         write!(f, "{}", msgs.join("; "))
     }
 }
-
-impl Error for SokobanPlusNotPlayableError {}
 
 #[cfg(feature = "serde")]
 mod serde_impl {
@@ -817,7 +852,89 @@ mod tests {
     fn it_can_validate_that_plus_ids_sets_are_equal() -> Result<(), SokobanPlusSyntaxError> {
         let sokoban_plus = SokobanPlus::parsed("1 1 2 2", "1 1 2 2 2")?;
 
-        assert!(sokoban_plus.is_playable(42).is_err());
+        assert_eq!(
+            sokoban_plus.is_playable(42),
+            SokobanPlusIsPlayable {
+                has_non_equal_count_of_boxes_and_goals: true,
+                ..SokobanPlusIsPlayable::default()
+            }
+        );
+
+        // Equal sets means the same ids, not the same number of them.
+        let sokoban_plus = SokobanPlus::parsed("1 1 3 3", "1 1 1 3")?;
+
+        assert!(
+            sokoban_plus
+                .is_playable(42)
+                .has_non_equal_count_of_boxes_and_goals
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_can_validate_that_there_are_not_more_plus_ids_than_pieces()
+    -> Result<(), SokobanPlusSyntaxError> {
+        let sokoban_plus = SokobanPlus::parsed("1 2 3", "1 2 3")?;
+
+        assert_eq!(
+            sokoban_plus.is_playable(2),
+            SokobanPlusIsPlayable {
+                has_more_boxes_than_board: true,
+                has_more_goals_than_board: true,
+                ..SokobanPlusIsPlayable::default()
+            }
+        );
+
+        // Same data, board big enough for it.
+        assert_eq!(sokoban_plus.is_playable(3), SokobanPlusIsPlayable::default());
+
+        Ok(())
+    }
+
+    /// Only *assigned* ids take part in validation, so unassigned pieces can't make data
+    /// unplayable.
+    #[test]
+    fn plus_ids_nobody_has_are_always_playable() -> Result<(), SokobanPlusSyntaxError> {
+        assert_eq!(SokobanPlus::new().is_playable(0), SokobanPlusIsPlayable::default());
+        assert_eq!(
+            SokobanPlus::parsed("0 0", "0 0")?.is_playable(2),
+            SokobanPlusIsPlayable::default()
+        );
+        // Two of four boxes tagged, and the same two goals.
+        assert_eq!(
+            SokobanPlus::parsed("1 2", "1 2")?.is_playable(4),
+            SokobanPlusIsPlayable::default()
+        );
+
+        Ok(())
+    }
+
+    /// Pins which way the conversion runs: playable is `true`, and it takes only one flag to make
+    /// it `false`.
+    #[test]
+    fn it_converts_to_true_only_when_playable() -> Result<(), SokobanPlusSyntaxError> {
+        assert!(bool::from(SokobanPlus::parsed("1 2", "2 1")?.is_playable(2)));
+        assert!(!bool::from(SokobanPlus::parsed("1 2", "2 2")?.is_playable(2)));
+
+        Ok(())
+    }
+
+    #[test]
+    fn it_describes_what_makes_it_unplayable() -> Result<(), SokobanPlusSyntaxError> {
+        assert_eq!(
+            SokobanPlus::parsed("1 2", "2 1")?
+                .is_playable(2)
+                .to_string(),
+            "playable"
+        );
+        assert_eq!(
+            SokobanPlus::parsed("1 2 3", "1 2 3")?
+                .is_playable(1)
+                .to_string(),
+            "boxorder assigns more Sokoban+ IDs than there are boxes on board; goalorder assigns \
+             more Sokoban+ IDs than there are goals on board"
+        );
 
         Ok(())
     }
