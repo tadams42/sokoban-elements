@@ -393,7 +393,66 @@ GitHub) — `src/lib.rs` does not include it. `46524f9` split the two, and **the
 byte-identical**: everything from the title through `## Usage`. Nothing enforces that, so an edit to
 the shared part must be made in both files.
 
+### Board text in examples
+
+Board text in doc examples is written as a stacked array of row strings joined with `"\n"`, so that a
+human reading the example can see the board:
+
+````rust
+/// ```rust
+/// #[rustfmt::skip]
+/// let board_text = [
+///     "#####",
+///     "#@$.#",
+///     "#####",
+/// ]
+/// .join("\n");
+///
+/// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
+/// ```
+````
+
+Not the one-line `"#####|#@$.#|#####"` form, even though `parsed()` accepts it. Two exemptions:
+examples whose subject *is* run-length encoding (`src/rle.rs`, the `# Grammar` section of
+`GameBoard::parsed()`, the spec quote in `src/io/file_format.rs`), and the serde wire-format example
+at `src/game_board.rs:241`, which shows the literal on-the-wire string `"#####\n#@$.#\n#####"` and
+would misdocument the format in any other shape.
+
+**`#[rustfmt::skip]` is load-bearing.** `format_code_in_doc_comments = true` means rustfmt formats
+code inside `///` fences as if it were real code, and it will destroy a stacked board array. The
+relevant defaults are `array_width = 60` and `short_array_element_width_threshold = 10`, so:
+
+- under 60 chars flattened, the array is collapsed onto one line — `["#####", "#@$.#", "#####"]`;
+- over 60 chars but with every row literal 10 chars or shorter, it is *fill-packed*: all rows crammed
+  onto one line inside the brackets, which is worse than either alternative.
+
+A stacked array survives unaided only when the flattened form exceeds 60 chars **and** some row
+literal exceeds 10 (row content ≥ 9 columns). That is the whole reason the 11-row boards at
+`src/game_board.rs:193` and `:321` carry no attribute while every smaller one needs one. Two traps:
+
+- The attribute must be a **visible** line. `# #[rustfmt::skip]` is silently useless — rustdoc-hidden
+  lines are stripped before rustfmt ever sees the code block, so it protects nothing.
+- It covers the `let` only, not the `GameBoard::parsed(..)` call under it, which rustfmt still wraps
+  per `fn_call_width = 70`.
+
+`#[rustfmt::skip]` is used nowhere else in the crate; board text in doc examples is its only job.
+
+Existing tests were deliberately not retrofitted, so test fixtures still come in every form. New
+tests should prefer a readable board anyway: `indoc!` is the established idiom there (see `### Tests`)
+and rustfmt never reformats a string literal's contents.
+
+### Public API stability
+
+No version of this crate has ever been published, so there are no downstream users and no
+compatibility surface to protect. Breaking a public API needs no deprecation period, no migration
+shim and no `#[deprecated]` ceremony — rename it, change its signature, or delete it. Mark the commit
+subject (`feat!:` / `refactor!:`, as in `4300b9d` and `becde7f`) and move on.
+
 ### Git
 
 Conventional-commit subjects (`feat:`, `fix:`, `refactor:`, `docs:`) with type names in backticks.
 `main` tracks `origin/main`.
+
+- Committing straight onto `main` is fine — no branch and no PR for ordinary work.
+- **Do not push to `origin`.** Publishing the branch is the user's call, not part of finishing a
+  task.

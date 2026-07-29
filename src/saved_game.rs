@@ -394,10 +394,18 @@ impl SavedGame {
     /// use sokoban_files::*;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let board = GameBoard::parsed(
-    ///     "#######|#     #|#     #|# $$  #|# @   #|#######",
-    ///     Tessellation::Sokoban,
-    /// )?;
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#######",
+    ///     "#     #",
+    ///     "#     #",
+    ///     "# $$  #",
+    ///     "# @   #",
+    ///     "#######",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
     /// let saved_game = SavedGame::parsed("UUddrU", Tessellation::Sokoban)?;
     ///
     /// let metrics = saved_game.metrics(Some(&board));
@@ -484,7 +492,15 @@ impl SavedGame {
     /// use sokoban_files::*;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#####",
+    ///     "#@$.#",
+    ///     "#####",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
     ///
     /// assert!(SavedGame::parsed("R", Tessellation::Sokoban)?.is_solution(&board, None));
     /// assert!(!SavedGame::parsed("r", Tessellation::Sokoban)?.is_solution(&board, None));
@@ -522,10 +538,18 @@ impl SavedGame {
     /// use sokoban_files::*;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let board = GameBoard::parsed(
-    ///     "#######|#     #|#     #|# $$  #|# @   #|#######",
-    ///     Tessellation::Sokoban,
-    /// )?;
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#######",
+    ///     "#     #",
+    ///     "#     #",
+    ///     "# $$  #",
+    ///     "# @   #",
+    ///     "#######",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
     ///
     /// let saved_game = SavedGame::parsed("UUddrU", Tessellation::Sokoban)?;
     /// assert_eq!(saved_game.is_replayable(&board), (true, 6));

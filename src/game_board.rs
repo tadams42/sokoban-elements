@@ -73,7 +73,15 @@ pub struct Goal {
 /// use sokoban_files::*;
 ///
 /// # fn main() -> Result<(), BoardSyntaxError> {
-/// let board = GameBoard::parsed("#####|#@$$#|#####", Tessellation::Sokoban)?;
+/// #[rustfmt::skip]
+/// let board_text = [
+///     "#####",
+///     "#@$$#",
+///     "#####",
+/// ]
+/// .join("\n");
+///
+/// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
 /// let is_playable = board.is_playable();
 ///
 /// assert!(!bool::from(is_playable));
@@ -243,7 +251,15 @@ impl Display for GameBoardIsPlayable {
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # #[cfg(feature = "serde")] {
-/// let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+/// #[rustfmt::skip]
+/// let board_text = [
+///     "#####",
+///     "#@$.#",
+///     "#####",
+/// ]
+/// .join("\n");
+///
+/// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
 ///
 /// let json = serde_json::to_string(&board)?;
 /// assert_eq!(serde_json::from_str::<GameBoard>(&json)?, board);
@@ -479,7 +495,15 @@ impl GameBoard {
     /// use sokoban_files::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
-    /// let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#####",
+    ///     "#@$.#",
+    ///     "#####",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
     /// assert!(bool::from(board.is_playable()));
     ///
     /// // Empty board of floor tiles: no pieces of any kind.
@@ -528,7 +552,15 @@ impl GameBoard {
     /// use sokoban_files::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
-    /// let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#####",
+    ///     "#@$.#",
+    ///     "#####",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
     ///
     /// let pushers = board.pushers()?;
     ///
@@ -575,7 +607,15 @@ impl GameBoard {
     /// use sokoban_files::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
-    /// let board = GameBoard::parsed("#####|#@$*#|#####", Tessellation::Sokoban)?;
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#####",
+    ///     "#@$*#",
+    ///     "#####",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
     ///
     /// let boxes = board.boxes(None)?;
     ///
@@ -597,7 +637,15 @@ impl GameBoard {
     /// use sokoban_files::*;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let board = GameBoard::parsed("#####|#@$*#|#####", Tessellation::Sokoban)?;
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#####",
+    ///     "#@$*#",
+    ///     "#####",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
     /// let sokoban_plus = SokobanPlus::parsed("0 42", "42 0")?;
     ///
     /// let boxes = board.boxes(Some(&sokoban_plus))?;
@@ -653,7 +701,15 @@ impl GameBoard {
     /// use sokoban_files::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
-    /// let board = GameBoard::parsed("#####|#+$.#|#####", Tessellation::Sokoban)?;
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#####",
+    ///     "#+$.#",
+    ///     "#####",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
     ///
     /// let goals = board.goals(None)?;
     ///
