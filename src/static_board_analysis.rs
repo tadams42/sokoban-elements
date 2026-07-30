@@ -17,8 +17,8 @@ use crate::{
 /// - ...
 ///
 /// This kind of analysis only makes sense when applied to finalized board designs, ie. a
-/// [GameBoard] that is no longer being edited or to a playable game board at beginning of solving
-/// session.
+/// [GameBoard](crate::GameBoard) that is no longer being edited or to a playable game board at
+/// beginning of solving session.
 ///
 /// # Todo
 ///
@@ -214,8 +214,9 @@ impl StaticBoardAnalysis {
     /// Active board area contains any position that is reachable by any of pushers as if there were
     /// no boxes and no other pushers on board.
     ///
-    /// Any tile not included in this area may be replaced by wall. Resulting [GameBoard] would no
-    /// longer look exactly the same but will still have exact same solution.
+    /// Any tile not included in this area may be replaced by wall. Resulting
+    /// [GameBoard](crate::GameBoard) would no longer look exactly the same but will still have
+    /// exact same solution.
     ///
     /// In following image, greyed out squares are the ones that will not be in set returned by this
     /// method:

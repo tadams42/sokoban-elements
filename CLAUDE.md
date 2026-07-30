@@ -459,7 +459,7 @@ subject (`feat!:` / `refactor!:`, as in `4300b9d` and `becde7f`) and move on.
 
 ### Git
 
-Conventional-commit subjects (`feat:`, `fix:`, `refactor:`, `docs:`) with type names in backticks.
+Conventional-commit subjects (`feat:`, `fix:`, `refact:`, `docs:`) with type names in backticks.
 `main` tracks `origin/main`.
 
 - Committing straight onto `main` is fine — no branch and no PR for ordinary work.
