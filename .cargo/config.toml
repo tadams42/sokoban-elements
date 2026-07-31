@@ -1,0 +1,26 @@
+[env]
+# It can be useful to build docs with warnings
+RUSTDOCFLAGS = "-D warnings"
+
+[alias]
+
+# Linting requires `--all-targets` and `--all-features` so that it lints both, the code using
+# optional crate features and the code for tests
+chk = ["check", "--workspace", "--all-targets", "--all-features"]
+clp = ["clippy", "--no-deps", "--workspace", "--all-targets", "--all-features"]
+
+docs = ["doc", "--no-deps", "--workspace", "--all-features"]
+
+# Running tests requires `--all-features` so that tests using optional crate features are also ran
+tests = ["test", "--workspace", "--all-features"]
+
+# `nextest` is cool and fast(!!) tests runner but it doesn't support `doctests`
+# If using it, remember to also run `cargo test --doc` or our alias `cargo tests --doc`
+nextests = [
+    "nextest",
+    "run",
+    "--workspace",
+    "--all-features",
+    "--show-progress",
+    "only",
+]

@@ -64,6 +64,11 @@ Any combination of game rules and game grid can also be played in two different 
 
 2. `Reverse solving`
 
+   > Reversed Solving reverses the game, working from the solution back to the original puzzle.
+   > Pusher no longer pushes boxes, but pulls them instead. This method completely eliminates the
+   > need for box deadlock detection and prevention, as undesired states related to the position of
+   > the boxes can never be reached.
+
    When game is started, positions of boxes and goals are switched and game starts in
    solved state.
 

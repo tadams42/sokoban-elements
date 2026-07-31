@@ -18,9 +18,14 @@ pub struct Puzzle {
     #[cfg_attr(feature = "serde", serde(default))]
     pub notes:        String,
     #[cfg_attr(feature = "serde", serde(default))]
-    pub saved_games:  Vec<SavedGame>,
-    #[cfg_attr(feature = "serde", serde(default))]
     pub sokoban_plus: Option<SokobanPlus>,
+    /// ⚠️ Puzzle may pair a Hexoban board with a Sokoban saved game — nothing validates this.
+    ///
+    /// One thing that could've been done is to make `SavedGame` generic over the tessellation, but
+    /// that would have made the code more complex and less ergonomic. Therefore, we document this
+    /// and leave it to the user to ensure that the saved games match the board's tessellation.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub saved_games:  Vec<SavedGame>,
 }
 
 /// Collection of Sokoban puzzles and accompanying metadata.

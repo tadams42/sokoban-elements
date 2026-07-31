@@ -27,13 +27,11 @@ cover.
 whole repo while exiting 0. Always `cargo +nightly fmt`, then `git diff --stat` to confirm only
 intended files changed.
 
-`cargo +nightly fmt --check` currently passes on a clean checkout (verified with
-`rustfmt 1.9.0-nightly (f46ec5218f 2026-06-30)`). It did not always: four files carried
-import-grouping drift until incidental reformatting in `47cd451` cleared it. Generated files are the
-likely place for it to come back on a toolchain bump, so if `fmt` starts rewriting files you did not
-touch — historically `src/rle.rs`, `src/rle/grammar.rs`, `src/saved_game/grammar.rs`,
-`src/saved_game/saved_game_errors.rs` — revert those (`git checkout --`) to keep a change focused,
-unless cleaning up formatting is the actual task. Either way, `git diff --stat` after formatting.
+`cargo +nightly fmt --check` currently passes on a clean checkout. Generated files are the likely
+place for it to come back on a toolchain bump, so if `fmt` starts rewriting files you did not touch
+— historically `src/rle/grammar.rs` and `src/saved_game/grammar.rs` — revert those (`git checkout
+--`) to keep a change focused, unless cleaning up formatting is the actual task. Either way, `git
+diff --stat` after formatting.
 
 After `cargo clean --doc` or deleting `target/doc` by hand, run `touch build.rs` — otherwise the
 build script doesn't re-run and doc images vanish (see `build.rs`).

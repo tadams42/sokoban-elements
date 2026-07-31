@@ -407,6 +407,8 @@ impl Replay {
 mod tests {
     use std::error::Error;
 
+    use const_format::concatcp;
+
     use super::*;
     use crate::TileKind;
 
@@ -430,100 +432,183 @@ mod tests {
 
     #[test]
     fn it_counts_a_run_of_pushes_of_the_same_box_as_a_single_box_line() {
-        let board = "#######|#     #|#     #|# $$  #|# @   #|#######";
+        #[rustfmt::skip]
+        let board = [
+            "#######",
+            "#     #",
+            "#     #",
+            "# $$  #",
+            "# @   #",
+            "#######",
+        ].join("\n");
 
-        assert_eq!(metrics(board, "UU", Tessellation::Sokoban), Some((1, 0)));
+        assert_eq!(metrics(&board, "UU", Tessellation::Sokoban), Some((1, 0)));
     }
 
     #[test]
     fn a_box_line_survives_repositioning_of_the_pusher() {
-        let board = "#######|#     #|#     #|# $$  #|# @   #|#######";
+        #[rustfmt::skip]
+        let board = [
+            "#######",
+            "#     #",
+            "#     #",
+            "# $$  #",
+            "# @   #",
+            "#######",
+        ].join("\n");
 
         // The pusher steps down and back up between two pushes of the same box in the same
         // direction. That is one box line, even though it is two pushing sessions.
-        assert_eq!(metrics(board, "UduU", Tessellation::Sokoban), Some((1, 0)));
+        assert_eq!(metrics(&board, "UduU", Tessellation::Sokoban), Some((1, 0)));
     }
 
     #[test]
     fn a_different_box_starts_a_new_box_line_and_counts_as_a_box_change() {
-        let board = "#######|#     #|#     #|# $$  #|# @   #|#######";
+        #[rustfmt::skip]
+        let board = [
+            "#######",
+            "#     #",
+            "#     #",
+            "# $$  #",
+            "# @   #",
+            "#######",
+        ].join("\n");
 
-        assert_eq!(metrics(board, "UUddrU", Tessellation::Sokoban), Some((2, 1)));
+        assert_eq!(metrics(&board, "UUddrU", Tessellation::Sokoban), Some((2, 1)));
     }
 
     #[test]
     fn a_box_change_needs_no_pause_in_pushing() {
-        let board = "#######|#     #|#  $  #|# @$  #|#     #|#######";
+        #[rustfmt::skip]
+        let board = [
+            "#######",
+            "#     #",
+            "#  $  #",
+            "# @$  #",
+            "#     #",
+            "#######",
+        ].join("\n");
 
         // Two boxes pushed back to back, within a single pushing session.
-        assert_eq!(metrics(board, "RU", Tessellation::Sokoban), Some((2, 1)));
+        assert_eq!(metrics(&board, "RU", Tessellation::Sokoban), Some((2, 1)));
     }
 
     #[test]
     fn a_direction_change_starts_a_new_box_line() {
-        let board = "#######|#     #|#     #|#  $  #|#  @  #|#######";
+        #[rustfmt::skip]
+        let board = [
+            "#######",
+            "#     #",
+            "#     #",
+            "#  $  #",
+            "#  @  #",
+            "#######",
+        ].join("\n");
 
         // Push up, walk around the box and push it left: same box, two lines, no box change.
-        assert_eq!(metrics(board, "UdrruulL", Tessellation::Sokoban), Some((2, 0)));
+        assert_eq!(metrics(&board, "UdrruulL", Tessellation::Sokoban), Some((2, 0)));
     }
 
     #[test]
     fn a_reverse_game_is_replayed_from_the_solved_position() {
-        let board = "#######|#     #|#     #|# $.  #|#     #|# @   #|#######";
+        #[rustfmt::skip]
+        let board = [
+            "#######",
+            "#     #",
+            "#     #",
+            "# $.  #",
+            "#     #",
+            "# @   #",
+            "#######",
+        ].join("\n");
 
         // The box starts where the goal is, so the pull finds a box above the pusher. Without the
         // switch there is nothing to pull and the replay fails.
-        assert_eq!(metrics(board, "[]urD", Tessellation::Sokoban), Some((1, 0)));
-        assert_eq!(metrics(board, "urD", Tessellation::Sokoban), None);
+        assert_eq!(metrics(&board, "[]urD", Tessellation::Sokoban), Some((1, 0)));
+        assert_eq!(metrics(&board, "urD", Tessellation::Sokoban), None);
     }
 
     #[test]
     fn a_pusher_change_selects_the_pusher_its_path_ends_on() {
-        let board = "#######|# @ @ #|#  $  #|#     #|#######";
+        #[rustfmt::skip]
+        let board = [
+            "#######",
+            "# @ @ #",
+            "#  $  #",
+            "#     #",
+            "#######"
+        ].join("\n");
 
-        assert_eq!(metrics(board, "{rr}lD", Tessellation::Sokoban), Some((1, 0)));
+        assert_eq!(metrics(&board, "{rr}lD", Tessellation::Sokoban), Some((1, 0)));
 
         // A path ending on a cell without a pusher names no pusher at all.
-        assert_eq!(metrics(board, "{r}lD", Tessellation::Sokoban), None);
+        assert_eq!(metrics(&board, "{r}lD", Tessellation::Sokoban), None);
     }
 
     #[test]
     fn a_pusher_change_leaves_both_pushers_where_they_are() {
-        let board = "#######|# @ @ #|#  $  #|#     #|#######";
+        #[rustfmt::skip]
+        let board = [
+            "#######",
+            "# @ @ #",
+            "#  $  #",
+            "#     #",
+            "#######"
+        ].join("\n");
 
         // Selecting the right pusher and pushing the box down works only if the left pusher is
         // still standing where it was: the `l` move would otherwise be legal from anywhere.
-        assert_eq!(metrics(board, "{rr}lD", Tessellation::Sokoban), Some((1, 0)));
-        assert_eq!(metrics(board, "{rr}llD", Tessellation::Sokoban), None);
+        assert_eq!(metrics(&board, "{rr}lD", Tessellation::Sokoban), Some((1, 0)));
+        assert_eq!(metrics(&board, "{rr}llD", Tessellation::Sokoban), None);
     }
 
     #[test]
     fn a_jump_passes_through_walls_and_may_land_on_a_box() {
-        let board = "#####|#@#.#|#####|# $ #|#####";
+        #[rustfmt::skip]
+        let board = [
+            "#####",
+            "#@#.#",
+            "#####",
+            "# $ #",
+            "#####"
+        ].join("\n");
 
         // Reverse game, so the box starts on the goal at (3, 1) - behind the wall at (2, 1), and on
         // the only cell the pusher can reach. Walking there is not allowed, jumping is.
-        assert_eq!(metrics(board, "[rr]", Tessellation::Sokoban), Some((0, 0)));
-        assert_eq!(metrics(board, "[]rr", Tessellation::Sokoban), None);
+        assert_eq!(metrics(&board, "[rr]", Tessellation::Sokoban), Some((0, 0)));
+        assert_eq!(metrics(&board, "[]rr", Tessellation::Sokoban), None);
     }
 
     #[test]
     fn steps_that_do_not_play_on_the_board_report_nothing() {
-        let board = "#######|#     #|#     #|# $$  #|# @   #|#######";
+        #[rustfmt::skip]
+        let board = [
+            "#######",
+            "#     #",
+            "#     #",
+            "# $$  #",
+            "# @   #",
+            "#######",
+        ].join("\n");
 
         // Pushing nothing.
-        assert_eq!(metrics(board, "R", Tessellation::Sokoban), None);
+        assert_eq!(metrics(&board, "R", Tessellation::Sokoban), None);
         // Walking into a wall.
-        assert_eq!(metrics(board, "dd", Tessellation::Sokoban), None);
+        assert_eq!(metrics(&board, "dd", Tessellation::Sokoban), None);
         // Walking into a box.
-        assert_eq!(metrics(board, "ur", Tessellation::Sokoban), None);
+        assert_eq!(metrics(&board, "ur", Tessellation::Sokoban), None);
         // Pushing a box into a box.
-        assert_eq!(metrics(board, "luR", Tessellation::Sokoban), None);
+        assert_eq!(metrics(&board, "luR", Tessellation::Sokoban), None);
     }
 
     #[test]
     fn an_empty_step_sequence_plays_on_any_matching_board() -> Result<(), Box<dyn Error>> {
-        let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+        #[rustfmt::skip]
+        let board = GameBoard::parsed(&[
+            "#####",
+            "#@$.#",
+            "#####"
+        ].join("\n"), Tessellation::Sokoban)?;
         let saved_game = SavedGame::from_steps(&[], Tessellation::Sokoban, None)?;
 
         assert_eq!(box_metrics(&saved_game, &board), Some((0, 0)));
@@ -533,7 +618,12 @@ mod tests {
 
     #[test]
     fn a_board_of_another_tessellation_reports_nothing() -> Result<(), Box<dyn Error>> {
-        let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
+        #[rustfmt::skip]
+        let board = GameBoard::parsed(&[
+            "#####",
+            "#@$.#",
+            "#####"
+        ].join("\n"), Tessellation::Sokoban)?;
         let saved_game = SavedGame::parsed("R", Tessellation::Hexoban)?;
 
         assert_eq!(box_metrics(&saved_game, &board), None);
@@ -543,34 +633,59 @@ mod tests {
 
     #[test]
     fn a_solution_is_a_game_that_puts_every_box_on_a_goal() -> Result<(), Box<dyn Error>> {
-        assert!(solves("#####|#@$.#|#####", "R", None)?);
+        #[rustfmt::skip]
+        assert!(solves(&[
+            "#####",
+            "#@$.#",
+            "#####"
+        ].join("\n"), "R", None)?);
 
         // Replays, but leaves the box one cell short of the goal.
-        assert!(!solves("#######|#@$ . #|#######", "R", None)?);
+        #[rustfmt::skip]
+        assert!(!solves(&[
+            "#######",
+            "#@$ . #",
+            "#######"
+        ].join("\n"), "R", None)?);
 
         // Doesn't replay at all - the pusher walks into a wall.
-        assert!(!solves("#####|#@$.#|#####", "l", None)?);
+        #[rustfmt::skip]
+        assert!(!solves(&[
+            "#####",
+            "#@$.#",
+            "#####"
+        ].join("\n"), "l", None)?);
 
         Ok(())
     }
 
     #[test]
     fn a_reverse_game_is_solved_where_the_puzzle_starts() -> Result<(), Box<dyn Error>> {
-        let board = "#####|#@$.#|#####";
+        #[rustfmt::skip]
+        let board = [
+            "#####",
+            "#@$.#",
+            "#####"
+        ].join("\n");
 
         // The box starts on the goal at (3, 1), so it is solved by ending on (2, 1) - the cell the
         // puzzle's own box starts on.
-        assert!(solves(board, "[]rL", None)?);
+        assert!(solves(&board, "[]rL", None)?);
 
         // Replays, but leaves the box where the reverse game started it.
-        assert!(!solves(board, "[]r", None)?);
+        assert!(!solves(&board, "[]r", None)?);
 
         Ok(())
     }
 
     #[test]
     fn an_already_solved_board_needs_no_steps() -> Result<(), Box<dyn Error>> {
-        let board = GameBoard::parsed("####|#@*#|####", Tessellation::Sokoban)?;
+        #[rustfmt::skip]
+        let board = GameBoard::parsed(&[
+            "####",
+            "#@*#",
+            "####"
+        ].join("\n"), Tessellation::Sokoban)?;
         let saved_game = SavedGame::from_steps(&[], Tessellation::Sokoban, None)?;
 
         assert!(is_solution(&saved_game, &board, None));
@@ -584,14 +699,27 @@ mod tests {
         // be rejecting these.
         let saved_game = SavedGame::from_steps(&[], Tessellation::Sokoban, None)?;
 
+        #[rustfmt::skip]
         let boards = [
-            "####|#@ #|####", // no boxes, so nothing to solve
-            "####|#@$#|####", // a box and no goal for it
-            "####|# *#|####", // solved position, but nobody to play it
+            [ // no boxes, so nothing to solve
+                "####",
+                "#@ #",
+                "####"
+            ].join("\n"),
+            [ // a box and no goal for it
+                "####",
+                "#@$#",
+                "####"
+            ].join("\n"),
+            [ // solved position, but nobody to play it
+                "####",
+                "# *#",
+                "####"
+            ].join("\n"),
         ];
 
         for board in boards {
-            let board = GameBoard::parsed(board, Tessellation::Sokoban)?;
+            let board = GameBoard::parsed(&board, Tessellation::Sokoban)?;
 
             assert!(!is_solution(&saved_game, &board, None));
         }
@@ -615,12 +743,19 @@ mod tests {
         Ok(())
     }
 
-    /// Board with two boxes and two goals, solved by pushing the top box to its goal and then
-    /// walking around to push the bottom one to the other.
-    ///
-    /// `BoxID(0)` at `(2, 1)` ends on `GoalID(0)` at `(5, 1)`, and `BoxID(1)` at `(2, 3)` on
-    /// `GoalID(1)` at `(5, 3)`, so `Sokoban+` tags have to pair up in that order.
-    const TWO_BOX_BOARD: &str = "#######|#@$  .#|#     #|# $  .#|#######";
+    // Board with two boxes and two goals, solved by pushing the top box to its goal and then
+    // walking around to push the bottom one to the other.
+    //
+    // `BoxID(0)` at `(2, 1)` ends on `GoalID(0)` at `(5, 1)`, and `BoxID(1)` at `(2, 3)` on
+    // `GoalID(1)` at `(5, 3)`, so `Sokoban+` tags have to pair up in that order.
+    #[rustfmt::skip]
+    const TWO_BOX_BOARD: &str = concatcp!(
+        "#######\n",
+        "#@$  .#\n",
+        "#     #\n",
+        "# $  .#\n",
+        "#######"
+    );
     const TWO_BOX_SOLUTION: &str = "RRRdllldRRR";
 
     #[test]
