@@ -57,14 +57,21 @@
 //! scheme1. All four schemes of one board therefore print back as the same text - verified by the
 //! four `scheme<N>_type1` tests, which encode a single board four ways and assert one shared
 //! printed result. Parse-then-print is the identity on board *content*, not on board *text*.
+//!
+//! # Editing stays internal
+//!
+//! These conversions are an I/O boundary, not a board-editing mechanism. Hexoban Top resizing
+//! works directly on the dense odd-r coordinates. An odd batched row shift reindexes alternating
+//! source rows horizontally and may retain one padding column; it never applies the canonical
+//! printing rules above.
 
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 use super::parser::{
-    BoardParser, BoardPrinter, BoardResizer, ParsedBoard, assert_width_normalized,
+    BoardParser, BoardPrinter, BoardRect, BoardResizer, ParsedBoard, assert_width_normalized,
 };
-use crate::TileKind;
 use crate::rle::Rle;
 use crate::utilities::{checked_index_1d, index_x, index_y, is_blank};
+use crate::{Tessellation, TileKind};
 
 struct HexobanHelper {}
 
@@ -208,23 +215,6 @@ impl HexobanHelper {
         }
     }
 
-    pub fn add_column_right(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-
-        for row in body {
-            row.push(TileKind::Floor);
-        }
-    }
-
-    pub fn add_row_top(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-
-        let (width, _) = Self::width_height(body);
-        if width != 0 {
-            body.insert(0, std::iter::repeat_n(TileKind::Floor, width).collect());
-        }
-    }
-
     pub fn remove_column_right(body: &mut ParsedBoard) {
         assert_width_normalized(body);
 
@@ -233,28 +223,6 @@ impl HexobanHelper {
                 row.pop();
             }
         }
-    }
-
-    pub fn reverse_columns(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-
-        for row in body {
-            row.reverse();
-        }
-    }
-
-    pub fn remove_row_top(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-
-        if !body.is_empty() {
-            body.remove(0);
-        }
-    }
-
-    pub fn remove_row_bottom(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-
-        body.pop();
     }
 
     fn find_rightmost_non_floor(body: &ParsedBoard) -> Option<usize> {
@@ -455,56 +423,77 @@ impl HexobanHelper {
 
 pub struct HexobanBoardParser {}
 
-impl BoardResizer for HexobanBoardParser {
-    fn reverse_columns(body: &mut ParsedBoard) {
-        let mut as_printed = HexobanHelper::convert_to_external(body);
+impl HexobanBoardParser {
+    fn reindexed_rect(
+        body: &ParsedBoard, source: BoardRect, destination_top: usize,
+    ) -> ParsedBoard {
+        assert_width_normalized(body);
+        assert!(source.left.saturating_add(source.width) <= Self::width(body));
+        assert!(source.top.saturating_add(source.height) <= Self::height(body));
 
-        if HexobanHelper::is_type1(&as_printed) {
-            HexobanHelper::add_column_left(&mut as_printed)
-        } else {
-            HexobanHelper::add_column_right(&mut as_printed);
+        if source.width == 0 || source.height == 0 {
+            return ParsedBoard::new();
         }
 
-        HexobanHelper::reverse_columns(&mut as_printed);
-        HexobanHelper::remove_column_right(&mut as_printed);
-
-        *body = match HexobanHelper::convert_to_internal(as_printed) {
-            Ok(v) => v,
-            Err(e) => unreachable!("{}", e),
+        let parity_flips = source.top.is_multiple_of(2) != destination_top.is_multiple_of(2);
+        let shifts_span_both_parities = parity_flips && source.height > 1;
+        let minimum_shift = if parity_flips && !shifts_span_both_parities {
+            source.top % 2
+        } else {
+            0
         };
+        let destination_width = source
+            .width
+            .saturating_add(usize::from(shifts_span_both_parities));
+        let destination_height = destination_top.saturating_add(source.height);
+        let mut destination = vec![vec![TileKind::Floor; destination_width]; destination_height];
+
+        // Odd-r row parity flips need a half-column compensation. Offsetting source odd rows by
+        // one column is the integer representation of that rigid shift; subtracting the minimum
+        // offset keeps the complete-cell bounding box tight when only one row parity remains.
+        for (source_y, source_row) in body.iter().enumerate().skip(source.top).take(source.height) {
+            let destination_y = destination_top + (source_y - source.top);
+            let raw_shift = if parity_flips { source_y % 2 } else { 0 };
+            let destination_x = raw_shift - minimum_shift;
+            destination[destination_y][destination_x..destination_x + source.width]
+                .copy_from_slice(&source_row[source.left..source.left + source.width]);
+        }
+
+        destination
+    }
+}
+
+impl BoardResizer for HexobanBoardParser {
+    const TESSELLATION: Tessellation = Tessellation::Hexoban;
+
+    fn add_rows_top(body: &mut ParsedBoard, count: usize) {
+        *body = Self::reindexed_rect(
+            body,
+            BoardRect {
+                left:   0,
+                top:    0,
+                width:  Self::width(body),
+                height: Self::height(body),
+            },
+            count,
+        );
     }
 
-    fn add_row_top(body: &mut ParsedBoard) {
-        let mut as_printed = HexobanHelper::convert_to_external(body);
-
-        HexobanHelper::add_row_top(&mut as_printed);
-
-        *body = match HexobanHelper::convert_to_internal(as_printed) {
-            Ok(v) => v,
-            Err(e) => unreachable!("{}", e),
-        };
+    fn remove_rows_top(body: &mut ParsedBoard, count: usize) {
+        *body = Self::reindexed_rect(
+            body,
+            BoardRect {
+                left:   0,
+                top:    count,
+                width:  Self::width(body),
+                height: Self::height(body).saturating_sub(count),
+            },
+            0,
+        );
     }
 
-    fn remove_row_top(body: &mut ParsedBoard) {
-        let mut as_printed = HexobanHelper::convert_to_external(body);
-
-        HexobanHelper::remove_row_top(&mut as_printed);
-
-        *body = match HexobanHelper::convert_to_internal(as_printed) {
-            Ok(v) => v,
-            Err(e) => unreachable!("{}", e),
-        };
-    }
-
-    fn remove_row_bottom(body: &mut ParsedBoard) {
-        let mut as_printed = HexobanHelper::convert_to_external(body);
-
-        HexobanHelper::remove_row_bottom(&mut as_printed);
-
-        *body = match HexobanHelper::convert_to_internal(as_printed) {
-            Ok(v) => v,
-            Err(e) => unreachable!("{}", e),
-        };
+    fn crop(body: &mut ParsedBoard, source: BoardRect) {
+        *body = Self::reindexed_rect(body, source, 0);
     }
 }
 
@@ -1436,20 +1425,20 @@ mod tests {
                            --#---------------#-
                            -#-#-#-#-#-#-#-#-#--"};
 
-        let result = indoc! {"---------------------
-                              ----#-#-#-#----------
-                              ---#-------#---------
-                              --#-@-----#----------
-                              ---#-$---$-#-#-#-#-#-
-                              --#---.---.---------#
-                              ---#---------------#-
-                              --#-#-#-#-#-#-#-#-#--"};
+        let result = indoc! {"-----------------------
+                              ----#-#-#-#------------
+                              ---#-------#-----------
+                              --#-@-----#------------
+                              ---#-$---$-#-#-#-#-#---
+                              --#---.---.---------#--
+                              ---#---------------#---
+                              --#-#-#-#-#-#-#-#-#----"};
 
-        let resized_width: usize = 10;
+        let resized_width: usize = 11;
         let resized_height: usize = 8;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_row_top(&mut puzzle);
+        HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Top, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1483,7 +1472,7 @@ mod tests {
         let resized_height: usize = 8;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_row_top(&mut puzzle);
+        HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Top, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1517,7 +1506,7 @@ mod tests {
         let resized_height: usize = 8;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_row_bottom(&mut puzzle);
+        HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1551,7 +1540,7 @@ mod tests {
         let resized_height: usize = 8;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_row_bottom(&mut puzzle);
+        HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1572,18 +1561,18 @@ mod tests {
                            --#---------------#-
                            -#-#-#-#-#-#-#-#-#--"};
 
-        let result = indoc! {"---#-------#---------
-                              --#-@-----#----------
-                              ---#-$---$-#-#-#-#-#-
-                              --#---.---.---------#
-                              ---#---------------#-
-                              --#-#-#-#-#-#-#-#-#--"};
+        let result = indoc! {"---#-------#-----------
+                              --#-@-----#------------
+                              ---#-$---$-#-#-#-#-#---
+                              --#---.---.---------#--
+                              ---#---------------#---
+                              --#-#-#-#-#-#-#-#-#----"};
 
-        let resized_width: usize = 10;
+        let resized_width: usize = 11;
         let resized_height: usize = 6;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_row_top(&mut puzzle);
+        HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Top, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1615,7 +1604,7 @@ mod tests {
         let resized_height: usize = 6;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_row_top(&mut puzzle);
+        HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Top, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1647,7 +1636,7 @@ mod tests {
         let resized_height: usize = 6;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_row_bottom(&mut puzzle);
+        HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1679,7 +1668,7 @@ mod tests {
         let resized_height: usize = 6;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_row_bottom(&mut puzzle);
+        HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1712,7 +1701,7 @@ mod tests {
         let resized_height: usize = 7;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_column_left(&mut puzzle);
+        HexobanBoardParser::add_columns_left(&mut puzzle, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1745,7 +1734,7 @@ mod tests {
         let resized_height: usize = 7;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_column_left(&mut puzzle);
+        HexobanBoardParser::add_columns_left(&mut puzzle, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1778,7 +1767,7 @@ mod tests {
         let resized_height: usize = 7;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_column_right(&mut puzzle);
+        HexobanBoardParser::add_columns_right(&mut puzzle, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1811,7 +1800,7 @@ mod tests {
         let resized_height: usize = 7;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_column_right(&mut puzzle);
+        HexobanBoardParser::add_columns_right(&mut puzzle, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1844,7 +1833,7 @@ mod tests {
         let resized_height: usize = 7;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_column_left(&mut puzzle);
+        HexobanBoardParser::remove_columns_left(&mut puzzle, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1877,7 +1866,7 @@ mod tests {
         let resized_height: usize = 7;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_column_left(&mut puzzle);
+        HexobanBoardParser::remove_columns_left(&mut puzzle, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1910,7 +1899,7 @@ mod tests {
         let resized_height: usize = 7;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_column_right(&mut puzzle);
+        HexobanBoardParser::remove_columns_right(&mut puzzle, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
@@ -1943,143 +1932,11 @@ mod tests {
         let resized_height: usize = 7;
         let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_column_right(&mut puzzle);
+        HexobanBoardParser::remove_columns_right(&mut puzzle, 1);
 
         assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
         assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
         assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_mirrors_type1_columns_reversed() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed reversing: 'type1_columns_reversed'";
-
-        let src = indoc! {"---#-#-#-#----------
-                           --#-------#---------
-                           -#-@-----#----------
-                           --#-$---$-#-#-#-#-#-
-                           -#---.---.---------#
-                           --#---------------#-
-                           -#-#-#-#-#-#-#-#-#--"};
-
-        let result = indoc! {"-----------#-#-#-#--
-                              ----------#-------#-
-                              -----------#-----@-#
-                              --#-#-#-#-#-$---$-#-
-                              -#---------.---.---#
-                              --#---------------#-
-                              ---#-#-#-#-#-#-#-#-#"};
-
-        let reversed_width: usize = 10;
-        let reversed_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
-
-        HexobanBoardParser::reverse_columns(&mut puzzle);
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), reversed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), reversed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_mirrors_type2_columns_reversed() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed reversing: 'type2_columns_reversed'";
-
-        let src = indoc! {"---#-#-#-#-----------
-                           --#-------#----------
-                           -#-@-----#-----------
-                           --#-$---$-#-#-#-#-#--
-                           -#---.---.---------#-
-                           --#-----------------#
-                           -#-#-#-#-#-#-#-#-#-#-"};
-
-        let result = indoc! {"-------------#-#-#-#--
-                              ------------#-------#-
-                              -------------#-----@-#
-                              ----#-#-#-#-#-$---$-#-
-                              ---#---------.---.---#
-                              --#-----------------#-
-                              ---#-#-#-#-#-#-#-#-#-#"};
-
-        let reversed_width: usize = 11;
-        let reversed_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
-
-        HexobanBoardParser::reverse_columns(&mut puzzle);
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), reversed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), reversed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_mirrors_type1_rows_reversed() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed reversing: 'type1_rows_reversed'";
-
-        let src = indoc! {"---#-#-#-#----------
-                           --#-------#---------
-                           -#-@-----#----------
-                           --#-$---$-#-#-#-#-#-
-                           -#---.---.---------#
-                           --#---------------#-
-                           -#-#-#-#-#-#-#-#-#--"};
-
-        let result = indoc! {"-#-#-#-#-#-#-#-#-#--
-                              --#---------------#-
-                              -#---.---.---------#
-                              --#-$---$-#-#-#-#-#-
-                              -#-@-----#----------
-                              --#-------#---------
-                              ---#-#-#-#----------"};
-
-        let reversed_width: usize = 10;
-        let reversed_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
-
-        HexobanBoardParser::reverse_rows(&mut puzzle);
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), reversed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), reversed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_mirrors_type2_rows_reversed() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed reversing: 'type2_rows_reversed'";
-
-        let src = indoc! {"---#-#-#-#-----------
-                           --#-------#----------
-                           -#-@-----#-----------
-                           --#-$---$-#-#-#-#-#--
-                           -#---.---.---------#-
-                           --#-----------------#
-                           -#-#-#-#-#-#-#-#-#-#-"};
-
-        let result = indoc! {"-#-#-#-#-#-#-#-#-#-#-
-                              --#-----------------#
-                              -#---.---.---------#-
-                              --#-$---$-#-#-#-#-#--
-                              -#-@-----#-----------
-                              --#-------#----------
-                              ---#-#-#-#-----------"};
-
-        let reversed_width: usize = 10;
-        let reversed_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
-
-        HexobanBoardParser::reverse_rows(&mut puzzle);
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), reversed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), reversed_height);
 
         Ok(())
     }
@@ -2198,14 +2055,12 @@ mod tests {
 
     #[test]
     fn when_board_is_empty_editing_does_not_panic() -> Result<(), BoardSyntaxError> {
-        // Editing an empty board round trips it through external representation and back.
+        // Editing an empty board exercises every resizer path.
         let mut board = HexobanBoardParser::parse("")?;
 
-        HexobanBoardParser::add_row_top(&mut board);
-        HexobanBoardParser::remove_row_top(&mut board);
-        HexobanBoardParser::remove_row_bottom(&mut board);
-        HexobanBoardParser::reverse_columns(&mut board);
-        HexobanBoardParser::reverse_rows(&mut board);
+        HexobanBoardParser::add_rows(&mut board, HorizontalEdge::Top, 1);
+        HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Top, 1);
+        HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Bottom, 1);
         HexobanBoardParser::trim(&mut board);
         HexobanBoardParser::add_rows(&mut board, HorizontalEdge::Top, 1);
         HexobanBoardParser::add_columns(&mut board, VerticalEdge::Left, 1);

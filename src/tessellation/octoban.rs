@@ -1,4 +1,5 @@
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
+use crate::game_board::BoardTransform;
 use crate::{Direction, TileShape};
 
 pub static KNOWN_DIRECTIONS: [Direction; 8] = [
@@ -12,6 +13,7 @@ pub static KNOWN_DIRECTIONS: [Direction; 8] = [
     Direction::SouthWest,
 ];
 pub static TILE_SHAPES: [TileShape; 2] = [TileShape::Square, TileShape::Octagon];
+pub const ROTATION_STEP_DEGREES: u16 = 90;
 
 #[inline]
 pub const fn tile_shape_from_pos(x: usize, y: usize) -> TileShape {
@@ -20,6 +22,17 @@ pub const fn tile_shape_from_pos(x: usize, y: usize) -> TileShape {
         TileShape::Octagon
     } else {
         TileShape::Square
+    }
+}
+
+pub const fn is_rigid_translation(dx: i64, dy: i64) -> bool { (dx + dy).rem_euclid(2) == 0 }
+
+pub fn transformed_raw(transform: BoardTransform, x: i64, y: i64) -> (i64, i64) {
+    match transform {
+        BoardTransform::MirrorHorizontal => (x, -y),
+        BoardTransform::MirrorVertical => (-x, y),
+        BoardTransform::RotateClockwise => (-y, x),
+        BoardTransform::RotateCounterClockwise => (y, -x),
     }
 }
 

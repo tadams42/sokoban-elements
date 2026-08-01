@@ -5,6 +5,7 @@ mod parsing_hexoban;
 mod parsing_octoban;
 mod parsing_sokoban;
 mod parsing_trioban;
+mod transform;
 mod zobrist_hasher;
 
 use std::fmt::{Display, Formatter};
@@ -14,11 +15,15 @@ use std::ops::{Index, IndexMut};
 pub use edges::{HorizontalEdge, VerticalEdge};
 pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 pub(crate) use parser::is_board_line;
-use parser::{BoardParser, BoardPrinter, BoardResizer, ParsedBoard, normalize_dimensions};
+use parser::{
+    BoardParser, BoardPrinter, BoardRect, BoardResizer, ParsedBoard, normalize_dimensions,
+};
 use parsing_hexoban::HexobanBoardParser;
 use parsing_octoban::OctobanBoardParser;
 use parsing_sokoban::SokobanBoardParser;
 use parsing_trioban::TriobanBoardParser;
+pub(crate) use transform::BoardTransform;
+pub use transform::{MirrorAxis, Rotation};
 pub use zobrist_hasher::ZobristHasher;
 
 use crate::utilities::{checked_index_1d, index_x, index_y};
@@ -236,6 +241,43 @@ impl Display for GameBoardIsPlayable {
 /// # Ok(())
 /// # }
 /// ```
+///
+/// # Editing game boards
+///
+/// Board transforms invalidate everything keyed to position:
+///
+/// - [BoxID](crate::BoxID), [GoalID](crate::GoalID), and [PusherID](crate::PusherID) are reassigned
+///   by scanning the edited board in row-major order.
+/// - [SokobanPlus](crate::SokobanPlus) is keyed to those IDs and is silently invalidated.
+/// - [SavedGame](crate::SavedGame) moves are directional and no longer describe the transformed
+///   board. In particular, Trioban direction changes depend on each triangle's orientation and
+///   cannot be repaired by substituting direction characters.
+/// - [ZobristHasher](crate::ZobristHasher) values are position-keyed and do not survive editing.
+///
+/// Nothing in this crate detects or prevents these mismatches. Finish designing the physical
+/// board first, then attach Sokoban+ data and saved games.
+///
+/// [rotate()](GameBoard::rotate()) applies one tessellation-specific step; see
+/// [Tessellation::rotation_step_degrees()]. A transform may add one row or column because its
+/// result must be re-anchored with a rigid motion of the tiling; integer translation periods are
+/// exposed by [Tessellation::translation_period()]. Mirroring twice restores the original content,
+/// but may retain padding added by re-anchoring. A full turn likewise takes four steps for Sokoban
+/// and Octoban, and six for Hexoban and Trioban. Rotation keeps its complete bounding box; call
+/// [trim()](GameBoard::trim()) separately when a tight board is wanted.
+///
+/// Resizing edits one edge at a time, so callers control operation order. Removals saturate at the
+/// available size. Once editing empties a board it cannot be grown back; construct a new board of
+/// the wanted size with [new()](GameBoard::new()). Additions apply `count` exactly and removals
+/// saturate at the available size. Top resizing may add one left padding column: for every odd
+/// Trioban or Octoban count, and for an odd Hexoban count when the retained board spans both row
+/// parities. An odd Left resize adds one top padding row on Trioban and Octoban. A removal that
+/// empties the board adds no padding. Bottom and Right resizing never adds perpendicular padding.
+///
+/// Each count is one batched shift. Adding two Top rows to Trioban needs no padding, while two
+/// separate one-row calls each add a column. Resize bounding boxes include floor cells and are not
+/// tightened based on content; call [trim()](GameBoard::trim()) explicitly when wanted. Trimming
+/// and normalization crop all four edges together and choose the smallest rigid anchor; if adding
+/// a row or a column gives equal area, they add a column.
 ///
 /// # Serde
 ///
@@ -755,27 +797,81 @@ impl GameBoard {
     /// this. See `GameBoard` docs.
     fn normalize_dimensions(&mut self) { normalize_dimensions(&mut self.data); }
 
-    pub fn reverse_rows(&mut self) {
+    fn crop(&mut self, source: BoardRect) {
         match self.tessellation {
-            Tessellation::Sokoban => SokobanBoardParser::reverse_rows(&mut self.data),
-            Tessellation::Trioban => TriobanBoardParser::reverse_rows(&mut self.data),
-            Tessellation::Hexoban => HexobanBoardParser::reverse_rows(&mut self.data),
-            Tessellation::Octoban => OctobanBoardParser::reverse_rows(&mut self.data),
+            Tessellation::Sokoban => SokobanBoardParser::crop(&mut self.data, source),
+            Tessellation::Trioban => TriobanBoardParser::crop(&mut self.data, source),
+            Tessellation::Hexoban => HexobanBoardParser::crop(&mut self.data, source),
+            Tessellation::Octoban => OctobanBoardParser::crop(&mut self.data, source),
         }
         self.normalize_dimensions();
     }
 
-    pub fn reverse_columns(&mut self) {
-        match self.tessellation {
-            Tessellation::Sokoban => SokobanBoardParser::reverse_columns(&mut self.data),
-            Tessellation::Trioban => TriobanBoardParser::reverse_columns(&mut self.data),
-            Tessellation::Hexoban => HexobanBoardParser::reverse_columns(&mut self.data),
-            Tessellation::Octoban => OctobanBoardParser::reverse_columns(&mut self.data),
-        }
+    /// Mirrors the board across `axis` as a rigid motion of its tessellation.
+    ///
+    /// [MirrorAxis::Horizontal] exchanges the top and bottom edges;
+    /// [MirrorAxis::Vertical] exchanges the left and right edges. Re-anchoring may add one row or
+    /// column to keep tile geometry intact.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), BoardSyntaxError> {
+    /// let mut board = GameBoard::parsed("@$.", Tessellation::Sokoban)?;
+    /// board.mirror(MirrorAxis::Vertical);
+    /// assert_eq!(board.printed(false), ".$@");
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn mirror(&mut self, axis: MirrorAxis) {
+        let transform = match axis {
+            MirrorAxis::Horizontal => BoardTransform::MirrorHorizontal,
+            MirrorAxis::Vertical => BoardTransform::MirrorVertical,
+        };
+        self.data = transform::transformed(&self.data, self.tessellation, transform);
+        self.normalize_dimensions();
+    }
+
+    /// Rotates the board by one natural step of its tessellation.
+    ///
+    /// The step is 90 degrees for Sokoban and Octoban, and 60 degrees for Hexoban and Trioban;
+    /// see [Tessellation::rotation_step_degrees()]. Rotation keeps the complete rotated bounding
+    /// box and does not trim floor-only edges.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), BoardSyntaxError> {
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "@",
+    ///     "$",
+    ///     ".",
+    /// ]
+    /// .join("\n");
+    /// let mut board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
+    /// board.rotate(Rotation::Clockwise);
+    /// assert_eq!(board.printed(false), ".$@");
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn rotate(&mut self, rotation: Rotation) {
+        let transform = match rotation {
+            Rotation::Clockwise => BoardTransform::RotateClockwise,
+            Rotation::CounterClockwise => BoardTransform::RotateCounterClockwise,
+        };
+        self.data = transform::transformed(&self.data, self.tessellation, transform);
         self.normalize_dimensions();
     }
 
     /// Adds `count` rows of [TileKind::Floor](crate::TileKind::Floor) to given board edge.
+    ///
+    /// Returns `count` when the board is non-empty. A Top addition may also add one left padding
+    /// column to preserve tile geometry. See [Editing game boards](GameBoard#editing-game-boards).
     ///
     /// Does nothing to the empty board: a board with no columns can only grow rows of zero length,
     /// and a board with no columns is the empty board. Construct a board of wanted size with
@@ -793,19 +889,22 @@ impl GameBoard {
     /// assert_eq!(board.width(), 3);
     /// assert_eq!(board.height(), 4);
     /// ```
-    pub fn add_rows(&mut self, edge: HorizontalEdge, count: usize) {
-        match self.tessellation {
+    pub fn add_rows(&mut self, edge: HorizontalEdge, count: usize) -> usize {
+        let applied = match self.tessellation {
             Tessellation::Sokoban => SokobanBoardParser::add_rows(&mut self.data, edge, count),
             Tessellation::Trioban => TriobanBoardParser::add_rows(&mut self.data, edge, count),
             Tessellation::Hexoban => HexobanBoardParser::add_rows(&mut self.data, edge, count),
             Tessellation::Octoban => OctobanBoardParser::add_rows(&mut self.data, edge, count),
-        }
+        };
         self.normalize_dimensions();
+        applied
     }
 
-    /// Removes `count` rows from given board edge.
+    /// Removes up to `count` rows from given board edge and returns the number removed.
     ///
-    /// Removing more rows than board has empties it.
+    /// Removal saturates at the board height. A Top removal that retains rows may also add one left
+    /// padding column to preserve tile geometry. See
+    /// [Editing game boards](GameBoard#editing-game-boards).
     ///
     /// # Examples
     ///
@@ -822,17 +921,22 @@ impl GameBoard {
     /// assert_eq!(board.width(), 0);
     /// assert_eq!(board.height(), 0);
     /// ```
-    pub fn remove_rows(&mut self, edge: HorizontalEdge, count: usize) {
-        match self.tessellation {
+    pub fn remove_rows(&mut self, edge: HorizontalEdge, count: usize) -> usize {
+        let applied = match self.tessellation {
             Tessellation::Sokoban => SokobanBoardParser::remove_rows(&mut self.data, edge, count),
             Tessellation::Trioban => TriobanBoardParser::remove_rows(&mut self.data, edge, count),
             Tessellation::Hexoban => HexobanBoardParser::remove_rows(&mut self.data, edge, count),
             Tessellation::Octoban => OctobanBoardParser::remove_rows(&mut self.data, edge, count),
-        }
+        };
         self.normalize_dimensions();
+        applied
     }
 
     /// Adds `count` columns of [TileKind::Floor](crate::TileKind::Floor) to given board edge.
+    ///
+    /// Returns `count` when the board is non-empty. An odd Left addition on Trioban or Octoban also
+    /// adds one top padding row to preserve tile geometry. See
+    /// [Editing game boards](GameBoard#editing-game-boards).
     ///
     /// Does nothing to the empty board, which has no rows to add columns to. Construct a board of
     /// wanted size with [new()](GameBoard::new()) instead.
@@ -849,20 +953,23 @@ impl GameBoard {
     /// assert_eq!(board.width(), 7);
     /// assert_eq!(board.height(), 2);
     /// ```
-    pub fn add_columns(&mut self, edge: VerticalEdge, count: usize) {
-        match self.tessellation {
+    pub fn add_columns(&mut self, edge: VerticalEdge, count: usize) -> usize {
+        let applied = match self.tessellation {
             Tessellation::Sokoban => SokobanBoardParser::add_columns(&mut self.data, edge, count),
             Tessellation::Trioban => TriobanBoardParser::add_columns(&mut self.data, edge, count),
             Tessellation::Hexoban => HexobanBoardParser::add_columns(&mut self.data, edge, count),
             Tessellation::Octoban => OctobanBoardParser::add_columns(&mut self.data, edge, count),
-        }
+        };
         self.normalize_dimensions();
+        applied
     }
 
-    /// Removes `count` columns from given board edge.
+    /// Removes up to `count` columns from given board edge and returns the number removed.
     ///
-    /// Removing all columns empties the board: rows are removed with them, because a board with no
-    /// columns is the empty board.
+    /// Removal saturates at the board width. An odd Left removal that retains columns on Trioban or
+    /// Octoban also adds one top padding row to preserve tile geometry. Removing all columns also
+    /// removes the rows, because a board with no columns is the empty board. See
+    /// [Editing game boards](GameBoard#editing-game-boards).
     ///
     /// # Examples
     ///
@@ -878,8 +985,8 @@ impl GameBoard {
     /// assert_eq!(board.width(), 0);
     /// assert_eq!(board.height(), 0);
     /// ```
-    pub fn remove_columns(&mut self, edge: VerticalEdge, count: usize) {
-        match self.tessellation {
+    pub fn remove_columns(&mut self, edge: VerticalEdge, count: usize) -> usize {
+        let applied = match self.tessellation {
             Tessellation::Sokoban => {
                 SokobanBoardParser::remove_columns(&mut self.data, edge, count)
             }
@@ -892,11 +999,16 @@ impl GameBoard {
             Tessellation::Octoban => {
                 OctobanBoardParser::remove_columns(&mut self.data, edge, count)
             }
-        }
+        };
         self.normalize_dimensions();
+        applied
     }
 
-    /// Removes all "outer" rows and columns that are floor-only.
+    /// Removes "outer" floor-only rows and columns in one geometry-preserving crop.
+    ///
+    /// The result is the smallest rigidly anchored rectangle. It may retain one padding row or
+    /// column when the tight rectangle would change tile geometry. See
+    /// [Editing game boards](GameBoard#editing-game-boards).
     pub fn trim(&mut self) {
         match self.tessellation {
             Tessellation::Sokoban => SokobanBoardParser::trim(&mut self.data),
@@ -909,6 +1021,9 @@ impl GameBoard {
 
     /// All non-playable tiles are replaced by floors and missing walls around play area are
     /// reconstructed.
+    ///
+    /// The reconstructed board is cropped once using the same smallest rigid anchor as
+    /// [trim()](Self::trim).
     ///
     /// ![](../static.files/sokoban-files/img/playable_area2.png)
     ///
@@ -957,22 +1072,17 @@ impl GameBoard {
             self[(pos.x, pos.y)] = TileKind::Wall;
         }
 
-        let size = self.size();
-        let cols_left = significant_walls.min_x().unwrap_or(0);
-        let cols_right = size
-            .width
-            .saturating_sub(1)
-            .saturating_sub(significant_walls.max_x().unwrap_or(0));
-        let rows_top = significant_walls.min_y().unwrap_or(0);
-        let rows_bottom = size
-            .height
-            .saturating_sub(1)
-            .saturating_sub(significant_walls.max_y().unwrap_or(0));
+        let left = significant_walls.min_x().unwrap_or(0);
+        let top = significant_walls.min_y().unwrap_or(0);
+        let right = significant_walls.max_x().unwrap_or(0);
+        let bottom = significant_walls.max_y().unwrap_or(0);
 
-        self.remove_columns(VerticalEdge::Left, cols_left);
-        self.remove_columns(VerticalEdge::Right, cols_right);
-        self.remove_rows(HorizontalEdge::Top, rows_top);
-        self.remove_rows(HorizontalEdge::Bottom, rows_bottom);
+        self.crop(BoardRect {
+            left,
+            top,
+            width: right.saturating_sub(left).saturating_add(1),
+            height: bottom.saturating_sub(top).saturating_add(1),
+        });
 
         Ok(())
     }
@@ -1166,6 +1276,7 @@ mod serde_impl {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{HashMap, HashSet};
     use std::error::Error;
 
     use indoc::indoc;
@@ -1536,8 +1647,8 @@ mod tests {
         board.trim();
         assert_invariant(&board);
 
-        board.reverse_columns();
-        board.reverse_rows();
+        board.mirror(MirrorAxis::Vertical);
+        board.mirror(MirrorAxis::Horizontal);
         assert_invariant(&board);
 
         Ok(())
@@ -1846,7 +1957,7 @@ mod tests {
 
         let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
 
-        board.reverse_rows();
+        board.mirror(MirrorAxis::Horizontal);
 
         assert_eq!(board.width(), 19);
         assert_eq!(board.height(), 11);
@@ -1883,7 +1994,7 @@ mod tests {
 
         let mut board = GameBoard::parsed(src, Tessellation::Sokoban)?;
 
-        board.reverse_columns();
+        board.mirror(MirrorAxis::Vertical);
 
         assert_eq!(board.width(), 19);
         assert_eq!(board.height(), 11);
@@ -2053,10 +2164,10 @@ mod tests {
             board.trim();
             assert_empty(&board);
 
-            board.reverse_rows();
+            board.mirror(MirrorAxis::Horizontal);
             assert_empty(&board);
 
-            board.reverse_columns();
+            board.mirror(MirrorAxis::Vertical);
             assert_empty(&board);
 
             board.remove_rows(HorizontalEdge::Top, 1);
@@ -2285,6 +2396,767 @@ mod tests {
         }
     }
 
+    fn content_signature(board: &GameBoard) -> Vec<(usize, usize, TileKind)> {
+        let non_floor: Vec<_> = board
+            .iter()
+            .filter(|(_, tile)| *tile != TileKind::Floor)
+            .collect();
+        let min_x = non_floor.iter().map(|((x, _), _)| *x).min().unwrap_or(0);
+        let min_y = non_floor.iter().map(|((_, y), _)| *y).min().unwrap_or(0);
+        non_floor
+            .into_iter()
+            .map(|((x, y), tile)| (x - min_x, y - min_y, tile))
+            .collect()
+    }
+
+    fn adjacency_signature(
+        board: &GameBoard, markers: &[TileKind],
+    ) -> Vec<(TileKind, HashSet<TileKind>)> {
+        markers
+            .iter()
+            .map(|marker| {
+                let (position, _) = board.iter().find(|(_, tile)| *tile == *marker).unwrap();
+                let neighbors = board
+                    .tessellation()
+                    .known_directions()
+                    .iter()
+                    .filter_map(|direction| {
+                        board.tessellation().neighbor(
+                            position.0,
+                            position.1,
+                            *direction,
+                            board.width(),
+                            board.height(),
+                        )
+                    })
+                    .map(|neighbor| board[neighbor])
+                    .filter(|tile| *tile != TileKind::Floor)
+                    .collect();
+                (*marker, neighbors)
+            })
+            .collect()
+    }
+
+    fn patterned_board(tessellation: Tessellation) -> Result<GameBoard, BoardSyntaxError> {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+            TileKind::BoxOnGoal,
+            TileKind::PusherOnGoal,
+        ];
+        let tiles: Vec<_> = (0..12)
+            .map(|index| markers[index % markers.len()])
+            .collect();
+        GameBoard::parsed_from_tiles(&tiles, 4, 3, tessellation)
+    }
+
+    #[test]
+    fn mirror_and_rotation_round_trips_restore_content() -> Result<(), BoardSyntaxError> {
+        for tessellation in ALL_TESSELLATIONS {
+            let original = patterned_board(tessellation)?;
+            let expected = content_signature(&original);
+
+            for axis in [MirrorAxis::Horizontal, MirrorAxis::Vertical] {
+                let mut board = original.clone();
+                board.mirror(axis);
+                board.mirror(axis);
+                assert_eq!(content_signature(&board), expected, "{tessellation:?} {axis:?}");
+            }
+
+            let mut board = original.clone();
+            board.rotate(Rotation::Clockwise);
+            board.rotate(Rotation::CounterClockwise);
+            assert_eq!(
+                content_signature(&board),
+                expected,
+                "{tessellation:?} inverse rotations"
+            );
+
+            let mut board = original;
+            let steps = 360 / usize::from(tessellation.rotation_step_degrees());
+            for _ in 0..steps {
+                board.rotate(Rotation::Clockwise);
+            }
+            assert_eq!(content_signature(&board), expected, "{tessellation:?} full turn");
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn every_transform_preserves_piece_counts() -> Result<(), BoardSyntaxError> {
+        for tessellation in ALL_TESSELLATIONS {
+            let original = patterned_board(tessellation)?;
+            let expected = (
+                original.boxes_count(),
+                original.goals_count(),
+                original.pushers_count(),
+            );
+
+            for transform in [
+                BoardTransform::MirrorHorizontal,
+                BoardTransform::MirrorVertical,
+                BoardTransform::RotateClockwise,
+                BoardTransform::RotateCounterClockwise,
+            ] {
+                let mut board = original.clone();
+                match transform {
+                    BoardTransform::MirrorHorizontal => board.mirror(MirrorAxis::Horizontal),
+                    BoardTransform::MirrorVertical => board.mirror(MirrorAxis::Vertical),
+                    BoardTransform::RotateClockwise => board.rotate(Rotation::Clockwise),
+                    BoardTransform::RotateCounterClockwise => {
+                        board.rotate(Rotation::CounterClockwise)
+                    }
+                }
+                assert_eq!(
+                    (board.boxes_count(), board.goals_count(), board.pushers_count()),
+                    expected,
+                    "{tessellation:?} {transform:?}"
+                );
+            }
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn resizer_implementors_identify_their_tessellation() {
+        assert_eq!(SokobanBoardParser::TESSELLATION, Tessellation::Sokoban);
+        assert_eq!(HexobanBoardParser::TESSELLATION, Tessellation::Hexoban);
+        assert_eq!(TriobanBoardParser::TESSELLATION, Tessellation::Trioban);
+        assert_eq!(OctobanBoardParser::TESSELLATION, Tessellation::Octoban);
+    }
+
+    #[test]
+    fn top_and_left_resizing_applies_the_exact_count() {
+        for tessellation in ALL_TESSELLATIONS {
+            let mut rows = GameBoard::new(5, 5, tessellation);
+            assert_eq!(rows.remove_rows(HorizontalEdge::Top, 1), 1, "{tessellation:?}");
+
+            let mut columns = GameBoard::new(5, 5, tessellation);
+            assert_eq!(columns.add_columns(VerticalEdge::Left, 1), 1, "{tessellation:?}");
+        }
+    }
+
+    #[test]
+    fn odd_top_resizing_adds_one_left_column_on_trioban_and_octoban() -> Result<(), BoardSyntaxError>
+    {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+        ];
+
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let mut added = GameBoard::parsed_from_tiles(&markers, 2, 2, tessellation)?;
+            assert_eq!(added.add_rows(HorizontalEdge::Top, 1), 1);
+            assert_eq!(added.size(), Size2D::new(3, 3));
+            for y in 0..2 {
+                for x in 0..2 {
+                    assert_eq!(added[(x + 1, y + 1)], markers[y * 2 + x]);
+                }
+            }
+
+            let mut removed = GameBoard::new(2, 3, tessellation);
+            for (index, marker) in markers.iter().enumerate() {
+                removed[(index % 2, index / 2 + 1)] = *marker;
+            }
+            assert_eq!(removed.remove_rows(HorizontalEdge::Top, 1), 1);
+            assert_eq!(removed.size(), Size2D::new(3, 2));
+            for y in 0..2 {
+                for x in 0..2 {
+                    assert_eq!(removed[(x + 1, y)], markers[y * 2 + x]);
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn odd_left_resizing_adds_one_top_row_on_trioban_and_octoban() -> Result<(), BoardSyntaxError> {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+        ];
+
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let mut added = GameBoard::parsed_from_tiles(&markers, 2, 2, tessellation)?;
+            assert_eq!(added.add_columns(VerticalEdge::Left, 1), 1);
+            assert_eq!(added.size(), Size2D::new(3, 3));
+            for y in 0..2 {
+                for x in 0..2 {
+                    assert_eq!(added[(x + 1, y + 1)], markers[y * 2 + x]);
+                }
+            }
+
+            let mut removed = GameBoard::new(3, 2, tessellation);
+            for (index, marker) in markers.iter().enumerate() {
+                removed[(index % 2 + 1, index / 2)] = *marker;
+            }
+            assert_eq!(removed.remove_columns(VerticalEdge::Left, 1), 1);
+            assert_eq!(removed.size(), Size2D::new(2, 3));
+            for y in 0..2 {
+                for x in 0..2 {
+                    assert_eq!(removed[(x, y + 1)], markers[y * 2 + x]);
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn even_top_and_left_resizing_needs_no_perpendicular_padding() {
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let mut rows = GameBoard::new(3, 2, tessellation);
+            assert_eq!(rows.add_rows(HorizontalEdge::Top, 2), 2);
+            assert_eq!(rows.size(), Size2D::new(3, 4));
+
+            let mut columns = GameBoard::new(3, 2, tessellation);
+            assert_eq!(columns.add_columns(VerticalEdge::Left, 2), 2);
+            assert_eq!(columns.size(), Size2D::new(5, 2));
+        }
+    }
+
+    #[test]
+    fn even_batch_differs_from_two_odd_resizes_on_trioban_and_octoban()
+    -> Result<(), BoardSyntaxError> {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+        ];
+
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let original = GameBoard::parsed_from_tiles(&markers, 2, 2, tessellation)?;
+            let mut batched = original.clone();
+            let mut sequential = original;
+
+            batched.add_rows(HorizontalEdge::Top, 2);
+            sequential.add_rows(HorizontalEdge::Top, 1);
+            sequential.add_rows(HorizontalEdge::Top, 1);
+
+            assert_eq!(batched.size(), Size2D::new(2, 4));
+            assert_eq!(sequential.size(), Size2D::new(4, 4));
+            assert_eq!(content_signature(&batched), content_signature(&sequential));
+
+            let original = GameBoard::parsed_from_tiles(&markers, 2, 2, tessellation)?;
+            let mut batched = original.clone();
+            let mut sequential = original;
+            batched.add_columns(VerticalEdge::Left, 2);
+            sequential.add_columns(VerticalEdge::Left, 1);
+            sequential.add_columns(VerticalEdge::Left, 1);
+
+            assert_eq!(batched.size(), Size2D::new(4, 2));
+            assert_eq!(sequential.size(), Size2D::new(4, 4));
+            assert_eq!(content_signature(&batched), content_signature(&sequential));
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn hexoban_single_top_row_resize_preserves_adjacency() -> Result<(), BoardSyntaxError> {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+            TileKind::BoxOnGoal,
+            TileKind::PusherOnGoal,
+        ];
+        let mut board = GameBoard::parsed_from_tiles(&markers, 3, 2, Tessellation::Hexoban)?;
+        let expected_content = content_signature(&board);
+        let expected_adjacency = adjacency_signature(&board, &markers);
+
+        assert_eq!(board.add_rows(HorizontalEdge::Top, 1), 1);
+
+        assert_eq!(board.size(), Size2D::new(4, 3));
+        assert_eq!(adjacency_signature(&board, &markers), expected_adjacency);
+
+        assert_eq!(board.remove_rows(HorizontalEdge::Top, 1), 1);
+        assert_eq!(content_signature(&board), expected_content);
+
+        Ok(())
+    }
+
+    #[test]
+    fn hexoban_even_top_resize_is_one_batched_shift() -> Result<(), BoardSyntaxError> {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+            TileKind::BoxOnGoal,
+            TileKind::PusherOnGoal,
+        ];
+        let original = GameBoard::parsed_from_tiles(&markers, 3, 2, Tessellation::Hexoban)?;
+        let mut batched = original.clone();
+        let mut sequential = original;
+
+        assert_eq!(batched.add_rows(HorizontalEdge::Top, 2), 2);
+        sequential.add_rows(HorizontalEdge::Top, 1);
+        sequential.add_rows(HorizontalEdge::Top, 1);
+
+        assert_eq!(batched.size(), Size2D::new(3, 4));
+        assert_eq!(sequential.size(), Size2D::new(5, 4));
+        assert_eq!(content_signature(&batched), content_signature(&sequential));
+        for y in 0..2 {
+            for x in 0..3 {
+                assert_eq!(batched[(x, y + 2)], markers[y * 3 + x]);
+            }
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn hexoban_odd_top_removal_preserves_retained_adjacency() -> Result<(), BoardSyntaxError> {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+            TileKind::BoxOnGoal,
+            TileKind::PusherOnGoal,
+        ];
+        let mut board = GameBoard::new(3, 3, Tessellation::Hexoban);
+        for (index, marker) in markers.iter().enumerate() {
+            board[(index % 3, index / 3 + 1)] = *marker;
+        }
+        let expected_adjacency = adjacency_signature(&board, &markers);
+
+        assert_eq!(board.remove_rows(HorizontalEdge::Top, 1), 1);
+
+        assert_eq!(board.size(), Size2D::new(4, 2));
+        assert_eq!(adjacency_signature(&board, &markers), expected_adjacency);
+        assert_eq!(board[(0, 0)], TileKind::Floor);
+        assert_eq!(board[(1, 0)], markers[0]);
+        assert_eq!(board[(0, 1)], markers[3]);
+
+        Ok(())
+    }
+
+    #[test]
+    fn hexoban_even_top_removal_preserves_width() {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+            TileKind::BoxOnGoal,
+            TileKind::PusherOnGoal,
+        ];
+        let mut board = GameBoard::new(3, 4, Tessellation::Hexoban);
+        for (index, marker) in markers.iter().enumerate() {
+            board[(index % 3, index / 3 + 2)] = *marker;
+        }
+
+        assert_eq!(board.remove_rows(HorizontalEdge::Top, 2), 2);
+
+        assert_eq!(board.size(), Size2D::new(3, 2));
+        assert_eq!(board.data.concat(), markers);
+    }
+
+    #[test]
+    fn hexoban_single_source_parity_keeps_a_tight_width() -> Result<(), BoardSyntaxError> {
+        let markers = [TileKind::Wall, TileKind::Pusher, TileKind::Box];
+        let mut added = GameBoard::parsed_from_tiles(&markers, 3, 1, Tessellation::Hexoban)?;
+        assert_eq!(added.add_rows(HorizontalEdge::Top, 1), 1);
+        assert_eq!(added.size(), Size2D::new(3, 2));
+
+        let mut removed = GameBoard::new(3, 2, Tessellation::Hexoban);
+        for (x, marker) in markers.iter().enumerate() {
+            removed[(x, 1)] = *marker;
+        }
+        assert_eq!(removed.remove_rows(HorizontalEdge::Top, 1), 1);
+        assert_eq!(removed.size(), Size2D::new(3, 1));
+        assert_eq!(removed.data[0], markers);
+
+        Ok(())
+    }
+
+    #[test]
+    fn hexoban_top_resize_does_not_normalize_by_content() {
+        let mut odd = GameBoard::new(3, 2, Tessellation::Hexoban);
+        let mut even = odd.clone();
+
+        assert_eq!(odd.add_rows(HorizontalEdge::Top, 1), 1);
+        assert_eq!(even.add_rows(HorizontalEdge::Top, 2), 2);
+
+        assert_eq!(odd.size(), Size2D::new(4, 3));
+        assert_eq!(even.size(), Size2D::new(3, 4));
+        assert!(odd.is_blank());
+        assert!(even.is_blank());
+    }
+
+    #[test]
+    fn hexoban_bottom_removal_preserves_width() {
+        let mut removed = GameBoard::new(4, 3, Tessellation::Hexoban);
+        removed[(0, 0)] = TileKind::Wall;
+        assert_eq!(removed.remove_rows(HorizontalEdge::Bottom, 1), 1);
+        assert_eq!(removed.size(), Size2D::new(4, 2));
+    }
+
+    #[test]
+    fn resized_hexoban_round_trips_through_text() -> Result<(), BoardSyntaxError> {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+            TileKind::BoxOnGoal,
+            TileKind::PusherOnGoal,
+        ];
+        let mut board = GameBoard::parsed_from_tiles(&markers, 3, 2, Tessellation::Hexoban)?;
+        board.add_rows(HorizontalEdge::Top, 1);
+        board.remove_rows(HorizontalEdge::Top, 1);
+
+        assert_eq!(GameBoard::parsed(&board.printed(true), Tessellation::Hexoban)?, board);
+
+        Ok(())
+    }
+
+    #[test]
+    fn bottom_and_right_resizing_applies_the_exact_available_count() {
+        let mut board = GameBoard::new(5, 5, Tessellation::Octoban);
+        assert_eq!(board.add_rows(HorizontalEdge::Bottom, 1), 1);
+        assert_eq!(board.add_columns(VerticalEdge::Right, 3), 3);
+        assert_eq!(board.remove_rows(HorizontalEdge::Bottom, 2), 2);
+        assert_eq!(board.remove_columns(VerticalEdge::Right, 42), 8);
+    }
+
+    #[test]
+    fn trim_preserves_tile_shapes_on_parity_sensitive_boards() {
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let mut board = GameBoard::new(6, 6, tessellation);
+            board[(2, 2)] = TileKind::Wall;
+            board[(3, 2)] = TileKind::Box;
+            board[(2, 3)] = TileKind::BoxOnGoal;
+            let before: Vec<_> = board
+                .iter()
+                .filter(|(_, tile)| tile.is_border_element())
+                .map(|((x, y), tile)| (tile, tessellation.tile_shape_from_pos(x, y)))
+                .collect();
+
+            board.trim();
+
+            let after: Vec<_> = board
+                .iter()
+                .filter(|(_, tile)| tile.is_border_element())
+                .map(|((x, y), tile)| (tile, tessellation.tile_shape_from_pos(x, y)))
+                .collect();
+            assert_eq!(after, before, "{tessellation:?}");
+        }
+    }
+
+    #[test]
+    fn odd_batched_resizing_preserves_adjacency_and_tile_shapes() -> Result<(), BoardSyntaxError> {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+            TileKind::BoxOnGoal,
+            TileKind::PusherOnGoal,
+        ];
+
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let original = GameBoard::parsed_from_tiles(&markers, 3, 2, tessellation)?;
+            let expected_adjacency = adjacency_signature(&original, &markers);
+            let expected_shapes: Vec<_> = original
+                .iter()
+                .map(|((x, y), tile)| (tile, tessellation.tile_shape_from_pos(x, y)))
+                .collect();
+
+            for add_top in [true, false] {
+                let mut resized = original.clone();
+                let operation = if add_top {
+                    resized.add_rows(HorizontalEdge::Top, 1);
+                    "Top"
+                } else {
+                    resized.add_columns(VerticalEdge::Left, 1);
+                    "Left"
+                };
+
+                let actual_shapes: Vec<_> = resized
+                    .iter()
+                    .filter(|(_, tile)| *tile != TileKind::Floor)
+                    .map(|((x, y), tile)| (tile, tessellation.tile_shape_from_pos(x, y)))
+                    .collect();
+                assert_eq!(actual_shapes, expected_shapes, "{tessellation:?} {operation}");
+                assert_eq!(
+                    adjacency_signature(&resized, &markers),
+                    expected_adjacency,
+                    "{tessellation:?} {operation}"
+                );
+            }
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn every_trioban_and_octoban_top_or_left_batch_is_rigid_and_injective() {
+        #[derive(Debug, Copy, Clone)]
+        enum Operation {
+            AddTop,
+            RemoveTop,
+            AddLeft,
+            RemoveLeft,
+        }
+
+        let sizes = [(1, 1), (1, 2), (2, 1), (3, 4), (4, 3)];
+        let operations = [
+            Operation::AddTop,
+            Operation::RemoveTop,
+            Operation::AddLeft,
+            Operation::RemoveLeft,
+        ];
+
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            for (width, height) in sizes {
+                for count in [1, 2] {
+                    for operation in operations {
+                        let mut board = GameBoard::new(width, height, tessellation);
+                        let mut positions = HashMap::new();
+
+                        for y in 0..height {
+                            for x in 0..width {
+                                let mapped = match operation {
+                                    Operation::AddTop => Some((x + count % 2, y + count)),
+                                    Operation::RemoveTop if y >= count.min(height) => {
+                                        Some((x + count.min(height) % 2, y - count.min(height)))
+                                    }
+                                    Operation::AddLeft => Some((x + count, y + count % 2)),
+                                    Operation::RemoveLeft if x >= count.min(width) => {
+                                        Some((x - count.min(width), y + count.min(width) % 2))
+                                    }
+                                    Operation::RemoveTop | Operation::RemoveLeft => None,
+                                };
+                                if let Some(mapped) = mapped {
+                                    positions.insert((x, y), mapped);
+                                }
+                            }
+                        }
+
+                        match operation {
+                            Operation::AddTop => {
+                                board.add_rows(HorizontalEdge::Top, count);
+                            }
+                            Operation::RemoveTop => {
+                                board.remove_rows(HorizontalEdge::Top, count);
+                            }
+                            Operation::AddLeft => {
+                                board.add_columns(VerticalEdge::Left, count);
+                            }
+                            Operation::RemoveLeft => {
+                                board.remove_columns(VerticalEdge::Left, count);
+                            }
+                        }
+
+                        let image: HashSet<_> = positions.values().copied().collect();
+                        assert_eq!(image.len(), positions.len());
+                        for (source, destination) in &positions {
+                            assert_eq!(
+                                tessellation.tile_shape_from_pos(source.0, source.1),
+                                tessellation.tile_shape_from_pos(destination.0, destination.1),
+                                "{tessellation:?} {width}x{height} {operation:?} {count}"
+                            );
+
+                            let mapped_neighbors: HashSet<_> = tessellation
+                                .known_directions()
+                                .iter()
+                                .filter_map(|direction| {
+                                    tessellation
+                                        .neighbor(source.0, source.1, *direction, width, height)
+                                })
+                                .filter_map(|neighbor| positions.get(&neighbor).copied())
+                                .collect();
+                            let destination_neighbors: HashSet<_> = tessellation
+                                .known_directions()
+                                .iter()
+                                .filter_map(|direction| {
+                                    tessellation.neighbor(
+                                        destination.0,
+                                        destination.1,
+                                        *direction,
+                                        board.width(),
+                                        board.height(),
+                                    )
+                                })
+                                .filter(|neighbor| image.contains(neighbor))
+                                .collect();
+                            assert_eq!(
+                                mapped_neighbors, destination_neighbors,
+                                "{tessellation:?} {width}x{height} {operation:?} {count}: \
+                                 {source:?} -> {destination:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn perpendicular_padding_depends_on_dimensions_not_content() {
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let mut odd_rows = GameBoard::new(3, 2, tessellation);
+            let mut even_rows = odd_rows.clone();
+            let mut odd_columns = odd_rows.clone();
+
+            odd_rows.add_rows(HorizontalEdge::Top, 1);
+            even_rows.add_rows(HorizontalEdge::Top, 2);
+            odd_columns.add_columns(VerticalEdge::Left, 1);
+
+            assert_eq!(odd_rows.size(), Size2D::new(4, 3));
+            assert_eq!(even_rows.size(), Size2D::new(3, 4));
+            assert_eq!(odd_columns.size(), Size2D::new(4, 3));
+            assert!(odd_rows.is_blank() && even_rows.is_blank() && odd_columns.is_blank());
+        }
+    }
+
+    #[test]
+    fn odd_resizing_still_compensates_when_one_source_dimension_is_one() {
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let mut added_rows = GameBoard::new(3, 1, tessellation);
+            added_rows.add_rows(HorizontalEdge::Top, 1);
+            assert_eq!(added_rows.size(), Size2D::new(4, 2));
+
+            let mut removed_rows = GameBoard::new(3, 2, tessellation);
+            removed_rows.remove_rows(HorizontalEdge::Top, 1);
+            assert_eq!(removed_rows.size(), Size2D::new(4, 1));
+
+            let mut added_columns = GameBoard::new(1, 3, tessellation);
+            added_columns.add_columns(VerticalEdge::Left, 1);
+            assert_eq!(added_columns.size(), Size2D::new(2, 4));
+
+            let mut removed_columns = GameBoard::new(2, 3, tessellation);
+            removed_columns.remove_columns(VerticalEdge::Left, 1);
+            assert_eq!(removed_columns.size(), Size2D::new(1, 4));
+        }
+    }
+
+    #[test]
+    fn saturated_removal_does_not_pad_an_empty_result() {
+        for tessellation in ALL_TESSELLATIONS {
+            let mut rows = GameBoard::new(3, 2, tessellation);
+            assert_eq!(rows.remove_rows(HorizontalEdge::Top, 42), 2);
+            assert_empty(&rows);
+
+            let mut columns = GameBoard::new(3, 2, tessellation);
+            assert_eq!(columns.remove_columns(VerticalEdge::Left, 42), 3);
+            assert_empty(&columns);
+        }
+    }
+
+    #[test]
+    fn trim_chooses_the_smallest_parity_compensation() {
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let mut wide = GameBoard::new(8, 4, tessellation);
+            wide[(1, 0)] = TileKind::Wall;
+            wide[(5, 1)] = TileKind::BoxOnGoal;
+            let wide_shape = tessellation.tile_shape_from_pos(1, 0);
+            wide.trim();
+            assert_eq!(wide.size(), Size2D::new(6, 2));
+            assert_eq!(wide[(1, 0)], TileKind::Wall);
+            assert_eq!(tessellation.tile_shape_from_pos(1, 0), wide_shape);
+
+            let mut tall = GameBoard::new(5, 8, tessellation);
+            tall[(1, 0)] = TileKind::Wall;
+            tall[(2, 4)] = TileKind::BoxOnGoal;
+            let tall_shape = tessellation.tile_shape_from_pos(1, 0);
+            tall.trim();
+            assert_eq!(tall.size(), Size2D::new(2, 6));
+            assert_eq!(tall[(0, 1)], TileKind::Wall);
+            assert_eq!(tessellation.tile_shape_from_pos(0, 1), tall_shape);
+
+            let mut tied = GameBoard::new(6, 5, tessellation);
+            tied[(1, 0)] = TileKind::Wall;
+            tied[(3, 2)] = TileKind::BoxOnGoal;
+            tied.trim();
+            assert_eq!(tied.size(), Size2D::new(4, 3));
+            assert_eq!(tied[(1, 0)], TileKind::Wall);
+        }
+    }
+
+    #[test]
+    fn hexoban_trim_combines_horizontal_and_vertical_cropping() {
+        let mut board = GameBoard::new(6, 5, Tessellation::Hexoban);
+        board[(1, 1)] = TileKind::Wall;
+        board[(3, 2)] = TileKind::BoxOnGoal;
+
+        board.trim();
+
+        assert_eq!(board.size(), Size2D::new(4, 2));
+        assert_eq!(board[(1, 0)], TileKind::Wall);
+        assert_eq!(board[(2, 1)], TileKind::BoxOnGoal);
+    }
+
+    #[test]
+    fn normalization_uses_one_rigid_crop_on_trioban_and_octoban() -> Result<(), BoardSyntaxError> {
+        let source = indoc! {"---------
+                              --#####--
+                              --#@$.#--
+                              --#####--
+                              ---------"};
+
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let mut board = GameBoard::parsed(source, tessellation)?;
+            board.normalize()?;
+
+            let (expected_size, first_wall) = match tessellation {
+                Tessellation::Trioban => (Size2D::new(7, 3), (1, 0)),
+                Tessellation::Octoban => (Size2D::new(6, 3), (2, 0)),
+                _ => unreachable!(),
+            };
+            assert_eq!(
+                board.size(),
+                expected_size,
+                "{tessellation:?}\n{}",
+                board.printed(true)
+            );
+            assert_eq!(
+                board[first_wall],
+                TileKind::Wall,
+                "{tessellation:?}\n{}",
+                board.printed(true)
+            );
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn resized_trioban_and_octoban_round_trip_through_text() -> Result<(), BoardSyntaxError> {
+        let markers = [
+            TileKind::Wall,
+            TileKind::Pusher,
+            TileKind::Box,
+            TileKind::Goal,
+            TileKind::BoxOnGoal,
+            TileKind::PusherOnGoal,
+        ];
+
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let mut board = GameBoard::parsed_from_tiles(&markers, 3, 2, tessellation)?;
+            board.add_rows(HorizontalEdge::Top, 1);
+            board.add_columns(VerticalEdge::Left, 1);
+
+            assert_eq!(GameBoard::parsed(&board.printed(true), tessellation)?, board);
+        }
+
+        Ok(())
+    }
+
     #[cfg(feature = "serde")]
     mod serde {
         use super::*;
@@ -2340,6 +3212,47 @@ mod tests {
 
             for src in [scheme1_type1, scheme1_type2] {
                 let board = GameBoard::parsed(src, Tessellation::Hexoban)?;
+                assert_round_trips(&board)?;
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_round_trips_resized_hexoban_board() -> Result<(), Box<dyn Error>> {
+            let markers = [
+                TileKind::Wall,
+                TileKind::Pusher,
+                TileKind::Box,
+                TileKind::Goal,
+                TileKind::BoxOnGoal,
+                TileKind::PusherOnGoal,
+            ];
+            let mut board = GameBoard::parsed_from_tiles(&markers, 3, 2, Tessellation::Hexoban)?;
+            board.add_rows(HorizontalEdge::Top, 1);
+            board.remove_rows(HorizontalEdge::Top, 1);
+
+            assert_round_trips(&board)?;
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_round_trips_resized_trioban_and_octoban_boards() -> Result<(), Box<dyn Error>> {
+            let markers = [
+                TileKind::Wall,
+                TileKind::Pusher,
+                TileKind::Box,
+                TileKind::Goal,
+                TileKind::BoxOnGoal,
+                TileKind::PusherOnGoal,
+            ];
+
+            for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+                let mut board = GameBoard::parsed_from_tiles(&markers, 3, 2, tessellation)?;
+                board.add_rows(HorizontalEdge::Top, 1);
+                board.add_columns(VerticalEdge::Left, 1);
+
                 assert_round_trips(&board)?;
             }
 

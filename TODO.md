@@ -9,6 +9,9 @@ completely irrelevant when editing boards (which is actually in scope of this cr
 - first non empty square in each row must be a wall or a box on goal
 - allow empty rows / cols
 
+One thing it does affect in our code: `trim*` uses `TileKind::is_border_element()`, which is
+wall-or-box — so `trim()` discards goal-only and pusher-only edge lines.
+
 ## Reconstructing the board from `SavedGame`?
 
 - `SavedGame` should be full solution, and verifying this is not in the scope - we should just
@@ -71,24 +74,6 @@ Comparison of two boards:
 - normalize position for every pusher (canonical position of pusher inside of it's reachable area
   mentioned in section on Zobrist hashing)
 - compare all combinations of rotated and mirrored boards
-
-## Rotating boards?
-
-How can we even rotate boards in our current representation?
-
-- in some kind of UI, it is "easy" - we don't rotate the board, only the view of it and then
-  translate coordinates and directions from view onto underlying board
-- `Sokoban` tessellation is straightforward
-- for other tessellations, applying rotation matrix will result in `float` coordinates that need
-  to be retrofitted onto discrete 2D grid - and then outer ones need to be filled with floors
-  - this is prone to infinitely many edge cases (?)
-- also, definition of "size" of rotation step depends on `Tessellation`:
-  - for `Sokoban` it is in steps of 90 degrees
-  - for `Hexoban` that step is 60 degrees
-  - ...
-- `Hexoban` maybe has more than one valid mirroring axis?
-- maybe alternative (internal) board representation could solve this? Graph? Not sure how would that
-  help, just noting it here to remember later
 
 ## some useful links
 

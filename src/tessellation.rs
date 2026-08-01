@@ -7,7 +7,8 @@ use std::error::Error;
 use std::fmt::{Debug, Display};
 use std::hash::Hash;
 
-use crate::{Direction, DirectionsSet, TileShape};
+use crate::game_board::BoardTransform;
+use crate::{Direction, DirectionsSet, Size2D, TileShape};
 
 /// Sokoban game variants.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -123,6 +124,47 @@ pub enum Tessellation {
 }
 
 impl Tessellation {
+    /// Angle of one call to [GameBoard::rotate](crate::GameBoard::rotate), in degrees.
+    pub fn rotation_step_degrees(&self) -> u16 {
+        match self {
+            Tessellation::Sokoban => sokoban::ROTATION_STEP_DEGREES,
+            Tessellation::Hexoban => hexoban::ROTATION_STEP_DEGREES,
+            Tessellation::Trioban => trioban::ROTATION_STEP_DEGREES,
+            Tessellation::Octoban => octoban::ROTATION_STEP_DEGREES,
+        }
+    }
+
+    /// Smallest axis-aligned integer translation that preserves the tiling.
+    ///
+    /// Board resizing may apply a smaller shift by adding perpendicular padding or, for Hexoban,
+    /// reindexing alternating rows. See [Editing game
+    /// boards](crate::GameBoard#editing-game-boards).
+    pub fn translation_period(&self) -> Size2D {
+        match self {
+            Tessellation::Sokoban => Size2D::new(1, 1),
+            Tessellation::Hexoban => Size2D::new(1, 2),
+            Tessellation::Trioban | Tessellation::Octoban => Size2D::new(2, 2),
+        }
+    }
+
+    pub(crate) fn is_rigid_translation(&self, dx: i64, dy: i64) -> bool {
+        match self {
+            Tessellation::Sokoban => sokoban::is_rigid_translation(dx, dy),
+            Tessellation::Hexoban => hexoban::is_rigid_translation(dx, dy),
+            Tessellation::Trioban => trioban::is_rigid_translation(dx, dy),
+            Tessellation::Octoban => octoban::is_rigid_translation(dx, dy),
+        }
+    }
+
+    pub(crate) fn transformed_raw(&self, transform: BoardTransform, x: i64, y: i64) -> (i64, i64) {
+        match self {
+            Tessellation::Sokoban => sokoban::transformed_raw(transform, x, y),
+            Tessellation::Hexoban => hexoban::transformed_raw(transform, x, y),
+            Tessellation::Trioban => trioban::transformed_raw(transform, x, y),
+            Tessellation::Octoban => octoban::transformed_raw(transform, x, y),
+        }
+    }
+
     pub fn known_directions(&self) -> &'static [Direction] {
         match self {
             Tessellation::Sokoban => &sokoban::KNOWN_DIRECTIONS,
@@ -384,6 +426,32 @@ mod tests {
                         direction
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn it_dispatches_transform_geometry_to_its_own_tessellation() {
+        #[rustfmt::skip]
+        let expectations = [
+            (Tessellation::Sokoban, 90, Size2D::new(1, 1), true,  [(2, -1), (-2, 1), (-1, 2), (1, -2)]),
+            (Tessellation::Hexoban, 60, Size2D::new(1, 2), false, [(2, -1), (-3, 1), (0, 3),  (2, -2)]),
+            (Tessellation::Trioban, 60, Size2D::new(2, 2), true,  [(2, -2), (-4, 1), (-2, 2), (3, -1)]),
+            (Tessellation::Octoban, 90, Size2D::new(2, 2), true,  [(2, -1), (-2, 1), (-1, 2), (1, -2)]),
+        ];
+        let transforms = [
+            BoardTransform::MirrorHorizontal,
+            BoardTransform::MirrorVertical,
+            BoardTransform::RotateClockwise,
+            BoardTransform::RotateCounterClockwise,
+        ];
+
+        for (tessellation, degrees, period, diagonal_is_rigid, transformed) in expectations {
+            assert_eq!(tessellation.rotation_step_degrees(), degrees);
+            assert_eq!(tessellation.translation_period(), period);
+            assert_eq!(tessellation.is_rigid_translation(1, 1), diagonal_is_rigid);
+            for (transform, expected) in transforms.into_iter().zip(transformed) {
+                assert_eq!(tessellation.transformed_raw(transform, 2, 1), expected);
             }
         }
     }

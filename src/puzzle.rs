@@ -2,6 +2,10 @@ use crate::{GameBoard, SavedGame, SokobanPlus};
 
 /// Sokoban puzzle that consists of [GameBoard] and accompanying metadata.
 ///
+/// Editing `board` can silently invalidate `sokoban_plus` and `saved_games`, because piece IDs and
+/// move directions are position-dependent. Finish the physical board before attaching either;
+/// see [GameBoard editing](crate::GameBoard#editing-game-boards).
+///
 /// # Serde
 ///
 /// With the `serde` feature, every field except `board` may be omitted. See

@@ -1,4 +1,5 @@
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
+use crate::game_board::BoardTransform;
 use crate::{Direction, TileShape};
 
 pub static KNOWN_DIRECTIONS: [Direction; 4] = [
@@ -8,8 +9,20 @@ pub static KNOWN_DIRECTIONS: [Direction; 4] = [
     Direction::Down,
 ];
 pub static TILE_SHAPES: [TileShape; 1] = [TileShape::Square];
+pub const ROTATION_STEP_DEGREES: u16 = 90;
 
 pub const fn tile_shape_from_pos() -> TileShape { TileShape::Square }
+
+pub const fn is_rigid_translation(_dx: i64, _dy: i64) -> bool { true }
+
+pub fn transformed_raw(transform: BoardTransform, x: i64, y: i64) -> (i64, i64) {
+    match transform {
+        BoardTransform::MirrorHorizontal => (x, -y),
+        BoardTransform::MirrorVertical => (-x, y),
+        BoardTransform::RotateClockwise => (-y, x),
+        BoardTransform::RotateCounterClockwise => (y, -x),
+    }
+}
 
 pub fn neighbor_checked(
     x: usize, y: usize, to: Direction, width: usize, height: usize,

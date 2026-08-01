@@ -29,6 +29,11 @@ use crate::{Direction, GameBoard, SokobanPlus, Tessellation};
 /// - pusher jumps (in reverse solving mode)
 /// - pusher selection steps on boards with multiple pushers (`Multiban`)
 ///
+/// A saved game is tied to the physical board it was recorded against. Mirroring, rotating,
+/// resizing, or trimming that board can invalidate movement directions and piece positions; the
+/// mismatch is not detected automatically. Finish editing the board before recording saved games.
+/// See [GameBoard editing](crate::GameBoard#editing-game-boards).
+///
 /// # Usage
 ///
 /// ```rust

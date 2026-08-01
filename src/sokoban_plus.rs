@@ -55,6 +55,11 @@ use crate::{BoxID, GoalID, PlusID};
 ///
 /// Individual `Sokoban+ ID` is implemented by [PlusID].
 ///
+/// `SokobanPlus` assignments are keyed to [BoxID] and [GoalID], which are reassigned by scanning
+/// the board after editing. Mirroring, rotating, resizing, or trimming a board can therefore
+/// silently invalidate its Sokoban+ data. Finish editing the board before assigning tags. See
+/// [GameBoard editing](crate::GameBoard#editing-game-boards).
+///
 /// # Examples
 ///
 /// `boxorder` and `goalorder` serialization / deserialization:

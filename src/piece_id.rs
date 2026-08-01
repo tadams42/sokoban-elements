@@ -25,6 +25,10 @@ const MAX_PUSHERS_COUNT: u16 = 512;
 /// it's identifier remains constant and attached to it. Same reasoning applies to goals and
 /// pushers.
 ///
+/// Mirroring, rotating, resizing, or trimming a board can therefore invalidate IDs and every
+/// [SokobanPlus](crate::SokobanPlus) or [SavedGame](crate::SavedGame) keyed to that board. See
+/// [GameBoard editing](crate::GameBoard#editing-game-boards).
+///
 /// | Initial board                | Board was edited             | Box was moved during game play |
 /// | ---------------------------- | ---------------------------- | ------------------------------ |
 /// | ![][movement_vs_transfer_01] | ![][movement_vs_transfer_02] | ![][movement_vs_transfer_03]   |

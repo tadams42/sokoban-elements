@@ -38,7 +38,7 @@ pub use board_area::{BoardArea, BoardAreaIntoIter, BoardAreaIter};
 pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
 pub use game_board::{
     BoardSyntaxError, BoardSyntaxErrorKind, Boxbox, GameBoard, GameBoardIsPlayable, GameBoardIter,
-    Goal, HorizontalEdge, Pusher, VerticalEdge, ZobristHasher,
+    Goal, HorizontalEdge, MirrorAxis, Pusher, Rotation, VerticalEdge, ZobristHasher,
 };
 pub use io::{
     FileFormat, IoReadError, IoReadErrorKind, IoWriteError, ReaderSettings, WriterSettings,

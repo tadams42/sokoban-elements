@@ -99,8 +99,8 @@ is also the only coverage of the dispatch itself — the tests in the four submo
 padded using `TileKind::Floor`. This is load-bearing, not incidental:
 
 - `BoardResizer` methods call `assert_width_normalized(body)` (`src/game_board/parser.rs`), and they
-  are reachable from the public editing methods (`add_rows()` / `remove_columns()` / `trim()` /
-  `reverse_columns()` and friends).
+  are reachable from the public resizing methods (`add_rows()` / `remove_columns()` / `trim()` and
+  friends). Rigid mirroring and rotation instead go through `src/game_board/transform.rs`.
 - `Index<usize>` (linear `y * width + x`) relies on it *silently*: `pos % width` is always in range,
   so on ragged data the only bounds check is the row lookup, and an out-of-range column returns the
   **wrong tile** instead of panicking.
@@ -113,7 +113,7 @@ yields nothing. Both clauses together are what make indexing and iteration well 
 Enforcement is a funnel at the `GameBoard` boundary, not in the resizer primitives: private
 `GameBoard::normalize_dimensions()` (wrapping `normalize_dimensions` in `parser.rs`) is called by
 `new()`, `parsed()`, `parsed_from_tiles()` and by every mutator — `add_rows()`, `remove_rows()`,
-`add_columns()`, `remove_columns()`, `trim()`, `reverse_rows()`, `reverse_columns()`. **A new
+`add_columns()`, `remove_columns()`, `trim()`, `mirror()`, `rotate()`. **A new
 `&mut self` method must call it**; that is the one way this leaks, and it leaks silently. The
 primitives themselves are left free to produce zero-length rows in intermediate states, since
 `normalize_dimensions()` cleans up after the whole call.

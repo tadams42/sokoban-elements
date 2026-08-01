@@ -2,9 +2,9 @@ use itertools::Itertools;
 
 use super::edges::{HorizontalEdge, VerticalEdge};
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
-use crate::TileKind;
 use crate::rle::Rle;
 use crate::utilities::is_blank;
+use crate::{Tessellation, TileKind};
 
 pub(super) type ParsedBoard = Vec<Vec<TileKind>>;
 
@@ -248,33 +248,72 @@ pub trait BoardPrinter {
     }
 }
 
-/// # Todo
-///
-/// Trioban and Octoban add/remove rows/cols top/left are problematic: origin must stay the same but
-/// adding one left column radically changes board layout. This should either be prevented or
-/// amortized.
-///
-/// Prevented:
-///
-/// - return error for `add_*` methods -> they already do
-/// - return error for `remove_*` methods -> they don't already
-/// - adding this only for Trioban and Octoban messes API for everybody
-///   - but, maybe it makes sense to add it anyway?
-///   - errors that are not currently handled: remove when there is nothing to remove
-///
-/// Amortized:
-///
-/// - do it but, visually correct
-/// - if user ie. wants to add 3 rows top, add 4 (or 2?) instead
-/// - needs visual debugging
-/// - thing is, we still can't get away with error return values
-/// - this way, leaking tessellation abstraction is implicit and hidden
-/// - theoretically, clients don't have to understand leaking abstraction if every operation is
-///   smart enough to always do the right thing?
-///   - render all possible cases before deciding
-///   - render hexoban add/remove top/left
-///   - does it also radically change board?
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) struct BoardRect {
+    pub(super) left:   usize,
+    pub(super) top:    usize,
+    pub(super) width:  usize,
+    pub(super) height: usize,
+}
+
+fn to_i64(value: usize) -> i64 { i64::try_from(value).unwrap_or(i64::MAX) }
+
+fn copied_rect(
+    body: &ParsedBoard, source: BoardRect, destination_left: usize, destination_top: usize,
+) -> ParsedBoard {
+    assert_width_normalized(body);
+    let body_width = body.first().map_or(0, Vec::len);
+    assert!(source.left.saturating_add(source.width) <= body_width);
+    assert!(source.top.saturating_add(source.height) <= body.len());
+
+    if source.width == 0 || source.height == 0 {
+        return ParsedBoard::new();
+    }
+
+    let destination_width = destination_left.saturating_add(source.width);
+    let destination_height = destination_top.saturating_add(source.height);
+    let mut destination = vec![vec![TileKind::Floor; destination_width]; destination_height];
+
+    for (source_row, destination_row) in body
+        .iter()
+        .skip(source.top)
+        .take(source.height)
+        .zip(destination.iter_mut().skip(destination_top))
+    {
+        destination_row[destination_left..destination_left + source.width]
+            .copy_from_slice(&source_row[source.left..source.left + source.width]);
+    }
+
+    destination
+}
+
+fn best_crop_offset(tessellation: Tessellation, source: BoardRect) -> (usize, usize) {
+    let mut best: Option<(usize, usize, usize)> = None;
+
+    for (extra_left, extra_top) in [(0_usize, 0_usize), (1, 0), (0, 1), (1, 1)] {
+        let dx = to_i64(extra_left) - to_i64(source.left);
+        let dy = to_i64(extra_top) - to_i64(source.top);
+        if !tessellation.is_rigid_translation(dx, dy) {
+            continue;
+        }
+
+        let area = source
+            .width
+            .saturating_add(extra_left)
+            .saturating_mul(source.height.saturating_add(extra_top));
+        if best.is_none_or(|(_, _, best_area)| area < best_area) {
+            best = Some((extra_left, extra_top, area));
+        }
+    }
+
+    // Every supported integer translation lattice has period at most two on each axis.
+    best.map_or((0, 0), |(extra_left, extra_top, _)| (extra_left, extra_top))
+}
+
+/// Resizes boards in one batch while preserving the tessellation's tile geometry.
 pub trait BoardResizer {
+    const TESSELLATION: Tessellation;
+
     fn width(body: &ParsedBoard) -> usize {
         assert_width_normalized(body);
         if body.is_empty() { 0 } else { body[0].len() }
@@ -286,165 +325,173 @@ pub trait BoardResizer {
         body.len()
     }
 
-    fn add_row_top(body: &mut ParsedBoard) {
+    fn add_rows_top(body: &mut ParsedBoard, count: usize) {
+        let source = BoardRect {
+            left:   0,
+            top:    0,
+            width:  Self::width(body),
+            height: Self::height(body),
+        };
+        let extra_left = usize::from(!Self::TESSELLATION.is_rigid_translation(0, to_i64(count)));
+        *body = copied_rect(body, source, extra_left, count);
+    }
+
+    fn add_rows_bottom(body: &mut ParsedBoard, count: usize) {
         let width = Self::width(body);
-        body.insert(0, std::iter::repeat_n(TileKind::Floor, width).collect());
+        body.extend(std::iter::repeat_n(vec![TileKind::Floor; width], count));
     }
 
-    fn add_row_bottom(body: &mut ParsedBoard) {
+    fn add_columns_left(body: &mut ParsedBoard, count: usize) {
+        let source = BoardRect {
+            left:   0,
+            top:    0,
+            width:  Self::width(body),
+            height: Self::height(body),
+        };
+        let extra_top = usize::from(!Self::TESSELLATION.is_rigid_translation(to_i64(count), 0));
+        *body = copied_rect(body, source, count, extra_top);
+    }
+
+    fn add_columns_right(body: &mut ParsedBoard, count: usize) {
+        assert_width_normalized(body);
+        let new_width = Self::width(body).saturating_add(count);
+        for row in body {
+            row.resize(new_width, TileKind::Floor);
+        }
+    }
+
+    fn remove_rows_top(body: &mut ParsedBoard, count: usize) {
+        let count = count.min(Self::height(body));
+        if count == 0 {
+            return;
+        }
+        let source = BoardRect {
+            left:   0,
+            top:    count,
+            width:  Self::width(body),
+            height: Self::height(body) - count,
+        };
+        let extra_left = usize::from(!Self::TESSELLATION.is_rigid_translation(0, -to_i64(count)));
+        *body = copied_rect(body, source, extra_left, 0);
+    }
+
+    fn remove_rows_bottom(body: &mut ParsedBoard, count: usize) {
+        assert_width_normalized(body);
+        body.truncate(body.len().saturating_sub(count));
+    }
+
+    fn remove_columns_left(body: &mut ParsedBoard, count: usize) {
         let width = Self::width(body);
-        body.push(std::iter::repeat_n(TileKind::Floor, width).collect());
+        let count = count.min(width);
+        if count == 0 {
+            return;
+        }
+        let source = BoardRect {
+            left:   count,
+            top:    0,
+            width:  width.saturating_sub(count),
+            height: Self::height(body),
+        };
+        let extra_top = usize::from(!Self::TESSELLATION.is_rigid_translation(-to_i64(count), 0));
+        *body = copied_rect(body, source, 0, extra_top);
     }
 
-    fn add_column_left(body: &mut ParsedBoard) {
+    fn remove_columns_right(body: &mut ParsedBoard, count: usize) {
         assert_width_normalized(body);
+        let new_width = Self::width(body).saturating_sub(count);
         for row in body {
-            row.insert(0, TileKind::Floor);
+            row.truncate(new_width);
         }
     }
 
-    fn add_column_right(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-        for row in body {
-            row.push(TileKind::Floor);
+    fn add_rows(body: &mut ParsedBoard, edge: HorizontalEdge, count: usize) -> usize {
+        if Self::width(body) == 0 || count == 0 {
+            return 0;
         }
-    }
-
-    fn remove_row_top(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-        if !body.is_empty() {
-            body.remove(0);
+        match edge {
+            HorizontalEdge::Top => Self::add_rows_top(body, count),
+            HorizontalEdge::Bottom => Self::add_rows_bottom(body, count),
         }
-    }
-
-    fn remove_row_bottom(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-        body.pop();
-    }
-
-    fn remove_column_left(body: &mut ParsedBoard) {
-        let width = Self::width(body);
-        if width > 0 {
-            for row in body {
-                row.remove(0);
-            }
-        }
-    }
-
-    fn remove_column_right(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-        for row in body {
-            row.pop();
-        }
-    }
-
-    fn trim_left(body: &mut ParsedBoard) {
-        let width = Self::width(body);
-
-        let mut amount = width;
-
-        for row in body.iter_mut() {
-            for (x, col) in row.iter().enumerate() {
-                if col.is_border_element() {
-                    if x < amount {
-                        amount = x;
-                    }
-                    break;
-                }
-            }
-        }
-
-        for _ in 0..amount {
-            Self::remove_column_left(body);
-        }
-    }
-
-    fn trim_right(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-        Self::reverse_columns(body);
-        Self::trim_left(body);
-        Self::reverse_columns(body);
-    }
-
-    fn trim_top(body: &mut ParsedBoard) {
-        let mut amount = Self::height(body);
-
-        for (y, row) in body.iter().enumerate() {
-            let border_found = row.iter().any(|t| t.is_border_element());
-            if border_found {
-                if y < amount {
-                    amount = y;
-                }
-                break;
-            }
-        }
-
-        for _ in 0..amount {
-            Self::remove_row_top(body);
-        }
-    }
-
-    fn trim_bottom(body: &mut ParsedBoard) {
-        Self::reverse_rows(body);
-        Self::trim_top(body);
-        Self::reverse_rows(body);
-    }
-
-    fn reverse_rows(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-        body.reverse();
-    }
-
-    fn reverse_columns(body: &mut ParsedBoard) {
-        assert_width_normalized(body);
-        for row in body {
-            row.reverse();
-        }
-    }
-
-    fn add_rows(body: &mut ParsedBoard, edge: HorizontalEdge, count: usize) {
-        for _ in 0..count {
-            match edge {
-                HorizontalEdge::Top => Self::add_row_top(body),
-                HorizontalEdge::Bottom => Self::add_row_bottom(body),
-            }
-        }
+        count
     }
 
     /// Removing more rows than board has removes all of them.
-    fn remove_rows(body: &mut ParsedBoard, edge: HorizontalEdge, count: usize) {
-        for _ in 0..count.min(Self::height(body)) {
-            match edge {
-                HorizontalEdge::Top => Self::remove_row_top(body),
-                HorizontalEdge::Bottom => Self::remove_row_bottom(body),
-            }
+    fn remove_rows(body: &mut ParsedBoard, edge: HorizontalEdge, count: usize) -> usize {
+        let count = count.min(Self::height(body));
+        if count == 0 {
+            return 0;
         }
+        match edge {
+            HorizontalEdge::Top => Self::remove_rows_top(body, count),
+            HorizontalEdge::Bottom => Self::remove_rows_bottom(body, count),
+        }
+        count
     }
 
-    fn add_columns(body: &mut ParsedBoard, edge: VerticalEdge, count: usize) {
-        for _ in 0..count {
-            match edge {
-                VerticalEdge::Left => Self::add_column_left(body),
-                VerticalEdge::Right => Self::add_column_right(body),
-            }
+    fn add_columns(body: &mut ParsedBoard, edge: VerticalEdge, count: usize) -> usize {
+        if Self::height(body) == 0 || count == 0 {
+            return 0;
         }
+        match edge {
+            VerticalEdge::Left => Self::add_columns_left(body, count),
+            VerticalEdge::Right => Self::add_columns_right(body, count),
+        }
+        count
     }
 
     /// Removing more columns than board has removes all of them, leaving rows of zero length.
     /// [GameBoard](crate::GameBoard) collapses those into the empty board.
-    fn remove_columns(body: &mut ParsedBoard, edge: VerticalEdge, count: usize) {
-        for _ in 0..count.min(Self::width(body)) {
-            match edge {
-                VerticalEdge::Left => Self::remove_column_left(body),
-                VerticalEdge::Right => Self::remove_column_right(body),
-            }
+    fn remove_columns(body: &mut ParsedBoard, edge: VerticalEdge, count: usize) -> usize {
+        let count = count.min(Self::width(body));
+        if count == 0 {
+            return 0;
         }
+        match edge {
+            VerticalEdge::Left => Self::remove_columns_left(body, count),
+            VerticalEdge::Right => Self::remove_columns_right(body, count),
+        }
+        count
+    }
+
+    fn crop(body: &mut ParsedBoard, source: BoardRect) {
+        let (extra_left, extra_top) = best_crop_offset(Self::TESSELLATION, source);
+        *body = copied_rect(body, source, extra_left, extra_top);
     }
 
     fn trim(body: &mut ParsedBoard) {
-        Self::trim_top(body);
-        Self::trim_bottom(body);
-        Self::trim_left(body);
-        Self::trim_right(body);
+        assert_width_normalized(body);
+
+        let mut left = Self::width(body);
+        let mut top = Self::height(body);
+        let mut right = 0;
+        let mut bottom = 0;
+        let mut found = false;
+
+        for (y, row) in body.iter().enumerate() {
+            for (x, tile) in row.iter().enumerate() {
+                if tile.is_border_element() {
+                    found = true;
+                    left = left.min(x);
+                    top = top.min(y);
+                    right = right.max(x);
+                    bottom = bottom.max(y);
+                }
+            }
+        }
+
+        if !found {
+            body.clear();
+            return;
+        }
+
+        Self::crop(
+            body,
+            BoardRect {
+                left,
+                top,
+                width: right - left + 1,
+                height: bottom - top + 1,
+            },
+        );
     }
 }

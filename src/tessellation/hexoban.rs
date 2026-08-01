@@ -1,4 +1,5 @@
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
+use crate::game_board::BoardTransform;
 use crate::{Direction, TileShape};
 
 pub static KNOWN_DIRECTIONS: [Direction; 6] = [
@@ -10,8 +11,39 @@ pub static KNOWN_DIRECTIONS: [Direction; 6] = [
     Direction::SouthWest,
 ];
 pub static TILE_SHAPES: [TileShape; 1] = [TileShape::Hexagon];
+pub const ROTATION_STEP_DEGREES: u16 = 60;
 
 pub const fn tile_shape_from_pos() -> TileShape { TileShape::Hexagon }
+
+/// Odd row shifts require a half-column adjustment, so they are not integer translations.
+pub const fn is_rigid_translation(_dx: i64, dy: i64) -> bool { dy.rem_euclid(2) == 0 }
+
+fn mirror_vertical(x: i64, y: i64) -> (i64, i64) { (-x - y.rem_euclid(2), y) }
+
+fn rotate_clockwise(x: i64, y: i64) -> (i64, i64) {
+    let q = x - (y - y.rem_euclid(2)) / 2;
+    let cube_y = -q - y;
+    let cube_z = y;
+
+    let rotated_x = -cube_z;
+    let rotated_z = -cube_y;
+    let row = rotated_z;
+    let column = rotated_x + (row - row.rem_euclid(2)) / 2;
+    (column, row)
+}
+
+pub fn transformed_raw(transform: BoardTransform, x: i64, y: i64) -> (i64, i64) {
+    match transform {
+        BoardTransform::MirrorHorizontal => (x, -y),
+        BoardTransform::MirrorVertical => mirror_vertical(x, y),
+        BoardTransform::RotateClockwise => rotate_clockwise(x, y),
+        BoardTransform::RotateCounterClockwise => {
+            let (x, y) = mirror_vertical(x, y);
+            let (x, y) = rotate_clockwise(x, y);
+            mirror_vertical(x, y)
+        }
+    }
+}
 
 pub fn neighbor_checked(
     x: usize, y: usize, to: Direction, width: usize, height: usize,
