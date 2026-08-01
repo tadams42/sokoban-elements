@@ -243,6 +243,19 @@ impl StaticBoardAnalysis {
         retv
     }
 
+    /// If pusher was standing on `at`, return all board positions reachable by that pusher without
+    /// pushing any boxes or moving "through" other pushers or walls.
+    ///
+    /// Returns `None` if `at` is off-board coordinate.
+    pub fn pusher_reachable_area(&self, at: Point2D) -> Option<BoardArea> {
+        let is_obstacle = |pos: Point2D| -> bool {
+            self.walls_positions.contains(pos)
+                || self.boxes_positions.contains(pos)
+                || self.pushers_positions.contains(pos)
+        };
+        Self::flood_fill(at, is_obstacle, self.size, self.tessellation)
+    }
+
     /// Corners in playable area.
     ///
     /// ![](../static.files/sokoban-files/img/corners_in_playable_area.png)
