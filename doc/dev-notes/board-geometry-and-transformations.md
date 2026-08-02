@@ -48,8 +48,8 @@ and adds at most one column. Left is an ordinary integer translation; `Bottom` a
 move retained cells. Sokoban never needs perpendicular compensation.
 
 All public editing methods restore the width-normalization invariant. Once an operation empties a
-board, later edge additions cannot grow it back; construct a new board with `GameBoard::new`
-instead.
+board, later edge additions cannot grow it back; `GameBoard::grow` can, because it is not a
+per-edge operation.
 
 ---
 
@@ -350,9 +350,34 @@ consequences worth knowing:
 
 - Removals saturate. `remove_rows(Top, 42)` on a 11-row board removes 11, it is not an error.
   Removing every column removes the rows with it, per the invariant above.
-- An emptied board cannot be grown back. Because `normalize_dimensions()` runs at the end of *each*
-  call, `add_rows` on an empty board produces zero-length rows that are immediately collapsed away,
-  and `add_columns` has no rows to add to. Build a board of a wanted size with `GameBoard::new()`.
+- An emptied board cannot be grown back one edge at a time. Because `normalize_dimensions()` runs at
+  the end of *each* call, `add_rows` on an empty board produces zero-length rows that are
+  immediately collapsed away, and `add_columns` has no rows to add to.
+
+### Growing is the one resize that is not per-edge
+
+`GameBoard::grow(width: NonZeroU16, height: NonZeroU16)` takes each axis to
+`max(current, wanted)`. It never shrinks, so a request below the current size on both axes is a
+no-op, and it is the way back from the empty board.
+
+It is the one resizing operation that takes no edge, and it needs none: it only ever extends
+**Bottom** and **Right**, which "Exact counts, with perpendicular compensation" above establishes
+as dimension-local in every tessellation. So it adds no perpendicular padding line, existing tiles
+keep their `(x, y)`, and —
+like the transform engine (§5) — it needs no `match self.tessellation`. The primitive is the free
+`grown()` in `parser.rs`, alongside `normalize_dimensions()`, deliberately *not* a `BoardResizer`
+method: a four-arm dispatch for a tessellation-independent operation would be a new arm of the
+miswire family for nothing. The empty board needs no special case there either — it has no rows to
+widen, and every row it then gains is built at the wanted width.
+
+`NonZeroU16` caps a request at 65535 and `usize: From<u16>` is guaranteed, so no dimension
+arithmetic here can overflow. The only saturation in play is the one `Size2D::size()` already
+performs on `width * height`.
+
+The discriminating test is `grow_adds_no_padding_and_moves_no_tile_in_any_tessellation`: it asserts
+the exact resulting dimensions and that every pre-existing tile is still at its original
+coordinates, across all four tessellations, for an odd growth on both axes. Reimplementing `grow`
+through Top or Left would pass everything else and fail only that.
 
 ### Cropping is one operation, not four
 
@@ -421,7 +446,8 @@ twice restores the original *content*, not necessarily the original size. A full
 likewise (4 steps for Sokoban/Octoban, 6 for Hexoban/Trioban). Rotation grows the board to the
 rotated bounding box and nothing trims it back — call `trim()` if you want it tight.
 
-Editing is one edge at a time, removals saturate, and an emptied board cannot be grown back.
+Editing is one edge at a time, removals saturate, and an emptied board cannot be grown back by a
+further edge addition — only by `grow()`, which is not a per-edge operation.
 
 Everything keyed to position. This is documented for users under `GameBoard`'s `# Editing game
 boards` section; the detail behind it:

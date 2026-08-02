@@ -58,8 +58,9 @@ unifying them:
 
 - **`src/game_board/`** — traits with default method bodies (`BoardParser`, `BoardPrinter`,
   `BoardResizer`, all in `src/game_board/parser.rs`) plus four unit-struct implementors in
-  `parsing_<tessellation>.rs`. `parsing_sokoban.rs`, `parsing_trioban.rs` and `parsing_octoban.rs` are
-  *empty* impls that inherit every default; only `parsing_hexoban.rs` overrides (and is ~2000 lines,
+  `parsing_<tessellation>.rs`. `parsing_sokoban.rs`, `parsing_trioban.rs` and `parsing_octoban.rs`
+  inherit every default and declare nothing but `BoardResizer`'s `const TESSELLATION`; only
+  `parsing_hexoban.rs` overrides (and is ~2000 lines,
   because hex boards are stored in a dense "internal" form and converted to/from the printed
   "external" form via `HexobanHelper::convert_to_internal` / `convert_to_external`). Shared
   behavior therefore belongs in a trait default in `parser.rs`; Hexoban usually needs a matching
@@ -90,6 +91,11 @@ swaps (`Sokoban`/`Hexoban` and `Trioban`/`Octoban`) are now caught by `tessellat
 is also the only coverage of the dispatch itself — the tests in the four submodules call
 `neighbor_checked()` directly and never go through `Tessellation`.
 
+`BoardResizer::TESSELLATION` is a second arm of the same family: each implementor names its own
+variant in one line, and naming the wrong one compiles and silently applies another tiling's
+padding rule. All four are pinned by
+`game_board::tests::resizer_implementors_identify_their_tessellation`.
+
 ### GameBoard data model and its invariant
 
 `ParsedBoard = Vec<Vec<TileKind>>`, row-major: outer `Vec` is rows (y), inner is columns (x). Origin
@@ -112,11 +118,13 @@ yields nothing. Both clauses together are what make indexing and iteration well 
 
 Enforcement is a funnel at the `GameBoard` boundary, not in the resizer primitives: private
 `GameBoard::normalize_dimensions()` (wrapping `normalize_dimensions` in `parser.rs`) is called by
-`new()`, `parsed()`, `parsed_from_tiles()` and by every mutator — `add_rows()`, `remove_rows()`,
+`parsed()`, `parsed_from_tiles()` and by every mutator — `grow()`, `add_rows()`, `remove_rows()`,
 `add_columns()`, `remove_columns()`, `trim()`, `mirror()`, `rotate()`. **A new
 `&mut self` method must call it**; that is the one way this leaks, and it leaks silently. The
 primitives themselves are left free to produce zero-length rows in intermediate states, since
-`normalize_dimensions()` cleans up after the whole call.
+`normalize_dimensions()` cleans up after the whole call. (`new()` is the one constructor that does
+not call it — it hand-rolls the same collapse, returning empty data whenever either dimension is
+zero.)
 
 Do not confuse it with public `GameBoard::normalize()`, which is a different and *destructive*
 operation: it runs a `StaticBoardAnalysis`, replaces every non-playable tile with floor,
@@ -129,15 +137,33 @@ There is deliberately no `resize(cols_left, cols_right, rows_top, rows_bottom)`.
 removed: with four edges changing in one call, the result depended on the order the four loops
 happened to run in, and some orders collapsed the board to empty while others didn't. The four
 `add_*`/`remove_*` methods take a `HorizontalEdge` (`Top`/`Bottom`, for rows) or a `VerticalEdge`
-(`Left`/`Right`, for columns) plus a `usize` count, so sequencing is the caller's to choose. Two
-consequences worth knowing:
+(`Left`/`Right`, for columns) plus a `usize` count and return the `usize` they actually applied, so
+sequencing is the caller's to choose. Three consequences worth knowing:
 
 - **Removals saturate.** `remove_rows(Top, 42)` on a 11-row board removes 11, it is not an error.
   Removing every column removes the rows with it, per the invariant above.
-- **An emptied board cannot be grown back.** Because `normalize_dimensions()` runs at the end of
-  *each* call,
-  `add_rows` on an empty board produces zero-length rows that are immediately collapsed away, and
-  `add_columns` has no rows to add to. Build a board of a wanted size with `GameBoard::new()`.
+- **A Top or Left edit can change the *perpendicular* dimension.** Only Top and Left shift existing
+  content, so only they can break tile geometry, and the fix is one padding line across the other
+  axis: `add_rows(Top, 1)` on a Trioban or Octoban board also adds a left column, and
+  `add_columns(Left, 1)` also adds a top row. Hexoban needs it on odd Top counts when the retained
+  board spans both row parities. Even counts need nothing, so one batched call differs from N
+  single-line calls — that is deliberate. Bottom and Right never pad. `09ad411` introduced all of
+  this; `doc/dev-notes/board-geometry-and-transformations.md` §6 and §7 are the reference.
+- **An emptied board cannot be grown back one edge at a time.** Because `normalize_dimensions()`
+  runs at the end of *each* call, `add_rows` on an empty board produces zero-length rows that are
+  immediately collapsed away, and `add_columns` has no rows to add to.
+
+`grow(width: NonZeroU16, height: NonZeroU16)` is the way back from the empty board, and the one
+resizing method that is not per-edge. It takes each axis to `max(current, wanted)`, so it never
+shrinks and a call asking for less than the current size on both axes is a no-op. Because it only
+ever extends Bottom and Right — dimension-local in every tessellation, per
+`doc/dev-notes/board-geometry-and-transformations.md` §6 — it needs no `match self.tessellation`
+and adds no perpendicular padding line, so existing tiles keep their `(x, y)`. Its primitive is the
+free `grown()` in `parser.rs`, next to `normalize_dimensions()`, not a `BoardResizer` method: a
+four-arm match for a tessellation-independent operation is exactly the miswire surface `mirror()`
+and `rotate()` avoid. The `usize::MAX` saturation the arguments suggest is unreachable —
+`NonZeroU16` caps a request at 65535 and `usize: From<u16>` is guaranteed — so the only saturation
+in play is the one `Size2D::size()` already does on `width * height`.
 
 `GameBoard` supports `Index`/`IndexMut` for both `(x, y)` and linear `usize`, and `iter()` /
 `for .. in &board` yielding row-major `((x, y), TileKind)` pairs. Tiles are returned by copy

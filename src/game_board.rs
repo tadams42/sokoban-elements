@@ -10,13 +10,14 @@ mod zobrist_hasher;
 
 use std::fmt::{Display, Formatter};
 use std::iter::FusedIterator;
+use std::num::NonZeroU16;
 use std::ops::{Index, IndexMut};
 
 pub use edges::{HorizontalEdge, VerticalEdge};
 pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 pub(crate) use parser::is_board_line;
 use parser::{
-    BoardParser, BoardPrinter, BoardRect, BoardResizer, ParsedBoard, normalize_dimensions,
+    BoardParser, BoardPrinter, BoardRect, BoardResizer, ParsedBoard, grown, normalize_dimensions,
 };
 use parsing_hexoban::HexobanBoardParser;
 use parsing_octoban::OctobanBoardParser;
@@ -244,7 +245,7 @@ impl Display for GameBoardIsPlayable {
 ///
 /// # Editing game boards
 ///
-/// Board transforms invalidate everything keyed to position:
+/// Assume that editing invalidates everything keyed to position:
 ///
 /// - [BoxID](crate::BoxID), [GoalID](crate::GoalID), and [PusherID](crate::PusherID) are reassigned
 ///   by scanning the edited board in row-major order.
@@ -265,19 +266,24 @@ impl Display for GameBoardIsPlayable {
 /// and Octoban, and six for Hexoban and Trioban. Rotation keeps its complete bounding box; call
 /// [trim()](GameBoard::trim()) separately when a tight board is wanted.
 ///
-/// Resizing edits one edge at a time, so callers control operation order. Removals saturate at the
-/// available size. Once editing empties a board it cannot be grown back; construct a new board of
-/// the wanted size with [new()](GameBoard::new()). Additions apply `count` exactly and removals
-/// saturate at the available size. Top resizing may add one left padding column: for every odd
-/// Trioban or Octoban count, and for an odd Hexoban count when the retained board spans both row
-/// parities. An odd Left resize adds one top padding row on Trioban and Octoban. A removal that
-/// empties the board adds no padding. Bottom and Right resizing never adds perpendicular padding.
+/// Resizing edits one edge at a time, so callers control operation order. Additions to a non-empty
+/// board apply `count` exactly, removals saturate at the available size, and all four return how
+/// many lines were applied. Top resizing may add one left padding column: for every odd Trioban or
+/// Octoban count, and for an odd Hexoban count when the retained board spans both row parities. An
+/// odd Left resize adds one top padding row on Trioban and Octoban. A removal that empties the
+/// board adds no padding. Bottom and Right resizing never adds perpendicular padding.
 ///
 /// Each count is one batched shift. Adding two Top rows to Trioban needs no padding, while two
 /// separate one-row calls each add a column. Resize bounding boxes include floor cells and are not
 /// tightened based on content; call [trim()](GameBoard::trim()) explicitly when wanted. Trimming
 /// and normalization crop all four edges together and choose the smallest rigid anchor; if adding
 /// a row or a column gives equal area, they add a column.
+///
+/// Once editing empties a board, the one-edge-at-a-time methods cannot grow it back: there are no
+/// rows to add columns to, and rows added to a board with no columns are of zero length, which is
+/// the empty board again. [grow()](GameBoard::grow()) is the way back. It grows each axis to the
+/// larger of its current and its wanted size, on the Bottom and Right edges only, so it shrinks
+/// nothing, moves no existing tile and adds no padding line.
 ///
 /// # Serde
 ///
@@ -868,14 +874,61 @@ impl GameBoard {
         self.normalize_dimensions();
     }
 
+    /// Grows the board to at least `width` columns and `height` rows, filling with
+    /// [TileKind::Floor](crate::TileKind::Floor).
+    ///
+    /// Each axis is grown independently to the larger of its current and its wanted size, so a
+    /// board is never shrunk: an axis already at or past its wanted size is left alone, and a call
+    /// asking for no growth on either axis is a no-op.
+    ///
+    /// Growth is added to the Bottom and Right edges only. Existing tiles therefore keep their
+    /// `(x, y)`, and no perpendicular padding line is ever added, whatever the
+    /// [Tessellation]. See [Editing game boards](GameBoard#editing-game-boards).
+    ///
+    /// This is also the way back from the empty board, which the one-edge-at-a-time methods cannot
+    /// grow.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use std::num::NonZeroU16;
+    ///
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), std::num::TryFromIntError> {
+    /// let mut board = GameBoard::new(3, 2, Tessellation::Sokoban);
+    ///
+    /// board.grow(NonZeroU16::try_from(5)?, NonZeroU16::try_from(1)?);
+    ///
+    /// // width grew, height was already past the wanted one and stayed
+    /// assert_eq!(board.width(), 5);
+    /// assert_eq!(board.height(), 2);
+    ///
+    /// // editing can empty a board, and growing is the way back
+    /// board.remove_columns(VerticalEdge::Left, 42);
+    /// assert_eq!(board.size(), Size2D::new(0, 0));
+    ///
+    /// board.grow(NonZeroU16::try_from(4)?, NonZeroU16::try_from(3)?);
+    /// assert_eq!(board.size(), Size2D::new(4, 3));
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn grow(&mut self, width: NonZeroU16, height: NonZeroU16) {
+        let target_width = self.width().max(usize::from(width.get()));
+        let target_height = self.height().max(usize::from(height.get()));
+
+        grown(&mut self.data, target_width, target_height);
+        self.normalize_dimensions();
+    }
+
     /// Adds `count` rows of [TileKind::Floor](crate::TileKind::Floor) to given board edge.
     ///
     /// Returns `count` when the board is non-empty. A Top addition may also add one left padding
     /// column to preserve tile geometry. See [Editing game boards](GameBoard#editing-game-boards).
     ///
     /// Does nothing to the empty board: a board with no columns can only grow rows of zero length,
-    /// and a board with no columns is the empty board. Construct a board of wanted size with
-    /// [new()](GameBoard::new()) instead.
+    /// and a board with no columns is the empty board. Grow the empty board with
+    /// [grow()](GameBoard::grow()) instead.
     ///
     /// # Examples
     ///
@@ -938,8 +991,8 @@ impl GameBoard {
     /// adds one top padding row to preserve tile geometry. See
     /// [Editing game boards](GameBoard#editing-game-boards).
     ///
-    /// Does nothing to the empty board, which has no rows to add columns to. Construct a board of
-    /// wanted size with [new()](GameBoard::new()) instead.
+    /// Does nothing to the empty board, which has no rows to add columns to. Grow the empty board
+    /// with [grow()](GameBoard::grow()) instead.
     ///
     /// # Examples
     ///
@@ -2097,8 +2150,8 @@ mod tests {
     /// grown by the next: there are no rows to add columns to, and rows added to a board with no
     /// columns are of zero length, which is the empty board again.
     ///
-    /// This is the trade for editing one edge at a time. Build a board of wanted size with
-    /// [GameBoard::new()] instead.
+    /// This is the trade for editing one edge at a time. [GameBoard::grow()] is the way back, see
+    /// `when_board_is_emptied_by_editing_grow_brings_it_back`.
     #[test]
     fn when_board_is_emptied_by_editing_it_cannot_be_grown_back() -> Result<(), BoardSyntaxError> {
         let mut board = board()?;
@@ -2113,6 +2166,71 @@ mod tests {
         assert_empty(&board);
 
         Ok(())
+    }
+
+    #[test]
+    fn when_board_is_emptied_by_editing_grow_brings_it_back() -> Result<(), BoardSyntaxError> {
+        let mut board = board()?;
+
+        board.remove_columns(VerticalEdge::Right, 20);
+        assert_empty(&board);
+
+        board.grow(NonZeroU16::new(4).unwrap(), NonZeroU16::new(3).unwrap());
+
+        assert_eq!(board.size(), Size2D::new(4, 3));
+        assert_invariant(&board);
+        assert!(board.iter().all(|(_, tile)| tile == TileKind::Floor));
+
+        Ok(())
+    }
+
+    #[test]
+    fn grow_never_shrinks_a_board() {
+        let mut board = GameBoard::new(5, 4, Tessellation::Sokoban);
+
+        // both axes are already past the wanted size, so nothing happens
+        board.grow(NonZeroU16::new(2).unwrap(), NonZeroU16::new(1).unwrap());
+        assert_eq!(board.size(), Size2D::new(5, 4));
+
+        // each axis grows on its own; the one that is big enough is left alone
+        board.grow(NonZeroU16::new(9).unwrap(), NonZeroU16::new(1).unwrap());
+        assert_eq!(board.size(), Size2D::new(9, 4));
+
+        board.grow(NonZeroU16::new(1).unwrap(), NonZeroU16::new(7).unwrap());
+        assert_eq!(board.size(), Size2D::new(9, 7));
+
+        assert_invariant(&board);
+    }
+
+    /// Growth goes to the Bottom and Right edges, which are dimension-local in every tessellation.
+    /// Reimplementing it through Top or Left would pass every other test here while silently
+    /// adding a perpendicular padding line and moving every tile.
+    #[test]
+    fn grow_adds_no_padding_and_moves_no_tile_in_any_tessellation() {
+        for tessellation in ALL_TESSELLATIONS {
+            let mut board = GameBoard::new(3, 3, tessellation);
+            board[(0, 0)] = TileKind::Wall;
+            board[(2, 1)] = TileKind::Box;
+            board[(1, 2)] = TileKind::Pusher;
+
+            let before: Vec<((usize, usize), TileKind)> = board.iter().collect();
+
+            // odd growth on both axes: exactly what a Top or Left edit would have to compensate
+            board.grow(NonZeroU16::new(6).unwrap(), NonZeroU16::new(4).unwrap());
+
+            assert_eq!(
+                board.size(),
+                Size2D::new(6, 4),
+                "{tessellation:?} did not grow to the wanted size"
+            );
+            for (position, tile) in before {
+                assert_eq!(
+                    board[position], tile,
+                    "{tessellation:?} moved the tile at {position:?}"
+                );
+            }
+            assert_invariant(&board);
+        }
     }
 
     #[test]

@@ -120,6 +120,27 @@ pub(crate) fn normalize_dimensions(body: &mut ParsedBoard) {
     }
 }
 
+/// Extends board data to at least `width` columns and `height` rows with
+/// [TileKind::Floor](crate::TileKind::Floor).
+///
+/// Callers pass targets already maximized against the current size, so rows are never truncated.
+/// The empty board is grown too: it has no rows to widen, and every row it then gains is built at
+/// the wanted width.
+///
+/// This needs no [BoardResizer] and no [Tessellation] dispatch. Only the Top and Left edges shift
+/// existing content, so only they can break tile geometry; growing right and down is
+/// dimension-local in every tessellation and never needs a perpendicular padding line.
+pub(crate) fn grown(body: &mut ParsedBoard, width: usize, height: usize) {
+    assert_width_normalized(body);
+
+    for row in body.iter_mut() {
+        row.resize(width, TileKind::Floor);
+    }
+
+    let missing_rows = height.saturating_sub(body.len());
+    body.extend(std::iter::repeat_n(vec![TileKind::Floor; width], missing_rows));
+}
+
 pub trait BoardParser {
     fn parse(board: &str) -> Result<ParsedBoard, BoardSyntaxError> {
         if is_blank(board) {
