@@ -119,7 +119,7 @@ yields nothing. Both clauses together are what make indexing and iteration well 
 Enforcement is a funnel at the `GameBoard` boundary, not in the resizer primitives: private
 `GameBoard::normalize_dimensions()` (wrapping `normalize_dimensions` in `parser.rs`) is called by
 `parsed()`, `parsed_from_tiles()` and by every mutator — `grow()`, `add_rows()`, `remove_rows()`,
-`add_columns()`, `remove_columns()`, `trim()`, `mirror()`, `rotate()`. **A new
+`add_columns()`, `remove_columns()`, `trim()`, `mirror()`, `rotate()`, `enclose()`. **A new
 `&mut self` method must call it**; that is the one way this leaks, and it leaks silently. The
 primitives themselves are left free to produce zero-length rows in intermediate states, since
 `normalize_dimensions()` cleans up after the whole call. (`new()` is the one constructor that does
@@ -166,8 +166,8 @@ sequencing is the caller's to choose. Three consequences worth knowing:
   runs at the end of *each* call, `add_rows` on an empty board produces zero-length rows that are
   immediately collapsed away, and `add_columns` has no rows to add to.
 
-`grow(width: NonZeroU16, height: NonZeroU16)` is the way back from the empty board, and the one
-resizing method that is not per-edge. It takes each axis to `max(current, wanted)`, so it never
+`grow(width: NonZeroU16, height: NonZeroU16)` is the way back from the empty board, and one of the
+two resizing methods that are not per-edge. It takes each axis to `max(current, wanted)`, so it never
 shrinks and a call asking for less than the current size on both axes is a no-op. Because it only
 ever extends Bottom and Right — dimension-local in every tessellation, per
 `doc/dev-notes/board-geometry-and-transformations.md` §6 — it needs no `match self.tessellation`
@@ -177,6 +177,26 @@ four-arm match for a tessellation-independent operation is exactly the miswire s
 and `rotate()` avoid. The `usize::MAX` saturation the arguments suggest is unreachable —
 `NonZeroU16` caps a request at 65535 and `usize: From<u16>` is guaranteed — so the only saturation
 in play is the one `Size2D::size()` already does on `width * height`.
+
+`enclose()` is the other non-per-edge one, and it is where "is this board closed?" is answered.
+`StaticBoardAnalysis::flood_fill()` stops at walls **and at the board edge**, so the play area is
+always confined by the two together; a board is closed exactly when the edge is doing none of that
+work, which is what the new `StaticBoardAnalysis::is_playable_area_confined()` reports. So enclosing
+needs no inward wall reconstruction — every on-board position beside the play area and not in it is
+already a wall, because that is why the flood stopped there. `enclose()` therefore only has to make
+room: grow one line on each edge the play area's bounding box touches, then turn every
+`is_empty_floor()` tile on the resulting outer edge into a wall. Three things that are deliberate:
+
+- **The growth order is fixed: Bottom, Right, Top, Left.** Only Top and Left shift content and may
+  add a perpendicular padding line, so a board leaking both would otherwise get different dimensions
+  depending on order — the same order-dependence that removed `resize()`. Pinned by
+  `game_board::tests::enclose_is_deterministic_when_two_edges_leak`.
+- **Walling the outer edge afterwards is what makes it a single pass.** Every added line is floor,
+  and so is any perpendicular padding line, so nothing has to track where those landed. Growth only
+  moves content *away* from an edge, so an untouched edge stays untouched.
+- It over-reaches slightly: dead floor on an edge that was *not* grown becomes wall too. That floor
+  is outside the play area so the puzzle is unchanged, and an already-closed board returns early, so
+  `enclose()` is idempotent.
 
 `GameBoard` supports `Index`/`IndexMut` for both `(x, y)` and linear `usize`, and `iter()` /
 `for .. in &board` yielding row-major `((x, y), TileKind)` pairs. Tiles are returned by copy

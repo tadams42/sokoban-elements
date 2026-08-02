@@ -31,8 +31,9 @@ backed by one coordinate-transform engine. Resizing is ultimately exact and batc
 rounded to a period: Trioban and Octoban preserve geometry during odd Top or Left shifts by adding
 one perpendicular padding line, while Hexoban Top shifts use a specialized internal odd-r reindex.
 `trim()` and `normalize()` crop all four edges in one operation so that compensation is chosen once
-from the original rectangle. Public docs warn that all board editing invalidates positional IDs,
-Sokoban+, saved games, and Zobrist hashes.
+from the original rectangle. `enclose()` goes the other way, growing the edges the play area reaches
+and then walling them, and it is the only operation that makes a board *closed*. Public docs warn
+that all board editing invalidates positional IDs, Sokoban+, saved games, and Zobrist hashes.
 
 For a non-empty Trioban or Octoban board:
 
@@ -403,6 +404,35 @@ This had to become a single operation. Once an odd Top or Left removal can add a
 line, counts computed before the first edit go stale and the result depends on the order the four
 edges are processed in.
 
+### Enclosing grows edges, and its order is pinned
+
+`enclose()` is the inverse direction and answers a different question. `flood_fill()` stops at walls
+**and at the board edge**, so the play area is always confined by the two together; a board is
+*closed* exactly when the edge is doing none of that work
+(`StaticBoardAnalysis::is_playable_area_confined()`). Nothing has to be reconstructed inward — every
+on-board position beside the play area and not in it is already a wall, because that is why the flood
+stopped there. So enclosing only has to make room:
+
+1. grow one line on each edge the play area's bounding box touches, then
+2. turn every `TileKind::is_empty_floor()` tile on the resulting outer edge into a wall.
+
+Step 2 is what keeps it a single pass with no offset arithmetic: every line added in step 1 is floor,
+and so is any perpendicular padding line Top or Left brought with it, so walling the outer edge seals
+all of them without tracking where they landed. Growth only ever moves content *away* from an edge,
+so an edge the play area did not touch is still untouched afterwards, and any non-floor tile
+surviving on such an edge is dead content the play area cannot reach.
+
+Unlike cropping, this one **is** processed edge by edge, so the order is fixed: **Bottom, Right, Top,
+Left**. Bottom and Right never shift content and never add a padding line (§6), so doing them first
+leaves the Top/Left padding decision to be made once on the final geometry. A board leaking both Top
+and Left would otherwise land on different dimensions depending on order — the same order-dependence
+that removed `resize()`. `game_board::tests::enclose_is_deterministic_when_two_edges_leak` pins the
+resulting sizes for Sokoban, Trioban and Octoban.
+
+Two consequences worth knowing: an already-closed board returns early, so `enclose()` is idempotent;
+and dead floor on an edge that was not grown becomes wall as well, which is outside the play area and
+so leaves the puzzle unchanged. The result is not tightened — follow with `trim()` or `normalize()`.
+
 ---
 
 ## 7. Hexoban's half-column freedom
@@ -691,7 +721,9 @@ normalization; and text and serde round trips after dimension-changing edits.
 - **`rem_euclid` / `div_euclid`, never `%` and `/`,** in the raw maps. They operate on negative
   coordinates, and Rust's `%` and `/` truncate toward zero.
 - **Every `&mut self` method on `GameBoard` must call `normalize_dimensions()`.** It is the one way
-  the width-normalization invariant leaks, and it leaks silently.
+  the width-normalization invariant leaks, and it leaks silently. `enclose()` is the newest one that
+  has to. The exception is an early return that mutates nothing — `normalize()` and `enclose()` both
+  bail out on a board with no play area, and there the invariant already holds.
 - **The `match self` arms in `src/tessellation.rs` are easy to miswire** — all four have the same
   shape and the module names echo the variant names. Commit `1e3874d` fixed exactly that.
   `tessellation::tests` is the only coverage of the dispatch itself.

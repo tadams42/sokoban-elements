@@ -285,6 +285,12 @@ impl Display for GameBoardIsPlayable {
 /// larger of its current and its wanted size, on the Bottom and Right edges only, so it shrinks
 /// nothing, moves no existing tile and adds no padding line.
 ///
+/// [grow()](GameBoard::grow()) and [enclose()](GameBoard::enclose()) are the two resizing methods
+/// that are not per-edge, because neither takes an edge to work on: `grow()` is told a size, and
+/// `enclose()` derives the edges it must grow from where the play area reaches. `enclose()` walls
+/// the play area in, so it is the operation that makes a board "closed";
+/// [normalize()](GameBoard::normalize()) does not, and the two compose in that order.
+///
 /// # Serde
 ///
 /// With the `serde` feature, `GameBoard` is a two field map of the printed board and the
@@ -1079,6 +1085,123 @@ impl GameBoard {
         self.normalize_dimensions();
     }
 
+    /// Surrounds the play area with walls, growing the board where there is no room for them.
+    ///
+    /// [StaticBoardAnalysis::flood_fill()](crate::StaticBoardAnalysis::flood_fill()) stops at walls
+    /// and at the board edge, so the play area is *always* confined by the two together. A board is
+    /// "closed" exactly when the edge is not doing any of that work, which is what
+    /// [StaticBoardAnalysis::is_playable_area_confined()](crate::StaticBoardAnalysis::is_playable_area_confined())
+    /// reports and what this method establishes. There is no need to reconstruct anything inward:
+    /// every on-board position next to the play area and not in it is already a wall, because that
+    /// is why the flood stopped there.
+    ///
+    /// One row or column is added to each edge the play area reaches, and then every
+    /// [empty floor](crate::TileKind::is_empty_floor()) tile on the resulting outer edge becomes a
+    /// [Wall](crate::TileKind::Wall). Edges are grown Bottom, Right, Top, Left, because only Top
+    /// and Left shift content and may add a perpendicular padding line - see
+    /// [Editing game boards](GameBoard#editing-game-boards). Those padding lines are floor too, so
+    /// walling the outer edge afterwards seals them without tracking where they landed.
+    ///
+    /// Nothing is overwritten but floor, so no piece, goal or wall is ever lost. Two consequences:
+    ///
+    /// - Dead floor on an edge that was *not* grown becomes wall as well. It lies outside the play
+    ///   area, so the puzzle is unchanged, and it only happens on a board that was leaking
+    ///   somewhere - an already closed board is left exactly as it is, which makes this method
+    ///   idempotent.
+    /// - The result is not tightened. Follow with [trim()](Self::trim()) or
+    ///   [normalize()](Self::normalize()) when a tight board is wanted.
+    ///
+    /// A board with no [Pusher] has no play area to enclose and is left untouched, as is the empty
+    /// board.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), BoardSyntaxError> {
+    /// // The pusher can walk off the top of this board, so the top is not a wall's job yet.
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#-@-#",
+    ///     "#####",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let mut board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
+    /// board.enclose()?;
+    ///
+    /// #[rustfmt::skip]
+    /// let enclosed = [
+    ///     "#####",
+    ///     "#-@-#",
+    ///     "#####",
+    /// ]
+    /// .join("\n");
+    ///
+    /// assert_eq!(board.printed(true), enclosed);
+    ///
+    /// // Enclosing an already closed board changes nothing.
+    /// board.enclose()?;
+    /// assert_eq!(board.printed(true), enclosed);
+    /// #     Ok(())
+    /// # }
+    /// ```
+    pub fn enclose(&mut self) -> Result<(), BoardSyntaxError> {
+        let analysis = StaticBoardAnalysis::new(
+            self.iter().map(|(_, t)| t),
+            self.size(),
+            self.tessellation,
+            None,
+        )?;
+
+        // No play area means nothing to enclose: a board with no pusher, or the empty board.
+        let Some((top_left, bottom_right)) = analysis.playable_area().bounds() else {
+            return Ok(());
+        };
+
+        // The bounding box of the play area touches an edge exactly when some playable position
+        // lies on it.
+        let touches_top = top_left.y == 0;
+        let touches_left = top_left.x == 0;
+        let touches_bottom = bottom_right.y.saturating_add(1) >= self.height();
+        let touches_right = bottom_right.x.saturating_add(1) >= self.width();
+
+        if !(touches_top || touches_bottom || touches_left || touches_right) {
+            return Ok(());
+        }
+
+        if touches_bottom {
+            self.add_rows(HorizontalEdge::Bottom, 1);
+        }
+        if touches_right {
+            self.add_columns(VerticalEdge::Right, 1);
+        }
+        if touches_top {
+            self.add_rows(HorizontalEdge::Top, 1);
+        }
+        if touches_left {
+            self.add_columns(VerticalEdge::Left, 1);
+        }
+
+        let (width, height) = (self.width(), self.height());
+        for y in 0..height {
+            for x in 0..width {
+                let is_outer_edge = x == 0
+                    || y == 0
+                    || x.saturating_add(1) == width
+                    || y.saturating_add(1) == height;
+                if is_outer_edge && self[(x, y)].is_empty_floor() {
+                    self[(x, y)] = TileKind::Wall;
+                }
+            }
+        }
+
+        self.normalize_dimensions();
+
+        Ok(())
+    }
+
     /// All non-playable tiles are replaced by floors and missing walls around play area are
     /// reconstructed.
     ///
@@ -1088,7 +1211,8 @@ impl GameBoard {
     ///
     /// This does **not** make a board closed. A play area that reaches the board edge is confined
     /// there by the edge itself rather than by a wall, and those edge tiles are kept as they are -
-    /// no wall is invented around them.
+    /// no wall is invented around them. [enclose()](Self::enclose()) is the operation that makes
+    /// room and walls them, and the two compose: `board.enclose()?; board.normalize()?;`.
     ///
     /// A board with no [Pusher] has no play area to normalize around, and is left untouched. Ask
     /// [is_playable()](Self::is_playable()) beforehand if that matters to the caller.
@@ -2526,6 +2650,152 @@ mod tests {
                 .collect();
             assert_eq!(after, before, "{tessellation:?}");
         }
+
+        Ok(())
+    }
+
+    fn analysis_of(board: &GameBoard) -> Result<StaticBoardAnalysis, BoardSyntaxError> {
+        StaticBoardAnalysis::new(
+            board.iter().map(|(_, t)| t),
+            board.size(),
+            board.tessellation(),
+            None,
+        )
+    }
+
+    #[test]
+    fn enclose_confines_the_playable_area() -> Result<(), BoardSyntaxError> {
+        // No walls at all: the play area is the whole board and every edge leaks.
+        let mut board = GameBoard::parsed("-@-", Tessellation::Sokoban)?;
+        board.enclose()?;
+
+        let expected = indoc! {"#####
+                                #-@-#
+                                #####"};
+        assert_eq!(board.printed(true), expected);
+        assert!(analysis_of(&board)?.is_playable_area_confined());
+
+        // A single tile grows into the centre of a 3x3.
+        let mut board = GameBoard::parsed("@", Tessellation::Sokoban)?;
+        board.enclose()?;
+        assert_eq!(
+            board.printed(true),
+            indoc! {"###
+                                                 #@#
+                                                 ###"}
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn enclose_is_a_no_op_on_a_closed_board() -> Result<(), BoardSyntaxError> {
+        let source = indoc! {"#####
+                              #@$.#
+                              #####"};
+
+        let mut board = GameBoard::parsed(source, Tessellation::Sokoban)?;
+        assert!(analysis_of(&board)?.is_playable_area_confined());
+
+        board.enclose()?;
+        assert_eq!(board.printed(true), source);
+
+        Ok(())
+    }
+
+    #[test]
+    fn enclose_is_idempotent() -> Result<(), BoardSyntaxError> {
+        for tessellation in ALL_TESSELLATIONS {
+            let mut once = GameBoard::new(3, 3, tessellation);
+            once[(1, 1)] = TileKind::Pusher;
+            once[(2, 1)] = TileKind::Box;
+            once.enclose()?;
+
+            let mut twice = once.clone();
+            twice.enclose()?;
+
+            assert_eq!(twice, once, "{tessellation:?}");
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_board_has_no_pusher_enclose_leaves_it_alone() -> Result<(), BoardSyntaxError> {
+        let mut board = GameBoard::parsed("-$.-", Tessellation::Sokoban)?;
+        board.enclose()?;
+        assert_eq!(board.printed(true), "-$.-");
+
+        for tessellation in ALL_TESSELLATIONS {
+            let mut board = GameBoard::new(0, 0, tessellation);
+            board.enclose()?;
+            assert_empty(&board);
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn enclose_confines_every_tessellation_without_losing_content() -> Result<(), BoardSyntaxError>
+    {
+        for tessellation in ALL_TESSELLATIONS {
+            // All floor except the pieces, so the play area covers the board and leaks everywhere.
+            let mut board = GameBoard::new(3, 3, tessellation);
+            board[(1, 1)] = TileKind::Pusher;
+            board[(2, 1)] = TileKind::Box;
+            board[(1, 2)] = TileKind::Goal;
+
+            assert!(!analysis_of(&board)?.is_playable_area_confined(), "{tessellation:?}");
+
+            board.enclose()?;
+
+            assert!(analysis_of(&board)?.is_playable_area_confined(), "{tessellation:?}");
+            assert_eq!(board.pushers_count(), 1, "{tessellation:?}");
+            assert_eq!(board.boxes_count(), 1, "{tessellation:?}");
+            assert_eq!(board.goals_count(), 1, "{tessellation:?}");
+            assert_invariant(&board);
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn enclose_is_deterministic_when_two_edges_leak() -> Result<(), BoardSyntaxError> {
+        // Walled on Bottom and Right, open on Top and Left - the two edges whose growth may add a
+        // perpendicular padding line. The sizes below pin the Bottom, Right, Top, Left order.
+        let source = indoc! {"@-#
+                              --#
+                              ###"};
+
+        for (tessellation, expected) in [
+            (Tessellation::Sokoban, Size2D::new(4, 4)),
+            (Tessellation::Trioban, Size2D::new(5, 5)),
+            (Tessellation::Octoban, Size2D::new(5, 5)),
+        ] {
+            let mut board = GameBoard::parsed(source, tessellation)?;
+            board.enclose()?;
+
+            assert_eq!(board.size(), expected, "{tessellation:?}");
+            assert!(analysis_of(&board)?.is_playable_area_confined(), "{tessellation:?}");
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn enclose_then_normalize_yields_a_closed_normalized_board() -> Result<(), BoardSyntaxError> {
+        let mut board = GameBoard::parsed("-@-$-.-", Tessellation::Sokoban)?;
+
+        board.enclose()?;
+        board.normalize()?;
+
+        assert!(analysis_of(&board)?.is_playable_area_confined());
+        assert_eq!(
+            board.printed(true),
+            indoc! {"#########
+                                                 #-@-$-.-#
+                                                 #########"}
+        );
 
         Ok(())
     }

@@ -243,6 +243,28 @@ impl StaticBoardAnalysis {
         retv
     }
 
+    /// Is the [playable_area()](Self::playable_area()) confined by walls alone?
+    ///
+    /// `true` when no playable position lies on the board's outer edge. This is what "closed board"
+    /// means, and it is the only thing it can mean: [flood_fill()](Self::flood_fill()) stops at
+    /// walls and at the board edge, so the play area is *always* confined by walls together with
+    /// the edge. A board is closed exactly when the edge is not doing any of that work.
+    ///
+    /// A board with no [Pusher] has no play area at all and is vacuously confined, as is the empty
+    /// board.
+    ///
+    /// See also: [GameBoard::enclose()](crate::GameBoard::enclose())
+    pub fn is_playable_area_confined(&self) -> bool {
+        let Some((top_left, bottom_right)) = self.playable_area().bounds() else {
+            return true;
+        };
+
+        top_left.x > 0
+            && top_left.y > 0
+            && bottom_right.x.saturating_add(1) < self.size.width
+            && bottom_right.y.saturating_add(1) < self.size.height
+    }
+
     /// If pusher was standing on `at`, return all board positions reachable by that pusher without
     /// pushing any boxes or moving "through" other pushers or walls.
     ///
