@@ -535,7 +535,7 @@ impl GameBoard {
     pub fn is_blank(&self) -> bool {
         self.data
             .iter()
-            .all(|row| row.iter().all(|tile| *tile == TileKind::Floor))
+            .all(|row| row.iter().all(TileKind::is_empty_floor))
     }
 
     /// Validates that this board is a puzzle that can be played at all.
@@ -1059,9 +1059,16 @@ impl GameBoard {
 
     /// Removes "outer" floor-only rows and columns in one geometry-preserving crop.
     ///
+    /// A tile is retained when it is not
+    /// [empty floor](crate::TileKind::is_empty_floor()) - walls, boxes, goals and pushers all
+    /// count, so a goal-only or pusher-only edge line survives trimming.
+    ///
     /// The result is the smallest rigidly anchored rectangle. It may retain one padding row or
     /// column when the tight rectangle would change tile geometry. See
     /// [Editing game boards](GameBoard#editing-game-boards).
+    ///
+    /// Trimming leaves the [empty board](Self::new()) exactly when there is nothing to retain,
+    /// which is what [is_blank()](Self::is_blank()) reports.
     pub fn trim(&mut self) {
         match self.tessellation {
             Tessellation::Sokoban => SokobanBoardParser::trim(&mut self.data),
@@ -2253,10 +2260,50 @@ mod tests {
     }
 
     #[test]
-    fn when_board_has_no_border_elements_trim_empties_it() -> Result<(), BoardSyntaxError> {
+    fn when_board_is_all_floor_trim_empties_it() -> Result<(), BoardSyntaxError> {
         let mut board = GameBoard::parsed("---", Tessellation::Sokoban)?;
+        assert!(board.is_blank());
+
         board.trim();
         assert_empty(&board);
+
+        Ok(())
+    }
+
+    #[test]
+    fn trim_keeps_goal_only_and_pusher_only_edge_lines() -> Result<(), BoardSyntaxError> {
+        // Every one of these is the whole board, so nothing may be cropped.
+        for source in ["@--#", ".--#", "#--@", "#--.", "@", ".", "$", "*", "+"] {
+            let mut board = GameBoard::parsed(source, Tessellation::Sokoban)?;
+            board.trim();
+            assert_eq!(board.printed(true), source, "{source}");
+        }
+
+        let source = indoc! {"--.--
+                              -----
+                              -###-
+                              -----"};
+        let result = indoc! {"-.-
+                              ---
+                              ###"};
+        let mut board = GameBoard::parsed(source, Tessellation::Sokoban)?;
+        board.trim();
+        assert_eq!(board.printed(true), result);
+
+        Ok(())
+    }
+
+    #[test]
+    fn trim_empties_exactly_the_boards_that_are_blank() -> Result<(), BoardSyntaxError> {
+        // The goal-only and pusher-only cases are the ones that used to be emptied despite not
+        // being blank.
+        for source in ["---", "-\n-\n-", "@", ".", "+", "@--#", ".--#", "-#-"] {
+            let mut board = GameBoard::parsed(source, Tessellation::Sokoban)?;
+            let was_blank = board.is_blank();
+
+            board.trim();
+            assert_eq!(board.width() == 0, was_blank, "{source}");
+        }
 
         Ok(())
     }
@@ -2958,9 +3005,11 @@ mod tests {
             board[(2, 2)] = TileKind::Wall;
             board[(3, 2)] = TileKind::Box;
             board[(2, 3)] = TileKind::BoxOnGoal;
+            board[(4, 3)] = TileKind::Goal;
+            board[(3, 4)] = TileKind::Pusher;
             let before: Vec<_> = board
                 .iter()
-                .filter(|(_, tile)| tile.is_border_element())
+                .filter(|(_, tile)| !tile.is_empty_floor())
                 .map(|((x, y), tile)| (tile, tessellation.tile_shape_from_pos(x, y)))
                 .collect();
 
@@ -2968,7 +3017,7 @@ mod tests {
 
             let after: Vec<_> = board
                 .iter()
-                .filter(|(_, tile)| tile.is_border_element())
+                .filter(|(_, tile)| !tile.is_empty_floor())
                 .map(|((x, y), tile)| (tile, tessellation.tile_shape_from_pos(x, y)))
                 .collect();
             assert_eq!(after, before, "{tessellation:?}");
@@ -3217,6 +3266,22 @@ mod tests {
         assert_eq!(board.size(), Size2D::new(4, 2));
         assert_eq!(board[(1, 0)], TileKind::Wall);
         assert_eq!(board[(2, 1)], TileKind::BoxOnGoal);
+    }
+
+    #[test]
+    fn hexoban_trim_anchors_on_goals_and_pushers_too() {
+        // Same coordinates as `hexoban_trim_combines_horizontal_and_vertical_cropping`, with
+        // tile kinds that are neither wall nor box. The crop is computed from positions and row
+        // parity alone and never looks at tile kinds, so the geometry must come out identical.
+        let mut board = GameBoard::new(6, 5, Tessellation::Hexoban);
+        board[(1, 1)] = TileKind::Goal;
+        board[(3, 2)] = TileKind::Pusher;
+
+        board.trim();
+
+        assert_eq!(board.size(), Size2D::new(4, 2));
+        assert_eq!(board[(1, 0)], TileKind::Goal);
+        assert_eq!(board[(2, 1)], TileKind::Pusher);
     }
 
     #[test]

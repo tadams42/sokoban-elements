@@ -261,7 +261,7 @@ impl HexobanHelper {
 
         for row in (row_parity % 2..height).step_by(2) {
             for (col, tile) in body[row].iter().enumerate() {
-                if *tile != TileKind::Floor {
+                if !tile.is_empty_floor() {
                     cell_found = true;
                     if col > x || (col >= x && row > y) {
                         x = col;
@@ -312,7 +312,7 @@ impl HexobanHelper {
                     break;
                 }
 
-                if body[row][column] != TileKind::Floor {
+                if !body[row][column].is_empty_floor() {
                     x = column;
                     y = row;
                     non_floor_found = true;
@@ -352,19 +352,19 @@ impl HexobanHelper {
                 is_cell_for_layout = false;
             } else {
                 // Cell is part of layout, it must be empty
-                layout_ok = cell == TileKind::Floor;
+                layout_ok = cell.is_empty_floor();
                 is_cell_for_layout = true;
             }
         } else {
             // odd rows
             if x == 0 {
                 // row start half hexes are always layout cells
-                layout_ok = cell == TileKind::Floor;
+                layout_ok = cell.is_empty_floor();
                 is_cell_for_layout = true;
             } else if x_parity == odd_row_x_parity {
                 is_cell_for_layout = false;
             } else {
-                layout_ok = cell == TileKind::Floor;
+                layout_ok = cell.is_empty_floor();
                 is_cell_for_layout = true;
             }
         }
@@ -390,7 +390,7 @@ impl HexobanHelper {
                     break;
                 }
                 has_non_floor_left_in_odd_row =
-                    has_non_floor_left_in_odd_row || ((i % 2 == 1) && body[i][0] != TileKind::Floor)
+                    has_non_floor_left_in_odd_row || ((i % 2 == 1) && !body[i][0].is_empty_floor())
             }
 
             if has_non_floor_left_in_odd_row {

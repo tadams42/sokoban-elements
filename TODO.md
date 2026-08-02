@@ -6,11 +6,9 @@ They probably exist for a reason, but we are not currently checking them... On t
 reasoning may be needed only when game session starts (out of scope for this crate) and may be
 completely irrelevant when editing boards (which is actually in scope of this crate).
 
-- first non empty square in each row must be a wall or a box on goal
+- first non empty square in each row must be a wall or a box on goal — `TileKind::can_start_a_row()`
+  is that predicate, but nothing calls it yet
 - allow empty rows / cols
-
-One thing it does affect in our code: `trim*` uses `TileKind::is_border_element()`, which is
-wall-or-box — so `trim()` discards goal-only and pusher-only edge lines.
 
 ## Reconstructing the board from `SavedGame`?
 
@@ -18,7 +16,7 @@ wall-or-box — so `trim()` discards goal-only and pusher-only edge lines.
   assume it is
 - we already have replay mechanism implemented
 
-Can we reconstruct game board by simply replaying the `SavedGame`?
+Can we reconstruct game board by replaying the `SavedGame`?
 
 ## Converting reverse `SavedGame` into forward one?
 
@@ -65,15 +63,14 @@ Detects that ie. all following boards are 100% similar
 ######   ######   ######   ######
 ```
 
-Maybe we can even calculate some kind of similarity percentage?
-
 Comparison of two boards:
 
 - union of playable areas only: must use normalized board -> trim -> remove outer walls (or
   normalize them, fixing jagged edges)
-- normalize position for every pusher (canonical position of pusher inside of it's reachable area
-  mentioned in section on Zobrist hashing)
-- compare all combinations of rotated and mirrored boards
+- normalize position of every pusher (canonical position of pusher inside of it's reachable area
+  mentioned in `./doc/dev-notes/zobrist-hash-canonical-pusher-position.md`)
+- compare all combinations of rotated and mirrored boards between two boards
+- of course, comparison should work only for boards of the same tessellation
 
 ## some useful links
 

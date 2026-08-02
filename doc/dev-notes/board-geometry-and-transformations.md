@@ -383,9 +383,12 @@ through Top or Left would pass everything else and fail only that.
 
 `trim()` and `normalize()` compute **one source rectangle and reindex it once**:
 
-- `trim()` finds the bounding rectangle of `TileKind::is_border_element()` cells
-- `normalize()` replaces non-playable cells and reconstructs significant walls first, then crops
-  the significant-wall rectangle directly;
+- `trim()` finds the bounding rectangle of cells that are not `TileKind::is_empty_floor()` — walls,
+  boxes, goals and pushers all anchor it, so a goal-only or pusher-only edge line survives;
+- `normalize()` uses a different anchor: it replaces non-playable cells and reconstructs
+  significant walls first, then crops the `StaticBoardAnalysis::significant_walls()` rectangle
+  directly. It is not `trim()` with extra steps — a playable tile on the board edge has no
+  off-board neighbour that could become a significant wall, so it falls outside that rectangle;
 - `best_crop_offset()` picks the rigid anchor with the smallest resulting area, same tie-break as
   the transform engine — a tie adds a column;
 - a rectangle with no retained cells becomes the empty board and gets no compensation.

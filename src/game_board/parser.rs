@@ -490,7 +490,7 @@ pub trait BoardResizer {
 
         for (y, row) in body.iter().enumerate() {
             for (x, tile) in row.iter().enumerate() {
-                if tile.is_border_element() {
+                if !tile.is_empty_floor() {
                     found = true;
                     left = left.min(x);
                     top = top.min(y);
