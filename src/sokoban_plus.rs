@@ -348,6 +348,50 @@ impl SokobanPlus {
 
     pub fn is_empty(&self) -> bool { self.boxorder.is_empty() && self.goalorder.is_empty() }
 
+    /// The same `Sokoban+ IDs`, read from the other side: `boxorder` and `goalorder` exchanged.
+    ///
+    /// This is the whole `Sokoban+` half of switching a board into
+    /// [SolvingMode::Reverse](crate::SolvingMode::Reverse), where boxes start on the goals. It
+    /// needs no board, and it is its own inverse.
+    ///
+    /// # Why this is the switch
+    ///
+    /// A reverse game's boxes are seeded from the cells that carry goals, and a box keeps the
+    /// `Sokoban+ ID` of the cell it started on. The `n`-th such cell is the `n`-th
+    /// [Goal](crate::Goal), so the `n`-th reversed box is tagged by `goalorder` - which is exactly
+    /// what exchanging the two sequences says. The reasoning is about how the two sequences are
+    /// indexed, and deliberately *not* about a board with its `$` and `.` swapped: that board
+    /// can't always be built, because a pusher standing on a goal would have to become a pusher
+    /// standing on a box and there is no such [TileKind](crate::TileKind).
+    ///
+    /// See [SavedGame::is_solution()](crate::SavedGame::is_solution()) for the rule this
+    /// implements and why it is the one worth having, and
+    /// [GameBoard::pieces()](crate::GameBoard::pieces()) for the board-side counterpart.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), SokobanPlusSyntaxError> {
+    /// let sokoban_plus = SokobanPlus::parsed("1 2 3", "3 1 2")?;
+    /// let reversed = sokoban_plus.reversed();
+    ///
+    /// assert_eq!(reversed.boxorder(), "3 1 2");
+    /// assert_eq!(reversed.goalorder(), "1 2 3");
+    ///
+    /// // Reversing twice is a no-op.
+    /// assert_eq!(reversed.reversed(), sokoban_plus);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn reversed(&self) -> Self {
+        Self {
+            boxorder:  self.goalorder.clone(),
+            goalorder: self.boxorder.clone(),
+        }
+    }
+
     /// Validates current state of [SokobanPlus] instance against a board with `for_boxes_count`
     /// boxes.
     ///
@@ -1058,6 +1102,38 @@ mod tests {
 
         assert_eq!(sokoban_plus.boxorder(), "1");
         assert_eq!(sokoban_plus.goalorder(), "");
+
+        Ok(())
+    }
+
+    #[test]
+    fn reversing_exchanges_boxorder_with_goalorder() -> Result<(), SokobanPlusSyntaxError> {
+        // Crossed, so exchanging the two is observable.
+        let sokoban_plus = SokobanPlus::parsed("1 2 3", "3 1 2")?;
+        let reversed = sokoban_plus.reversed();
+
+        assert_eq!(reversed.boxorder(), sokoban_plus.goalorder());
+        assert_eq!(reversed.goalorder(), sokoban_plus.boxorder());
+        assert_eq!(
+            reversed.get_box_plus_id(BoxID::from(0_u8)),
+            sokoban_plus.get_goal_plus_id(GoalID::from(0_u8))
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn reversing_twice_changes_nothing() -> Result<(), SokobanPlusSyntaxError> {
+        for sokoban_plus in [
+            SokobanPlus::new(),
+            SokobanPlus::parsed("1 2 3", "3 1 2")?,
+            // Lopsided on purpose: `reversed()` asks nothing of playability.
+            SokobanPlus::parsed("1 1 3 3", "1")?,
+        ] {
+            assert_eq!(sokoban_plus.reversed().reversed(), sokoban_plus);
+        }
+
+        assert!(SokobanPlus::new().reversed().is_empty());
 
         Ok(())
     }

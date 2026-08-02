@@ -792,6 +792,121 @@ mod tests {
         Ok(())
     }
 
+    /// [TWO_BOX_SOLUTION] played backwards: reversed step order, every direction flipped, and a
+    /// leading jump putting the pusher where the forward game left it.
+    ///
+    /// A reverse game of a `Sokoban+` puzzle must be judged by the same tags as the forward game
+    /// it undoes - that is the whole reason box and goal tags stay with the cells rather than
+    /// being re-derived from the switched positions.
+    const TWO_BOX_REVERSE_SOLUTION: &str = "[rrrdd]LLLurrruLLL";
+
+    #[test]
+    fn a_reverse_game_is_judged_by_the_same_tags_as_the_forward_one() -> Result<(), Box<dyn Error>>
+    {
+        assert!(solves(TWO_BOX_BOARD, TWO_BOX_REVERSE_SOLUTION, None)?);
+
+        for (boxorder, goalorder, expected) in [("1 2", "1 2", true), ("1 2", "2 1", false)] {
+            let sokoban_plus = SokobanPlus::parsed(boxorder, goalorder)?;
+
+            assert_eq!(
+                solves(TWO_BOX_BOARD, TWO_BOX_REVERSE_SOLUTION, Some(&sokoban_plus))?,
+                solves(TWO_BOX_BOARD, TWO_BOX_SOLUTION, Some(&sokoban_plus))?,
+                "boxorder {boxorder:?}, goalorder {goalorder:?}"
+            );
+            assert_eq!(
+                solves(TWO_BOX_BOARD, TWO_BOX_REVERSE_SOLUTION, Some(&sokoban_plus))?,
+                expected,
+                "boxorder {boxorder:?}, goalorder {goalorder:?}"
+            );
+        }
+
+        Ok(())
+    }
+
+    // Three boxes whose solution permutes them cyclically: `BoxID(0)` at `(2, 2)` ends on
+    // `GoalID(1)` at `(6, 4)`, `BoxID(1)` at `(2, 4)` on `GoalID(2)` at `(6, 6)`, and `BoxID(2)`
+    // at `(2, 6)` on `GoalID(0)` at `(6, 2)`.
+    //
+    // Two boxes can't do this: with two of anything, a pairing and its inverse are the same
+    // pairing, so `TWO_BOX_BOARD` cannot tell the two readings of reverse mode apart no matter
+    // which tags it is given. Three can, and this is the smallest kind of arrangement that does -
+    // the room has to be open enough for the boxes to cross each other's routes.
+    #[rustfmt::skip]
+    const CYCLE_BOARD: &str = concatcp!(
+        "#########\n",
+        "#       #\n",
+        "# $   . #\n",
+        "#       #\n",
+        "# $   . #\n",
+        "#       #\n",
+        "# $   . #\n",
+        "#@      #\n",
+        "#########"
+    );
+    const CYCLE_SOLUTION: &str = "uRRRRdrUUUUllllldRRRRurDDllllluuuurDDldRRRR";
+    const CYCLE_REVERSE_SOLUTION: &str = "[rrrruuu]LLLLurUUlddddrrrrrUUldLLLLurrrrrDDDDluLLLLd";
+
+    #[test]
+    fn sokoban_plus_ids_of_a_reverse_game_stay_with_the_cells() -> Result<(), Box<dyn Error>> {
+        // Pin both replays first: a fixture that stops early fails every assertion below as "not
+        // solved", which reads like a bug in the tag matching.
+        let board = GameBoard::parsed(CYCLE_BOARD, Tessellation::Sokoban)?;
+        for steps in [CYCLE_SOLUTION, CYCLE_REVERSE_SOLUTION] {
+            let saved_game = SavedGame::parsed(steps, Tessellation::Sokoban)?;
+
+            assert_eq!(replayed_steps(&saved_game, &board), Some(saved_game.steps().len()));
+            assert!(is_solution(&saved_game, &board, None));
+        }
+
+        // Tags chosen so the forward game's cyclic pairing is the one `Sokoban+` demands.
+        let sokoban_plus = SokobanPlus::parsed("1 2 3", "3 1 2")?;
+        assert!(bool::from(sokoban_plus.is_playable(3)));
+
+        assert!(solves(CYCLE_BOARD, CYCLE_SOLUTION, Some(&sokoban_plus))?);
+
+        // The discriminating assertion. Tags travel with the cells, so undoing that forward game
+        // satisfies the same pairing and this is a solution. Assign the tags by re-scanning the
+        // switched positions instead and the pairing comes out transposed, which this placement
+        // does not satisfy - so that reading fails here while leaving the forward case above and
+        // every two-box case untouched.
+        assert!(solves(CYCLE_BOARD, CYCLE_REVERSE_SOLUTION, Some(&sokoban_plus))?);
+
+        Ok(())
+    }
+
+    /// [plus_ids()] and [GameBoard::pieces()] implement the same rule twice, so they are pinned to
+    /// each other here - neither can drift on its own.
+    #[test]
+    fn reverse_plus_ids_agree_with_the_boards_reversed_pieces() -> Result<(), Box<dyn Error>> {
+        // The second board has a `PusherOnGoal`, so `has_goal()` and `has_box()` scan different
+        // numbers of cells - which is where an off-by-one in either scan would hide.
+        let boards = [CYCLE_BOARD, "######\n#+ $ #\n# .$.#\n######"];
+        let sokoban_plus = SokobanPlus::parsed("1 2 3", "3 1 2")?;
+
+        for board_text in boards {
+            let board = GameBoard::parsed(board_text, Tessellation::Sokoban)?;
+
+            for plus in [None, Some(&sokoban_plus)] {
+                let (starts, targets) = plus_ids(&board, plus, true).ok_or("no plus ids")?;
+                let (boxes, goals) = board.pieces(SolvingMode::Reverse, plus)?;
+
+                let expected_starts: PlusIDs = boxes
+                    .iter()
+                    .map(|b| (Point2D::new(b.x, b.y), b.plus_id))
+                    .collect();
+                let expected_targets: PlusIDs = goals
+                    .iter()
+                    .map(|g| (Point2D::new(g.x, g.y), g.plus_id))
+                    .collect();
+
+                assert_eq!(starts, expected_starts, "{board_text}");
+                assert_eq!(targets, expected_targets, "{board_text}");
+            }
+        }
+
+        Ok(())
+    }
+
     #[test]
     fn every_box_must_be_home_for_a_solution() -> Result<(), Box<dyn Error>> {
         // The top box reaches its goal, the bottom one never moves.

@@ -29,8 +29,8 @@ pub use zobrist_hasher::ZobristHasher;
 
 use crate::utilities::{checked_index_1d, index_x, index_y};
 use crate::{
-    BoxID, GoalID, PlusID, Point2D, PusherID, Size2D, SokobanPlus, StaticBoardAnalysis,
-    Tessellation, TileKind,
+    BoxID, GoalID, PlusID, Point2D, PusherID, Size2D, SokobanPlus, SolvingMode,
+    StaticBoardAnalysis, Tessellation, TileKind,
 };
 
 /// Smallest board that can be played on.
@@ -785,6 +785,107 @@ impl GameBoard {
                 Ok(g)
             })
             .collect()
+    }
+
+    /// Boxes and goals of this board as `solving_mode` starts them.
+    ///
+    /// [SolvingMode::Forward](crate::SolvingMode::Forward) is just
+    /// [boxes()](GameBoard::boxes()) and [goals()](GameBoard::goals()) taken together.
+    /// [SolvingMode::Reverse](crate::SolvingMode::Reverse) starts from the solved position, so the
+    /// two trade places: boxes stand on the cells that carry goals, and the cells the puzzle's own
+    /// boxes started on are what they must return to.
+    ///
+    /// Pushers are not part of this. A switch to reverse solving mode does not move them, so
+    /// [pushers()](GameBoard::pushers()) answers for either mode - and in reverse a pusher may
+    /// share a cell with a box, which is why boxes, goals and pushers are separate collections
+    /// rather than tiles of one board.
+    ///
+    /// # `Sokoban+ IDs`
+    ///
+    /// The `n`-th reversed [Boxbox] stands where the `n`-th [Goal] is and is tagged by
+    /// `goalorder`, and the `n`-th reversed `Goal` stands where the `n`-th `Boxbox` is and is
+    /// tagged by `boxorder`. That is [SokobanPlus::reversed()](crate::SokobanPlus::reversed()),
+    /// and [SavedGame::is_solution()](crate::SavedGame::is_solution()) documents why the tags
+    /// belong to the cells this way.
+    ///
+    /// This is deliberately *not* defined as "the pieces of a board with its `$` and `.` swapped".
+    /// Such a board can't always be built - a pusher standing on a goal would have to become a
+    /// pusher standing on a box, and there is no such [TileKind](crate::TileKind) - and building it
+    /// would re-derive every `Sokoban+ ID` from the swapped scan order, which is a different and
+    /// wrong pairing.
+    ///
+    /// # The returned IDs are re-derived
+    ///
+    /// [BoxID](crate::BoxID) and [GoalID](crate::GoalID) of reversed pieces number the *reversed*
+    /// arrangement, so they are not interchangeable with the ones `boxes()` and `goals()` hand out.
+    /// A board is free to carry unequal counts of boxes and goals, in which case the two even span
+    /// different ranges. Reading a reversed `Boxbox`'s tag out of the original `SokobanPlus` by its
+    /// `id` is therefore always wrong - the tag is already on the piece, and
+    /// `SokobanPlus::reversed()` is what a lookup by `id` needs.
+    ///
+    /// # Errors
+    ///
+    /// [TooManyBoxes](crate::BoardSyntaxErrorKind::TooManyBoxes) or
+    /// [TooManyGoals](crate::BoardSyntaxErrorKind::TooManyGoals) when a board has more pieces than
+    /// the ID of the collection it lands in can represent. In
+    /// [Reverse](crate::SolvingMode::Reverse) that is the goals counted against
+    /// [BoxID](crate::BoxID) and the boxes against [GoalID](crate::GoalID).
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_files::*;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#####",
+    ///     "#@$.#",
+    ///     "#####",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
+    /// let sokoban_plus = SokobanPlus::parsed("42", "42")?;
+    ///
+    /// let (boxes, goals) = board.pieces(SolvingMode::Reverse, Some(&sokoban_plus))?;
+    ///
+    /// // The box starts on the goal at (3, 1), and is home on (2, 1) where the puzzle's box is.
+    /// assert_eq!((boxes[0].x, boxes[0].y), (3, 1));
+    /// assert_eq!((goals[0].x, goals[0].y), (2, 1));
+    /// assert_eq!(boxes[0].plus_id, Some(PlusID::new(42)?));
+    ///
+    /// // The pusher is where it always was.
+    /// let pushers = board.pushers()?;
+    /// assert_eq!((pushers[0].x, pushers[0].y), (1, 1));
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn pieces(
+        &self, solving_mode: SolvingMode, sokoban_plus: Option<&SokobanPlus>,
+    ) -> Result<(Vec<Boxbox>, Vec<Goal>), BoardSyntaxError> {
+        match solving_mode {
+            SolvingMode::Forward => Ok((self.boxes(sokoban_plus)?, self.goals(sokoban_plus)?)),
+            SolvingMode::Reverse => {
+                let reversed = sokoban_plus.map(SokobanPlus::reversed);
+                let reversed = reversed.as_ref();
+
+                let boxes = self
+                    .iter()
+                    .filter(|(_, tile)| tile.has_goal())
+                    .enumerate()
+                    .map(|(idx, ((x, y), _))| StaticBoardAnalysis::build_box(idx, x, y, reversed))
+                    .collect::<Result<Vec<Boxbox>, _>>()?;
+                let goals = self
+                    .iter()
+                    .filter(|(_, tile)| tile.has_box())
+                    .enumerate()
+                    .map(|(idx, ((x, y), _))| StaticBoardAnalysis::build_goal(idx, x, y, reversed))
+                    .collect::<Result<Vec<Goal>, _>>()?;
+
+                Ok((boxes, goals))
+            }
+        }
     }
 
     /// Row major iterator over `((x, y), tile)` pairs of this board.
@@ -3136,6 +3237,102 @@ mod tests {
                 );
             }
         }
+
+        Ok(())
+    }
+
+    // Three goals against two boxes, so reversed `BoxID`s and `GoalID`s span different ranges -
+    // a board is allowed to be unplayable, and `pieces()` asks nothing of it.
+    //
+    // `PusherOnGoal` at `(1, 1)` is there on purpose: it is a goal, so a reverse game starts a box
+    // on it, and it is the tile that makes a `$`/`.` swapped board impossible to build.
+    #[rustfmt::skip]
+    fn pieces_board() -> String {
+        [
+            "######",
+            "#+ $ #",
+            "# .$.#",
+            "######",
+        ]
+        .join("\n")
+    }
+
+    #[test]
+    fn forward_pieces_are_the_boxes_and_the_goals() -> Result<(), Box<dyn Error>> {
+        let board = GameBoard::parsed(&pieces_board(), Tessellation::Sokoban)?;
+        let sokoban_plus = SokobanPlus::parsed("1 2", "2 1")?;
+
+        for plus in [None, Some(&sokoban_plus)] {
+            let (boxes, goals) = board.pieces(SolvingMode::Forward, plus)?;
+
+            assert_eq!(boxes, board.boxes(plus)?);
+            assert_eq!(goals, board.goals(plus)?);
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn reverse_pieces_take_their_tags_from_the_cells_they_stand_on() -> Result<(), Box<dyn Error>> {
+        let board = GameBoard::parsed(&pieces_board(), Tessellation::Sokoban)?;
+        let sokoban_plus = SokobanPlus::parsed("1 2", "2 1")?;
+
+        let (boxes, goals) = board.pieces(SolvingMode::Reverse, Some(&sokoban_plus))?;
+        let (forward_boxes, forward_goals) =
+            board.pieces(SolvingMode::Forward, Some(&sokoban_plus))?;
+
+        // A reversed box stands on the n-th goal and is tagged like it; a reversed goal stands on
+        // the n-th box and is tagged like it. That is what `SokobanPlus::reversed()` says.
+        assert_eq!(
+            boxes
+                .iter()
+                .map(|b| (b.x, b.y, b.plus_id))
+                .collect::<Vec<_>>(),
+            forward_goals
+                .iter()
+                .map(|g| (g.x, g.y, g.plus_id))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            goals
+                .iter()
+                .map(|g| (g.x, g.y, g.plus_id))
+                .collect::<Vec<_>>(),
+            forward_boxes
+                .iter()
+                .map(|b| (b.x, b.y, b.plus_id))
+                .collect::<Vec<_>>()
+        );
+
+        // IDs number the reversed arrangement, not the forward one. This board has three goals
+        // and two boxes, so the two collections don't even span the same range.
+        assert_eq!(
+            boxes.iter().map(|b| b.id).collect::<Vec<_>>(),
+            (0..3).map(BoxID::from).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            goals.iter().map(|g| g.id).collect::<Vec<_>>(),
+            (0..2).map(GoalID::from).collect::<Vec<_>>()
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_pusher_standing_on_a_goal_gets_a_reversed_box_and_stays_put() -> Result<(), Box<dyn Error>>
+    {
+        let board = GameBoard::parsed(&pieces_board(), Tessellation::Sokoban)?;
+
+        let (boxes, _goals) = board.pieces(SolvingMode::Reverse, None)?;
+        let pushers = board.pushers()?;
+
+        // The reverse game starts with a box under the pusher at (1, 1). No `TileKind` can hold
+        // that, which is why this is a piece collection and not a switched board.
+        assert_eq!((pushers[0].x, pushers[0].y), (1, 1));
+        assert!(boxes.iter().any(|b| (b.x, b.y) == (1, 1)));
+
+        // Switching solving mode moves no pusher.
+        assert_eq!(pushers, board.pushers()?);
 
         Ok(())
     }

@@ -484,6 +484,31 @@ impl SavedGame {
     /// one. Pass [None] for classic rules. For a whole [Puzzle](crate::Puzzle) that is
     /// `puzzle.sokoban_plus.as_ref()`.
     ///
+    /// # `Sokoban+` in reverse mode
+    ///
+    /// `Sokoban+` rules say nothing about switching box and goal positions, so this crate has to
+    /// pick a reading. It picks this one: **`Sokoban+ IDs` belong to board cells, not to the
+    /// pieces standing on them.** A reverse game's box starts on a goal cell and carries that
+    /// goal's ID for the whole game; it is home once it stands on a cell where one of the puzzle's
+    /// own boxes started, carrying that same ID.
+    ///
+    /// That keeps the pairing rule identical to the forward one - cell of box `ID` with cell of
+    /// goal `ID` - and only inverts the direction of the mapping, which is what makes a reverse
+    /// solution be a forward solution played backwards. Equivalently: reversing the pieces means
+    /// exchanging `boxorder` with `goalorder`, nothing else.
+    ///
+    /// The alternative reading - switch the positions first, then assign `Sokoban+ IDs` to the
+    /// result by scanning the switched board - *transposes* the pairing rather than inverting it,
+    /// and reversing such a game does not generally yield a forward solution. The two readings
+    /// agree for one and two boxes whatever the tags, and disagree from three boxes up: with
+    /// `boxorder` `"1 2 3"` and `goalorder` `"3 1 2"` they accept disjoint sets of final
+    /// placements.
+    ///
+    /// The rejected reading is easy to arrive at by accident. Rebuilding pieces from a board whose
+    /// `$` and `.` have been swapped, and reading their tags back out of the same
+    /// [SokobanPlus](crate::SokobanPlus), re-derives every ID from the new scan order - which is
+    /// exactly it.
+    ///
     /// Nothing here is an error. `false` is the answer for a game that isn't a solution, for a game
     /// that can't even be [replayed](SavedGame::is_replayable()) on `to`, and for a `to` that is
     /// not a playable puzzle in the first place - see

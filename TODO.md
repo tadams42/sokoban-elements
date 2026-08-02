@@ -42,21 +42,6 @@ Detecting corners is again one of those things that solvers can use - it improve
 detection. For our static, non game engine use cases, detecting corners is interesting as another
 layer that sokoban puzzle editing can render while designing puzzles.
 
-## SaveGame replay - reverse mode
-
-What does it mean to switch boxes' and goals' positions when `Sokoban+` is active? This
-is not specified by `Sokoban+` rules, we are flying solo here. How I see it, there are
-two choices:
-
-1. nothing, all boxes and goals are equal: switch first, assign IDs after
-2. or, only boxes and goals in the same `Sokoban+` group may switch positions
-
-Does defining this one or the other way even matter: does it change outcome of ie.
-`is_solved()` for reverse mode saved games?
-
-Which of the definitions seems "more correct", since neither is strictly defined by
-`Sokoban+` rules?
-
 ## Duplicate board checker?
 
 Detects that ie. all following boards are 100% similar
