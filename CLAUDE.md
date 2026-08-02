@@ -128,8 +128,21 @@ zero.)
 
 Do not confuse it with public `GameBoard::normalize()`, which is a different and *destructive*
 operation: it runs a `StaticBoardAnalysis`, replaces every non-playable tile with floor,
-reconstructs missing walls around the play area, and trims to the significant walls. That one is a
-board-content rewrite a caller asks for, not an invariant fixup.
+reconstructs missing walls around the play area, and crops to the bounding box of what it kept —
+playable area **union** significant walls. That one is a board-content rewrite a caller asks for, not
+an invariant fixup.
+
+The union is load-bearing, and getting it wrong was a real bug: the flooring loop retains
+`playable_area ∪ significant_walls` while the crop used `bounds(significant_walls)` alone, so a
+playable tile on the board edge — which has no off-board neighbour that could become a significant
+wall — was deleted four lines after being retained. Two consequences to keep in mind:
+
+- `normalize()` does **not** produce a closed board. A play area that reaches the board edge is
+  confined by the edge, not by a wall, and no wall is invented for it.
+- `playable_area()` is a flood fill seeded from pusher positions, so a board with **no pusher** has
+  no playable area and therefore no significant walls either. The retained set is empty; `normalize()`
+  returns early and leaves the board alone. Before the fix, the flooring loop wiped every tile and
+  the crop's `min_x().unwrap_or(0)` fallback collapsed the result to a 1x1 floor board.
 
 ### Editing is one edge at a time
 

@@ -385,13 +385,19 @@ through Top or Left would pass everything else and fail only that.
 
 - `trim()` finds the bounding rectangle of cells that are not `TileKind::is_empty_floor()` — walls,
   boxes, goals and pushers all anchor it, so a goal-only or pusher-only edge line survives;
-- `normalize()` uses a different anchor: it replaces non-playable cells and reconstructs
-  significant walls first, then crops the `StaticBoardAnalysis::significant_walls()` rectangle
-  directly. It is not `trim()` with extra steps — a playable tile on the board edge has no
-  off-board neighbour that could become a significant wall, so it falls outside that rectangle;
+- `normalize()` uses a different anchor: it replaces non-playable cells and reconstructs significant
+  walls first, then crops the bounding rectangle of everything it retained — the playable area
+  *union* the significant walls. Both halves matter. Anchoring on
+  `StaticBoardAnalysis::significant_walls()` alone was a bug: a playable
+  tile on the board edge has no off-board neighbour that could become a significant wall, so it fell
+  outside that rectangle and was cropped away despite having just been retained. On a board whose
+  playable area does not touch the edge the two rectangles coincide, which is why it went unnoticed;
 - `best_crop_offset()` picks the rigid anchor with the smallest resulting area, same tie-break as
   the transform engine — a tie adds a column;
-- a rectangle with no retained cells becomes the empty board and gets no compensation.
+- a rectangle with no retained cells becomes the empty board and gets no compensation. `normalize()`
+  is the exception: an empty retained set means the board has no pusher, hence no playable area and
+  no significant walls, so there is nothing to normalize *around* and the board is left untouched
+  rather than floored flat.
 
 This had to become a single operation. Once an odd Top or Left removal can add a perpendicular
 line, counts computed before the first edit go stale and the result depends on the order the four

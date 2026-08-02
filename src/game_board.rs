@@ -1083,7 +1083,15 @@ impl GameBoard {
     /// reconstructed.
     ///
     /// The reconstructed board is cropped once using the same smallest rigid anchor as
-    /// [trim()](Self::trim).
+    /// [trim()](Self::trim). The crop is the bounding box of everything this method keeps: the play
+    /// area plus the reconstructed walls confining it.
+    ///
+    /// This does **not** make a board closed. A play area that reaches the board edge is confined
+    /// there by the edge itself rather than by a wall, and those edge tiles are kept as they are -
+    /// no wall is invented around them.
+    ///
+    /// A board with no [Pusher] has no play area to normalize around, and is left untouched. Ask
+    /// [is_playable()](Self::is_playable()) beforehand if that matters to the caller.
     ///
     /// ![](../static.files/sokoban-files/img/playable_area2.png)
     ///
@@ -1108,18 +1116,33 @@ impl GameBoard {
             self.tessellation,
             None,
         )?;
-        let playable_area = analysis.playable_area();
         let significant_walls = analysis.significant_walls();
+
+        // Everything this method keeps: the play area itself plus the walls confining it. The crop
+        // below has to be anchored on this same set - anchoring it on the significant walls alone
+        // discards playable tiles that reach the board edge, which have no off-board neighbor that
+        // could become a significant wall.
+        let mut retained = significant_walls.clone();
+        for pos in analysis.playable_area().iter() {
+            retained.add_point(pos);
+        }
+
+        // No pusher means no play area, and therefore no significant walls either: there is nothing
+        // to normalize around, so leave the board alone rather than floor every tile of it. Nothing
+        // is mutated on this path, so `normalize_dimensions()` has nothing to fix up.
+        let Some((top_left, bottom_right)) = retained.bounds() else {
+            return Ok(());
+        };
 
         // Replace all non-playable tiles with floor
         let tmp: Vec<Point2D> = self
             .iter()
             .filter_map(|((x, y), _)| {
                 let pos = Point2D::new(x, y);
-                if !playable_area.contains(pos) && !significant_walls.contains(pos) {
-                    Some(pos)
-                } else {
+                if retained.contains(pos) {
                     None
+                } else {
+                    Some(pos)
                 }
             })
             .collect();
@@ -1132,16 +1155,11 @@ impl GameBoard {
             self[(pos.x, pos.y)] = TileKind::Wall;
         }
 
-        let left = significant_walls.min_x().unwrap_or(0);
-        let top = significant_walls.min_y().unwrap_or(0);
-        let right = significant_walls.max_x().unwrap_or(0);
-        let bottom = significant_walls.max_y().unwrap_or(0);
-
         self.crop(BoardRect {
-            left,
-            top,
-            width: right.saturating_sub(left).saturating_add(1),
-            height: bottom.saturating_sub(top).saturating_add(1),
+            left:   top_left.x,
+            top:    top_left.y,
+            width:  bottom_right.x.saturating_sub(top_left.x).saturating_add(1),
+            height: bottom_right.y.saturating_sub(top_left.y).saturating_add(1),
         });
 
         Ok(())
@@ -2448,6 +2466,66 @@ mod tests {
                               ----#-#-#-#-#-#-#-#-#-#-#-#-"};
 
         assert_eq!(board.printed(true), result);
+
+        Ok(())
+    }
+
+    #[test]
+    fn normalize_keeps_playable_tiles_on_the_board_edge() -> Result<(), BoardSyntaxError> {
+        // A play area reaching the board edge is confined by the edge itself, so those tiles have
+        // no off-board neighbor that could become a significant wall. They must survive anyway.
+        for source in ["-@-", "@#", "#@", "@--#", "#--@"] {
+            let mut board = GameBoard::parsed(source, Tessellation::Sokoban)?;
+            board.normalize()?;
+            assert_eq!(board.printed(true), source, "{source}");
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_board_has_no_pusher_normalize_leaves_it_alone() -> Result<(), BoardSyntaxError> {
+        let source = indoc! {"#####
+                              #-$.#
+                              #####"};
+
+        let mut board = GameBoard::parsed(source, Tessellation::Sokoban)?;
+        board.normalize()?;
+        assert_eq!(board.printed(true), source);
+
+        // A pusher-less board with nothing but pieces is left alone too, not annihilated.
+        let mut board = GameBoard::parsed("-$.-", Tessellation::Sokoban)?;
+        board.normalize()?;
+        assert_eq!(board.printed(true), "-$.-");
+
+        for tessellation in ALL_TESSELLATIONS {
+            let mut board = GameBoard::new(0, 0, tessellation);
+            board.normalize()?;
+            assert_empty(&board);
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn normalize_preserves_tile_shapes_of_edge_play_areas() -> Result<(), BoardSyntaxError> {
+        for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            let mut board = GameBoard::parsed("-@-$-.-", tessellation)?;
+            let before: Vec<_> = board
+                .iter()
+                .filter(|(_, tile)| !tile.is_empty_floor())
+                .map(|((x, y), tile)| (tile, tessellation.tile_shape_from_pos(x, y)))
+                .collect();
+
+            board.normalize()?;
+
+            let after: Vec<_> = board
+                .iter()
+                .filter(|(_, tile)| !tile.is_empty_floor())
+                .map(|((x, y), tile)| (tile, tessellation.tile_shape_from_pos(x, y)))
+                .collect();
+            assert_eq!(after, before, "{tessellation:?}");
+        }
 
         Ok(())
     }
