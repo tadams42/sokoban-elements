@@ -16,12 +16,14 @@ completely irrelevant when editing boards (which is actually in scope of this cr
   assume it is
 - we already have replay mechanism implemented
 
-Can we reconstruct game board by replaying the `SavedGame`?
+Can we reconstruct game board by replaying that `SavedGame`?
 
 ## Converting reverse `SavedGame` into forward one?
 
+`SokobanYASC` implements this, but they have full game engine / solver.
+
 Do we need solver / game engine for this, or our replay mechanism is enough? Conversion would have
-to include `GameBoard`, of course.
+to include `GameBoard` as a parameter, of course.
 
 ## Static analysis - outer walls?
 
@@ -42,15 +44,18 @@ layer that sokoban puzzle editing can render while designing puzzles.
 
 ## SaveGame replay - reverse mode
 
-What does it mean to switch boxes' and goals' positions when `Sokoban+` is active?
+What does it mean to switch boxes' and goals' positions when `Sokoban+` is active? This
+is not specified by `Sokoban+` rules, we are flying solo here. How I see it, there are
+two choices:
 
-1. Nothing, all boxes and goals are equal. Switch first, assign IDs after.
-2. Only boxes and goals in the same `Sokoban+` group may switch positions. This means that blindly
-   switching positions without taking into account "before" and "after" IDs may give different
-   results.
+1. nothing, all boxes and goals are equal: switch first, assign IDs after
+2. or, only boxes and goals in the same `Sokoban+` group may switch positions
 
-Do the two above result in different replay of the same `SavedGame`? Or in different `is_solved()`
-outcome for reverse mode saved games?
+Does defining this one or the other way even matter: does it change outcome of ie.
+`is_solved()` for reverse mode saved games?
+
+Which of the definitions seems "more correct", since neither is strictly defined by
+`Sokoban+` rules?
 
 ## Duplicate board checker?
 
