@@ -426,8 +426,8 @@ Unlike cropping, this one **is** processed edge by edge, so the order is fixed: 
 Left**. Bottom and Right never shift content and never add a padding line (§6), so doing them first
 leaves the Top/Left padding decision to be made once on the final geometry. A board leaking both Top
 and Left would otherwise land on different dimensions depending on order — the same order-dependence
-that removed `resize()`. `game_board::tests::enclose_is_deterministic_when_two_edges_leak` pins the
-resulting sizes for Sokoban, Trioban and Octoban.
+that removed `resize()`. The sizes this produces for Sokoban, Trioban and Octoban are pinned by
+`game_board::tests::test_enclosing::enclose_is_deterministic_when_two_edges_leak`.
 
 Two consequences worth knowing: an already-closed board returns early, so `enclose()` is idempotent;
 and dead floor on an edge that was not grown becomes wall as well, which is outside the play area and

@@ -7,9 +7,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```sh
 cargo +nightly fmt                              # ALWAYS nightly - see below
 cargo test                                      # lib tests + doctests
-cargo test game_board::tests                    # one module
+cargo test game_board::tests                    # one module, submodules included
+cargo test game_board::tests::test_resizing     # one submodule - see `### Tests`
 cargo test it_pads_short_rows                   # substring filter - may match several tests
-cargo test game_board::tests::it_pads_short_rows_to_board_width -- --exact   # exactly one
+cargo test game_board::tests::test_parsing::it_pads_short_rows_to_board_width -- --exact   # one
 cargo test --doc                                # doctests only
 cargo test --all-features                       # the only way to run the serde tests
 cargo clippy --all-targets --all-features
@@ -132,7 +133,7 @@ is also the only coverage of the dispatch itself — the tests in the four submo
 `BoardResizer::TESSELLATION` is a second arm of the same family: each implementor names its own
 variant in one line, and naming the wrong one compiles and silently applies another tiling's
 padding rule. All four are pinned by
-`game_board::tests::resizer_implementors_identify_their_tessellation`.
+`game_board::tests::test_resizing::resizer_implementors_identify_their_tessellation`.
 
 ### GameBoard data model and its invariant
 
@@ -228,7 +229,7 @@ room: grow one line on each edge the play area's bounding box touches, then turn
 - **The growth order is fixed: Bottom, Right, Top, Left.** Only Top and Left shift content and may
   add a perpendicular padding line, so a board leaking both would otherwise get different dimensions
   depending on order — the same order-dependence that removed `resize()`. Pinned by
-  `game_board::tests::enclose_is_deterministic_when_two_edges_leak`.
+  `game_board::tests::test_enclosing::enclose_is_deterministic_when_two_edges_leak`.
 - **Walling the outer edge afterwards is what makes it a single pass.** Every added line is floor,
   and so is any perpendicular padding line, so nothing has to track where those landed. Growth only
   moves content *away* from an edge, so an untouched edge stays untouched.
@@ -478,6 +479,29 @@ internal invariant, say — but not otherwise.
 
 Board fixtures whose rows have meaningful leading spaces are better built as an array plus
 `.join("\n")` than with `indoc!`.
+
+**A large `mod tests` is grouped into topical `mod test_*` submodules**, each opening with
+`use super::*;` so it inherits the parent's imports and helpers — glob-importing a parent's private
+`use` bindings is allowed for descendants, so nothing has to be re-imported or made `pub`.
+`game_board.rs` is the one that needed it (90 tests): `test_parsing`,
+`test_pieces_and_sokoban_plus`, `test_mirroring`, `test_rotation`, `test_resizing` (add/remove
+rows/columns, `grow()` and the `trim()` family), `test_normalization`, `test_enclosing`, and the
+pre-existing `#[cfg(feature = "serde")] mod test_serde`. Two consequences:
+
+- **A fixture or assertion helper lives in the parent only if more than one submodule uses it**
+  (`board_text()`, `assert_invariant()`, `assert_empty()`, `content_signature()`,
+  `ALL_TESSELLATIONS`, ...), above the submodules and next to the handful of tests too broad to
+  group — dimensions, the empty-board invariant, whole-transform properties. A helper with a single
+  consumer lives in that submodule: `pieces_board()`, `analysis_of()` and `adjacency_signature()`
+  are the three.
+- **A submodule changes a test's path**, so `-- --exact` filters and any doc that names a test have
+  to carry it: `game_board::tests::test_parsing::it_pads_short_rows_to_board_width`, not
+  `game_board::tests::it_pads_short_rows_to_board_width`. `cargo test game_board::tests` still
+  matches everything, and a bare test name still works as a substring filter.
+
+`#[rustfmt::skip]` interacts badly with this: rustfmt skips the item *entirely*, indentation
+included, so a skipped fn moved into a submodule keeps its old indent and no `fmt` run will fix it.
+Re-indent it by hand — `pieces_board()` is the one such fn in `game_board.rs`.
 
 ### Docs
 
