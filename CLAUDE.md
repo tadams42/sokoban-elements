@@ -97,13 +97,18 @@ unifying them:
 
 - **`src/game_board/`** — traits with default method bodies (`BoardParser`, `BoardPrinter`,
   `BoardResizer`, all in `src/game_board/parser.rs`) plus four unit-struct implementors in
-  `parsing_<tessellation>.rs`. `parsing_sokoban.rs`, `parsing_trioban.rs` and `parsing_octoban.rs`
-  inherit every default and declare nothing but `BoardResizer`'s `const TESSELLATION`; only
-  `parsing_hexoban.rs` overrides (and is ~2000 lines,
+  `src/game_board/<tessellation>.rs`. `game_board/sokoban.rs`, `game_board/trioban.rs` and
+  `game_board/octoban.rs` are 12-line stubs: they inherit every default and declare nothing but
+  `BoardResizer`'s `const TESSELLATION`. Only `game_board/hexoban.rs` overrides (and is ~2000 lines,
   because hex boards are stored in a dense "internal" form and converted to/from the printed
   "external" form via `HexobanHelper::convert_to_internal` / `convert_to_external`). Shared
   behavior therefore belongs in a trait default in `parser.rs`; Hexoban usually needs a matching
   override.
+
+  **Always name the directory when naming one of these files.** Three modules are called
+  `hexoban.rs` — under `src/tessellation/` (the geometry), `src/game_board/` (parse/print/resize)
+  and `src/saved_game/` (the moves parser) — and so on for the other three. A bare
+  `hexoban.rs` is ambiguous, and `cargo test hexoban` matches all three.
 - **`src/saved_game/`** — plain structs with inherent associated functions
   (`<Tessellation>MovesParser::direction_to_char` / `char_to_direction`), dispatched by an explicit
   `match tessellation` in `src/saved_game/parser.rs`. No trait involved. `replay.rs` is tessellation-

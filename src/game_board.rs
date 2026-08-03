@@ -1,33 +1,33 @@
 mod edges;
 mod errors;
+mod hexoban;
 mod index;
 mod is_playable;
 mod iterator;
+mod octoban;
 mod parser;
-mod parsing_hexoban;
-mod parsing_octoban;
-mod parsing_sokoban;
-mod parsing_trioban;
+mod sokoban;
 mod transform;
+mod trioban;
 mod zobrist_hasher;
 
 use std::num::NonZeroU16;
 
 pub use edges::{HorizontalEdge, VerticalEdge};
 pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
+use hexoban::HexobanBoardParser;
 pub use is_playable::GameBoardIsPlayable;
 use is_playable::MIN_PLAYABLE_TILES;
 pub use iterator::GameBoardIter;
+use octoban::OctobanBoardParser;
 pub(crate) use parser::is_board_line;
 use parser::{
     BoardParser, BoardPrinter, BoardRect, BoardResizer, ParsedBoard, grown, normalize_dimensions,
 };
-use parsing_hexoban::HexobanBoardParser;
-use parsing_octoban::OctobanBoardParser;
-use parsing_sokoban::SokobanBoardParser;
-use parsing_trioban::TriobanBoardParser;
+use sokoban::SokobanBoardParser;
 pub(crate) use transform::BoardTransform;
 pub use transform::{MirrorAxis, Rotation};
+use trioban::TriobanBoardParser;
 pub use zobrist_hasher::ZobristHasher;
 
 use crate::{
