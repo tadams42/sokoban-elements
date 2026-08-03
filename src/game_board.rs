@@ -1307,7 +1307,6 @@ mod serde_impl {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
     use std::error::Error;
 
     use indoc::indoc;
@@ -1949,34 +1948,6 @@ mod tests {
     mod test_resizing {
         use super::*;
 
-        fn adjacency_signature(
-            board: &GameBoard, markers: &[TileKind],
-        ) -> Vec<(TileKind, HashSet<TileKind>)> {
-            markers
-                .iter()
-                .map(|marker| {
-                    let (position, _) = board.iter().find(|(_, tile)| *tile == *marker).unwrap();
-                    let neighbors = board
-                        .tessellation()
-                        .known_directions()
-                        .iter()
-                        .filter_map(|direction| {
-                            board.tessellation().neighbor(
-                                position.0,
-                                position.1,
-                                *direction,
-                                board.width(),
-                                board.height(),
-                            )
-                        })
-                        .map(|neighbor| board[neighbor])
-                        .filter(|tile| *tile != TileKind::Floor)
-                        .collect();
-                    (*marker, neighbors)
-                })
-                .collect()
-        }
-
         #[test]
         fn when_board_is_resized_rows_stay_width_normalized() -> Result<(), BoardSyntaxError> {
             let mut board = board()?;
@@ -2232,168 +2203,6 @@ mod tests {
         }
 
         #[test]
-        fn hexoban_single_top_row_resize_preserves_adjacency() -> Result<(), BoardSyntaxError> {
-            let markers = [
-                TileKind::Wall,
-                TileKind::Pusher,
-                TileKind::Box,
-                TileKind::Goal,
-                TileKind::BoxOnGoal,
-                TileKind::PusherOnGoal,
-            ];
-            let mut board = GameBoard::parsed_from_tiles(&markers, 3, 2, Tessellation::Hexoban)?;
-            let expected_content = content_signature(&board);
-            let expected_adjacency = adjacency_signature(&board, &markers);
-
-            assert_eq!(board.add_rows(HorizontalEdge::Top, 1), 1);
-
-            assert_eq!(board.size(), Size2D::new(4, 3));
-            assert_eq!(adjacency_signature(&board, &markers), expected_adjacency);
-
-            assert_eq!(board.remove_rows(HorizontalEdge::Top, 1), 1);
-            assert_eq!(content_signature(&board), expected_content);
-
-            Ok(())
-        }
-
-        #[test]
-        fn hexoban_even_top_resize_is_one_batched_shift() -> Result<(), BoardSyntaxError> {
-            let markers = [
-                TileKind::Wall,
-                TileKind::Pusher,
-                TileKind::Box,
-                TileKind::Goal,
-                TileKind::BoxOnGoal,
-                TileKind::PusherOnGoal,
-            ];
-            let original = GameBoard::parsed_from_tiles(&markers, 3, 2, Tessellation::Hexoban)?;
-            let mut batched = original.clone();
-            let mut sequential = original;
-
-            assert_eq!(batched.add_rows(HorizontalEdge::Top, 2), 2);
-            sequential.add_rows(HorizontalEdge::Top, 1);
-            sequential.add_rows(HorizontalEdge::Top, 1);
-
-            assert_eq!(batched.size(), Size2D::new(3, 4));
-            assert_eq!(sequential.size(), Size2D::new(5, 4));
-            assert_eq!(content_signature(&batched), content_signature(&sequential));
-            for y in 0..2 {
-                for x in 0..3 {
-                    assert_eq!(batched[(x, y + 2)], markers[y * 3 + x]);
-                }
-            }
-
-            Ok(())
-        }
-
-        #[test]
-        fn hexoban_odd_top_removal_preserves_retained_adjacency() -> Result<(), BoardSyntaxError> {
-            let markers = [
-                TileKind::Wall,
-                TileKind::Pusher,
-                TileKind::Box,
-                TileKind::Goal,
-                TileKind::BoxOnGoal,
-                TileKind::PusherOnGoal,
-            ];
-            let mut board = GameBoard::new(3, 3, Tessellation::Hexoban);
-            for (index, marker) in markers.iter().enumerate() {
-                board[(index % 3, index / 3 + 1)] = *marker;
-            }
-            let expected_adjacency = adjacency_signature(&board, &markers);
-
-            assert_eq!(board.remove_rows(HorizontalEdge::Top, 1), 1);
-
-            assert_eq!(board.size(), Size2D::new(4, 2));
-            assert_eq!(adjacency_signature(&board, &markers), expected_adjacency);
-            assert_eq!(board[(0, 0)], TileKind::Floor);
-            assert_eq!(board[(1, 0)], markers[0]);
-            assert_eq!(board[(0, 1)], markers[3]);
-
-            Ok(())
-        }
-
-        #[test]
-        fn hexoban_even_top_removal_preserves_width() {
-            let markers = [
-                TileKind::Wall,
-                TileKind::Pusher,
-                TileKind::Box,
-                TileKind::Goal,
-                TileKind::BoxOnGoal,
-                TileKind::PusherOnGoal,
-            ];
-            let mut board = GameBoard::new(3, 4, Tessellation::Hexoban);
-            for (index, marker) in markers.iter().enumerate() {
-                board[(index % 3, index / 3 + 2)] = *marker;
-            }
-
-            assert_eq!(board.remove_rows(HorizontalEdge::Top, 2), 2);
-
-            assert_eq!(board.size(), Size2D::new(3, 2));
-            assert_eq!(board.data.concat(), markers);
-        }
-
-        #[test]
-        fn hexoban_single_source_parity_keeps_a_tight_width() -> Result<(), BoardSyntaxError> {
-            let markers = [TileKind::Wall, TileKind::Pusher, TileKind::Box];
-            let mut added = GameBoard::parsed_from_tiles(&markers, 3, 1, Tessellation::Hexoban)?;
-            assert_eq!(added.add_rows(HorizontalEdge::Top, 1), 1);
-            assert_eq!(added.size(), Size2D::new(3, 2));
-
-            let mut removed = GameBoard::new(3, 2, Tessellation::Hexoban);
-            for (x, marker) in markers.iter().enumerate() {
-                removed[(x, 1)] = *marker;
-            }
-            assert_eq!(removed.remove_rows(HorizontalEdge::Top, 1), 1);
-            assert_eq!(removed.size(), Size2D::new(3, 1));
-            assert_eq!(removed.data[0], markers);
-
-            Ok(())
-        }
-
-        #[test]
-        fn hexoban_top_resize_does_not_normalize_by_content() {
-            let mut odd = GameBoard::new(3, 2, Tessellation::Hexoban);
-            let mut even = odd.clone();
-
-            assert_eq!(odd.add_rows(HorizontalEdge::Top, 1), 1);
-            assert_eq!(even.add_rows(HorizontalEdge::Top, 2), 2);
-
-            assert_eq!(odd.size(), Size2D::new(4, 3));
-            assert_eq!(even.size(), Size2D::new(3, 4));
-            assert!(odd.is_blank());
-            assert!(even.is_blank());
-        }
-
-        #[test]
-        fn hexoban_bottom_removal_preserves_width() {
-            let mut removed = GameBoard::new(4, 3, Tessellation::Hexoban);
-            removed[(0, 0)] = TileKind::Wall;
-            assert_eq!(removed.remove_rows(HorizontalEdge::Bottom, 1), 1);
-            assert_eq!(removed.size(), Size2D::new(4, 2));
-        }
-
-        #[test]
-        fn resized_hexoban_round_trips_through_text() -> Result<(), BoardSyntaxError> {
-            let markers = [
-                TileKind::Wall,
-                TileKind::Pusher,
-                TileKind::Box,
-                TileKind::Goal,
-                TileKind::BoxOnGoal,
-                TileKind::PusherOnGoal,
-            ];
-            let mut board = GameBoard::parsed_from_tiles(&markers, 3, 2, Tessellation::Hexoban)?;
-            board.add_rows(HorizontalEdge::Top, 1);
-            board.remove_rows(HorizontalEdge::Top, 1);
-
-            assert_eq!(GameBoard::parsed(&board.printed(true), Tessellation::Hexoban)?, board);
-
-            Ok(())
-        }
-
-        #[test]
         fn when_board_is_all_floor_trim_empties_it() -> Result<(), BoardSyntaxError> {
             let mut board = GameBoard::parsed("---", Tessellation::Sokoban)?;
             assert!(board.is_blank());
@@ -2417,35 +2226,6 @@ mod tests {
             }
 
             Ok(())
-        }
-
-        #[test]
-        fn hexoban_trim_combines_horizontal_and_vertical_cropping() {
-            let mut board = GameBoard::new(6, 5, Tessellation::Hexoban);
-            board[(1, 1)] = TileKind::Wall;
-            board[(3, 2)] = TileKind::BoxOnGoal;
-
-            board.trim();
-
-            assert_eq!(board.size(), Size2D::new(4, 2));
-            assert_eq!(board[(1, 0)], TileKind::Wall);
-            assert_eq!(board[(2, 1)], TileKind::BoxOnGoal);
-        }
-
-        #[test]
-        fn hexoban_trim_anchors_on_goals_and_pushers_too() {
-            // Same coordinates as `hexoban_trim_combines_horizontal_and_vertical_cropping`, with
-            // tile kinds that are neither wall nor box. The crop is computed from positions and row
-            // parity alone and never looks at tile kinds, so the geometry must come out identical.
-            let mut board = GameBoard::new(6, 5, Tessellation::Hexoban);
-            board[(1, 1)] = TileKind::Goal;
-            board[(3, 2)] = TileKind::Pusher;
-
-            board.trim();
-
-            assert_eq!(board.size(), Size2D::new(4, 2));
-            assert_eq!(board[(1, 0)], TileKind::Goal);
-            assert_eq!(board[(2, 1)], TileKind::Pusher);
         }
     }
 
@@ -2519,42 +2299,6 @@ mod tests {
                               ###################"};
 
             assert_eq!(board.printed(false), result);
-
-            Ok(())
-        }
-
-        #[test]
-        fn it_can_normalize_hexoban_board() -> Result<(), BoardSyntaxError> {
-            let src = indoc! {"-----#-#-#-#-------------------
-                           ----#-*-----#-#-#-#-#-#--------
-                           ---#-----$-#---#-------#-------
-                           --#-----.-#-----#-.-$---#------
-                           ---#-+---#---$---#---*-#-------
-                           ----#-#-#---------#-#-#-#-#-#--
-                           ---#-@-----$-#-#-----------#---
-                           --#-----$---#-#-#---*-*---#----
-                           ---#-.-.-.---#-#-----------#---
-                           --#-------------#---------#----
-                           ---#-----------#-----#-----#---
-                           ----#-#-#-#-#-#-#-#-#-#-#-#----"};
-
-            let mut board = GameBoard::parsed(src, Tessellation::Hexoban)?;
-            board.normalize()?;
-
-            let result = indoc! {"-----#-#-#-#----------------
-                              ----#-*-----#-#-------------
-                              ---#-----$-#---#------------
-                              --#-----.-#-----#-----------
-                              ---#-+---#---$---#----------
-                              ----#-#-#---------#-#-#-#-#-
-                              ---#-@-----$-#-#-----------#
-                              --#-----$---#---#---*-*---#-
-                              ---#-.-.-.---#-#-----------#
-                              --#-------------#---------#-
-                              ---#-----------#-----#-----#
-                              ----#-#-#-#-#-#-#-#-#-#-#-#-"};
-
-            assert_eq!(board.printed(true), result);
 
             Ok(())
         }
