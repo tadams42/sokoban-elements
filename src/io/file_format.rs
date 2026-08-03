@@ -28,7 +28,8 @@ use crate::{Collection, Puzzle, Tessellation};
 // An explicit empty doc line, because `cargo +nightly fmt` strips a bare `///` that follows an
 // attribute - and without the blank line the paragraph below is swallowed as a table row.
 #[doc = ""]
-/// If file format restricts [Tessellation] of [Puzzle](crate::Puzzle) in it, `sokoban_elements` will:
+/// If file format restricts [Tessellation] of [Puzzle](crate::Puzzle) in it, `sokoban_elements`
+/// will:
 ///
 /// - refuse to save [Puzzle](crate::Puzzle) of different [Tessellation] into these files
 /// - assume exact [Tessellation] for [Puzzle](crate::Puzzle) loaded from these files
