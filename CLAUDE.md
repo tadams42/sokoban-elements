@@ -31,16 +31,17 @@ cargo nextests  # nextest run --workspace --all-features --show-progress only
 `cargo-nextest` is installed and much faster, but it **runs no doctests**, so `cargo nextests` has
 to be paired with `cargo tests --doc` — and this crate keeps a lot of behavior in doctests.
 
-**`cargo docs` does not deny warnings, despite what `.cargo/config.toml` intends.** Its
-`[env] RUSTDOCFLAGS = "-D warnings"` block has no effect on rustdoc lints: cargo reads
-`RUSTDOCFLAGS` from its own environment when it starts, whereas `[env]` only populates the
-environment of the processes cargo then spawns. Checked directly — a broken intra-doc link is a
-plain warning under `cargo docs`, and `error: could not document` under
-`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`. So keep using the explicit prefix when checking
-docs. A `[build] rustdocflags = ["-D", "warnings"]` block *is* honoured — tested, it makes
-`cargo docs` fail on the same broken link — so that is the key to reach for if this is ever fixed
-properly. Publishing is unaffected either way: `Cargo.toml`'s `[workspace.metadata.docs.rs]` passes
-`-D warnings` through `rustdoc-args`.
+`cargo docs` denies rustdoc warnings on its own — `.cargo/config.toml` sets
+`[build] rustdocflags = ["-D", "warnings"]`, so a broken intra-doc link is `error: could not
+document`, not a warning. The explicit `RUSTDOCFLAGS="-D warnings"` prefix above is therefore
+belt-and-braces, and still the right habit outside this repo.
+
+**Do not "simplify" that key back to `[env] RUSTDOCFLAGS`.** It was written that way and it silently
+did nothing: cargo reads `RUSTDOCFLAGS` from its own environment when it starts, whereas `[env]`
+only populates the environment of the processes cargo *then spawns* — so rustdoc lints never saw it,
+and `cargo docs` passed over a broken link for as long as the block existed. Both directions are
+tested. Publishing was never affected either way: `Cargo.toml`'s `[workspace.metadata.docs.rs]`
+passes `-D warnings` through `rustdoc-args`.
 
 Every serde test is `#[cfg(feature = "serde")]` (Cargo has no optional dev-dependencies), so plain
 `cargo test` runs **none** of them. Use `cargo test --all-features` — or `cargo tests` — when

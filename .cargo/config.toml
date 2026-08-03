@@ -1,6 +1,10 @@
-[env]
-# It can be useful to build docs with warnings
-RUSTDOCFLAGS = "-D warnings"
+[build]
+# Doc warnings (broken intra-doc links, ...) are errors here, so `cargo docs` catches them.
+#
+# This must be `[build] rustdocflags` and not `[env] RUSTDOCFLAGS`: `cargo` reads `RUSTDOCFLAGS`
+# from its own environment when it starts, while `[env]` only populates the environment of the
+# processes that `cargo` afterwards spawns. An `[env]` entry has no effect on rustdoc lints at all.
+rustdocflags = ["-D", "warnings"]
 
 [alias]
 
