@@ -20,10 +20,10 @@ use itertools::Itertools;
 use peginator::PegParser;
 
 use super::grammar::{SavedGame as SavedGameGrammar, Section};
-use super::parsing_hexoban::HexobanMovesParser;
-use super::parsing_octoban::OctobanMovesParser;
-use super::parsing_sokoban::SokobanMovesParser;
-use super::parsing_trioban::TriobanMovesParser;
+use super::hexoban::HexobanMovesParser;
+use super::octoban::OctobanMovesParser;
+use super::sokoban::SokobanMovesParser;
+use super::trioban::TriobanMovesParser;
 use super::{SavedGameSyntaxError, SavedGameSyntaxErrorKind};
 use crate::rle::Rle;
 use crate::{Direction, SolvingMode, Step, Tessellation};

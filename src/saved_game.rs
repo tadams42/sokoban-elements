@@ -1,12 +1,12 @@
 mod errors;
+mod hexoban;
+mod octoban;
 mod parser;
-mod parsing_hexoban;
-mod parsing_octoban;
-mod parsing_sokoban;
-mod parsing_trioban;
 mod replay;
+mod sokoban;
 mod solving_mode;
 mod step;
+mod trioban;
 
 #[allow(clippy::all)]
 mod grammar;
