@@ -1,5 +1,8 @@
 mod edges;
 mod errors;
+mod index;
+mod is_playable;
+mod iterator;
 mod parser;
 mod parsing_hexoban;
 mod parsing_octoban;
@@ -8,13 +11,13 @@ mod parsing_trioban;
 mod transform;
 mod zobrist_hasher;
 
-use std::fmt::{Display, Formatter};
-use std::iter::FusedIterator;
 use std::num::NonZeroU16;
-use std::ops::{Index, IndexMut};
 
 pub use edges::{HorizontalEdge, VerticalEdge};
 pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
+pub use is_playable::GameBoardIsPlayable;
+use is_playable::MIN_PLAYABLE_TILES;
+pub use iterator::GameBoardIter;
 pub(crate) use parser::is_board_line;
 use parser::{
     BoardParser, BoardPrinter, BoardRect, BoardResizer, ParsedBoard, grown, normalize_dimensions,
@@ -27,141 +30,10 @@ pub(crate) use transform::BoardTransform;
 pub use transform::{MirrorAxis, Rotation};
 pub use zobrist_hasher::ZobristHasher;
 
-use crate::utilities::{checked_index_1d, index_x, index_y};
 use crate::{
-    BoxID, GoalID, PlusID, Point2D, PusherID, Size2D, SokobanPlus, SolvingMode,
-    StaticBoardAnalysis, Tessellation, TileKind,
+    Boxbox, Goal, Point2D, Pusher, Size2D, SokobanPlus, SolvingMode, StaticBoardAnalysis,
+    Tessellation, TileKind,
 };
-
-/// Smallest board that can be played on.
-///
-/// A push needs three tiles in a line - the pusher, the box and the tile the box goes to - so
-/// nothing smaller than that can ever be played, whichever shape those tiles are in.
-const MIN_PLAYABLE_TILES: usize = 3;
-
-/// Pusher on game board.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Pusher {
-    pub id: PusherID,
-    pub x:  usize,
-    pub y:  usize,
-}
-
-/// Box (crate, container) on game board.
-///
-/// Yes, Rust already has a `Box` type.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Boxbox {
-    pub id:      BoxID,
-    pub x:       usize,
-    pub y:       usize,
-    pub plus_id: Option<PlusID>,
-}
-
-/// Goal on game board.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Goal {
-    pub id:      GoalID,
-    pub x:       usize,
-    pub y:       usize,
-    pub plus_id: Option<PlusID>,
-}
-
-/// Result of [validating](GameBoard::is_playable()) a [GameBoard].
-///
-/// Aggregates the ways a board can be unplayable into a single struct with a flag per cause.
-/// Converting to `bool` yields the summary: `true` when no flag is set.
-///
-/// `Sokoban+` rules are out of scope here - see
-/// [SokobanPlus::is_playable()](crate::SokobanPlus::is_playable()) for those.
-///
-/// # Examples
-///
-/// ```rust
-/// use sokoban_elements::*;
-///
-/// # fn main() -> Result<(), BoardSyntaxError> {
-/// #[rustfmt::skip]
-/// let board_text = [
-///     "#####",
-///     "#@$$#",
-///     "#####",
-/// ]
-/// .join("\n");
-///
-/// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
-/// let is_playable = board.is_playable();
-///
-/// assert!(!bool::from(is_playable));
-/// assert!(is_playable.has_no_goal);
-/// assert!(is_playable.count_of_boxes_and_goals_is_not_equal);
-/// assert!(!is_playable.has_no_pusher);
-/// # Ok(())
-/// # }
-/// ```
-#[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Hash)]
-pub struct GameBoardIsPlayable {
-    /// Board has no [Pusher], so there is nobody to play it.
-    pub has_no_pusher: bool,
-
-    /// Board has no [Boxbox], so there is nothing to push.
-    pub has_no_box: bool,
-
-    /// Board has no [Goal], so there is nowhere to push to.
-    pub has_no_goal: bool,
-
-    /// Board has boxes and goals, but not the same number of them, so it can never be solved.
-    pub count_of_boxes_and_goals_is_not_equal: bool,
-
-    /// Board is smaller than the smallest board a push fits on.
-    pub size_is_too_small: bool,
-}
-
-impl From<GameBoardIsPlayable> for bool {
-    /// `true` when no flag is set, ie. when the board is playable.
-    fn from(value: GameBoardIsPlayable) -> Self {
-        !value.has_no_pusher
-            && !value.has_no_box
-            && !value.has_no_goal
-            && !value.count_of_boxes_and_goals_is_not_equal
-            && !value.size_is_too_small
-    }
-}
-
-impl Display for GameBoardIsPlayable {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        let mut msgs: Vec<&str> = Vec::default();
-
-        if self.size_is_too_small {
-            msgs.push("board is too small to be played");
-        }
-
-        if self.has_no_pusher {
-            msgs.push("board has no pusher");
-        }
-
-        if self.has_no_box {
-            msgs.push("board has no box");
-        }
-
-        if self.has_no_goal {
-            msgs.push("board has no goal");
-        }
-
-        if self.count_of_boxes_and_goals_is_not_equal {
-            msgs.push("board doesn't have equal count of boxes and goals");
-        }
-
-        if msgs.is_empty() {
-            msgs.push("playable");
-        }
-
-        write!(f, "{}", msgs.join("; "))
-    }
-}
 
 /// Parsed game board for some [Tessellation](crate::Tessellation).
 ///
@@ -1391,184 +1263,6 @@ impl GameBoard {
     }
 }
 
-// ----------------------------------------
-// Index
-// ----------------------------------------
-
-impl Index<(usize, usize)> for GameBoard {
-    type Output = TileKind;
-
-    /// `index` is `(x, y)`
-    ///
-    /// # Panics
-    ///
-    /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
-    fn index(&self, index: (usize, usize)) -> &Self::Output {
-        self.data
-            .get(index.1)
-            .and_then(|row| row.get(index.0))
-            .unwrap_or_else(|| panic!("Invalid GameBoard index {index:?}!"))
-    }
-}
-
-impl IndexMut<(usize, usize)> for GameBoard {
-    /// `index` is `(x, y)`
-    ///
-    /// # Panics
-    ///
-    /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
-    fn index_mut(&mut self, index: (usize, usize)) -> &mut Self::Output {
-        self.data
-            .get_mut(index.1)
-            .and_then(|row| row.get_mut(index.0))
-            .unwrap_or_else(|| panic!("Invalid GameBoard index {index:?}!"))
-    }
-}
-
-impl Index<usize> for GameBoard {
-    type Output = TileKind;
-
-    /// `index` is linear board position: `y * width + x`
-    ///
-    /// # Panics
-    ///
-    /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
-    fn index(&self, index: usize) -> &Self::Output {
-        let width = self.width();
-        if width == 0 {
-            panic!("Invalid GameBoard index {index}!");
-        }
-
-        self.data
-            .get(index_y(index, width))
-            .and_then(|row| row.get(index_x(index, width)))
-            .unwrap_or_else(|| panic!("Invalid GameBoard index {index}!"))
-    }
-}
-
-impl IndexMut<usize> for GameBoard {
-    /// `index` is linear board position: `y * width + x`
-    ///
-    /// # Panics
-    ///
-    /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
-    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        let width = self.width();
-        if width == 0 {
-            panic!("Invalid GameBoard index {index}!");
-        }
-
-        self.data
-            .get_mut(index_y(index, width))
-            .and_then(|row| row.get_mut(index_x(index, width)))
-            .unwrap_or_else(|| panic!("Invalid GameBoard index {index}!"))
-    }
-}
-
-impl Index<Point2D> for GameBoard {
-    type Output = TileKind;
-
-    /// `index` is [Point2D](crate::Point2D) of the tile.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
-    fn index(&self, index: Point2D) -> &Self::Output {
-        // Rows are indexed directly instead of through `Point2D::idx()`: that one saturates, so an
-        // off board `x` would alias onto an on board tile instead of panicking.
-        self.data
-            .get(index.y)
-            .and_then(|row| row.get(index.x))
-            .unwrap_or_else(|| panic!("Invalid GameBoard index {index}!"))
-    }
-}
-
-impl IndexMut<Point2D> for GameBoard {
-    /// `index` is [Point2D](crate::Point2D) of the tile.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
-    fn index_mut(&mut self, index: Point2D) -> &mut Self::Output {
-        self.data
-            .get_mut(index.y)
-            .and_then(|row| row.get_mut(index.x))
-            .unwrap_or_else(|| panic!("Invalid GameBoard index {index}!"))
-    }
-}
-
-// ----------------------------------------
-// Iterator
-// ----------------------------------------
-
-/// Row major iterator over `((x, y), tile)` pairs of [GameBoard](crate::GameBoard).
-#[derive(Debug, Clone, PartialEq)]
-pub struct GameBoardIter<'a> {
-    src:    &'a GameBoard,
-    width:  usize,
-    height: usize,
-    x:      usize,
-    y:      usize,
-}
-
-impl<'a> GameBoardIter<'a> {
-    fn new(src: &'a GameBoard) -> Self {
-        Self {
-            src,
-            width: src.width(),
-            height: src.height(),
-            x: 0,
-            y: 0,
-        }
-    }
-}
-
-impl Iterator for GameBoardIter<'_> {
-    type Item = ((usize, usize), TileKind);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.x >= self.width || self.y >= self.height {
-            return None;
-        }
-
-        let position = (self.x, self.y);
-        let tile = self.src[position];
-
-        self.x += 1;
-        if self.x == self.width {
-            self.x = 0;
-            self.y += 1;
-        }
-
-        Some((position, tile))
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let total = self.width.saturating_mul(self.height);
-        let consumed = checked_index_1d(self.x, self.y, self.width).unwrap_or(total);
-        let remaining = total.saturating_sub(consumed);
-
-        (remaining, Some(remaining))
-    }
-}
-
-impl ExactSizeIterator for GameBoardIter<'_> {}
-
-impl FusedIterator for GameBoardIter<'_> {}
-
-impl<'a> IntoIterator for &'a GameBoard {
-    type IntoIter = GameBoardIter<'a>;
-    type Item = ((usize, usize), TileKind);
-
-    fn into_iter(self) -> Self::IntoIter { self.iter() }
-}
-
 #[cfg(feature = "serde")]
 mod serde_impl {
     use serde::de::Error as _;
@@ -1619,6 +1313,7 @@ mod tests {
     use indoc::indoc;
 
     use super::*;
+    use crate::{BoxID, GoalID, PlusID, PusherID};
 
     fn board_text() -> String {
         [
@@ -1699,19 +1394,6 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn it_reads_tiles_by_x_and_y() -> Result<(), BoardSyntaxError> {
-        let board = board()?;
-
-        assert_eq!(board[(0, 0)], TileKind::Floor);
-        assert_eq!(board[(4, 0)], TileKind::Wall);
-        assert_eq!(board[(5, 2)], TileKind::Box);
-        assert_eq!(board[(16, 6)], TileKind::Goal);
-        assert_eq!(board[(11, 8)], TileKind::Pusher);
-
-        Ok(())
-    }
-
     /// Width-normalization pads short rows with floor tiles. Printing without visible floor trims
     /// them back, so it round trips to original board text. Printing with visible floor renders
     /// them, so all printed lines have equal length.
@@ -1732,151 +1414,6 @@ mod tests {
             board,
             "printing with visible floor must round trip"
         );
-
-        Ok(())
-    }
-
-    #[test]
-    fn when_indexed_by_position_it_matches_indexing_by_x_and_y() -> Result<(), BoardSyntaxError> {
-        let board = board()?;
-
-        for y in 0..board.height() {
-            for x in 0..board.width() {
-                assert_eq!(board[(x, y)], board[y * board.width() + x]);
-            }
-        }
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_writes_tiles_by_x_and_y() -> Result<(), BoardSyntaxError> {
-        let mut board = board()?;
-        let boxes_count = board.boxes_count();
-
-        assert_eq!(board[(0, 0)], TileKind::Floor);
-
-        board[(0, 0)] = TileKind::Box;
-
-        assert_eq!(board[(0, 0)], TileKind::Box);
-        assert_eq!(board.boxes_count(), boxes_count + 1);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_writes_tiles_by_linear_position() -> Result<(), BoardSyntaxError> {
-        let mut board = board()?;
-        let position: usize = 4;
-
-        assert_eq!(board[position], TileKind::Wall);
-
-        board[position] = TileKind::Goal;
-
-        assert_eq!(board[position], TileKind::Goal);
-        assert_eq!(board[(4, 0)], TileKind::Goal);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_reads_tiles_by_point() -> Result<(), BoardSyntaxError> {
-        let board = board()?;
-
-        assert_eq!(board[Point2D::new(0, 0)], TileKind::Floor);
-        assert_eq!(board[Point2D::new(4, 0)], TileKind::Wall);
-        assert_eq!(board[Point2D::new(5, 2)], TileKind::Box);
-        assert_eq!(board[Point2D::new(16, 6)], TileKind::Goal);
-        assert_eq!(board[Point2D::new(11, 8)], TileKind::Pusher);
-
-        Ok(())
-    }
-
-    #[test]
-    fn when_indexed_by_point_it_matches_indexing_by_x_and_y() -> Result<(), BoardSyntaxError> {
-        let board = board()?;
-
-        for y in 0..board.height() {
-            for x in 0..board.width() {
-                assert_eq!(board[Point2D::new(x, y)], board[(x, y)]);
-                assert_eq!(board[Point2D::new(x, y)], board[y * board.width() + x]);
-            }
-        }
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_writes_tiles_by_point() -> Result<(), BoardSyntaxError> {
-        let mut board = board()?;
-        let boxes_count = board.boxes_count();
-        // Deliberately asymmetric, and holding a different tile than its transposition: writing to
-        // `(5, 2)` must not touch `(2, 5)`, which is what catches a swapped `x` and `y`.
-        let position = Point2D::new(5, 2);
-
-        assert_eq!(board[position], TileKind::Box);
-        assert_eq!(board[(2, 5)], TileKind::Wall);
-
-        board[position] = TileKind::Goal;
-
-        assert_eq!(board[position], TileKind::Goal);
-        assert_eq!(board[(5, 2)], TileKind::Goal);
-        assert_eq!(board[(2, 5)], TileKind::Wall, "x and y must not be swapped");
-        assert_eq!(board.boxes_count(), boxes_count - 1);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_iterates_tiles_in_row_major_order() -> Result<(), BoardSyntaxError> {
-        let small = GameBoard::new(3, 2, Tessellation::Sokoban);
-        let positions: Vec<(usize, usize)> = small.iter().map(|(position, _)| position).collect();
-
-        assert_eq!(positions, vec![(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]);
-
-        let board = board()?;
-
-        assert_eq!(board.iter().next().map(|(position, _)| position), Some((0, 0)));
-        assert_eq!(
-            board.iter().last().map(|(position, _)| position),
-            Some((board.width() - 1, board.height() - 1))
-        );
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_iterates_over_all_tiles() -> Result<(), BoardSyntaxError> {
-        let board = board()?;
-        let total = board.width() * board.height();
-
-        assert_eq!(board.iter().count(), total);
-        assert_eq!(board.iter().len(), total);
-        assert_eq!(board.iter().size_hint(), (total, Some(total)));
-
-        let mut it = board.iter();
-        it.next();
-        assert_eq!(it.size_hint(), (total - 1, Some(total - 1)));
-        assert_eq!(it.len(), total - 1);
-
-        let mut visited: usize = 0;
-        for (position, tile) in &board {
-            assert_eq!(board[position], tile);
-            visited += 1;
-        }
-        assert_eq!(visited, total);
-
-        Ok(())
-    }
-
-    #[test]
-    fn when_board_is_empty_it_iterates_nothing() -> Result<(), BoardSyntaxError> {
-        let board = GameBoard::parsed("", Tessellation::Sokoban)?;
-
-        assert_eq!(board.width(), 0);
-        assert_eq!(board.height(), 0);
-        assert!(board.iter().next().is_none());
-        assert_eq!(board.iter().len(), 0);
 
         Ok(())
     }
@@ -2037,52 +1574,6 @@ mod tests {
         assert_invariant(&board);
 
         Ok(())
-    }
-
-    #[test]
-    #[should_panic(expected = "Invalid GameBoard index")]
-    fn it_panics_when_x_and_y_are_out_of_bounds() {
-        let board = GameBoard::new(3, 3, Tessellation::Sokoban);
-        let _ = board[(0, board.height())];
-    }
-
-    #[test]
-    #[should_panic(expected = "Invalid GameBoard index")]
-    fn it_panics_when_position_is_out_of_bounds() {
-        let board = GameBoard::new(3, 3, Tessellation::Sokoban);
-        let _ = board[board.width() * board.height()];
-    }
-
-    #[test]
-    #[should_panic(expected = "Invalid GameBoard index")]
-    fn when_board_is_empty_indexing_by_position_panics() {
-        let board = GameBoard::new(0, 0, Tessellation::Sokoban);
-        let position: usize = 0;
-        let _ = board[position];
-    }
-
-    /// An off board `x` must panic even when `y * width + x` names an on board tile: `(3, 0)` on a
-    /// 3 wide board computes the same linear index as `(0, 1)`. Indexing through [Point2D::idx],
-    /// which saturates instead of failing, would return that other tile and not panic at all.
-    #[test]
-    #[should_panic(expected = "Invalid GameBoard index")]
-    fn it_panics_when_point_x_is_out_of_bounds() {
-        let board = GameBoard::new(3, 3, Tessellation::Sokoban);
-        let _ = board[Point2D::new(board.width(), 0)];
-    }
-
-    #[test]
-    #[should_panic(expected = "Invalid GameBoard index")]
-    fn it_panics_when_point_y_is_out_of_bounds() {
-        let board = GameBoard::new(3, 3, Tessellation::Sokoban);
-        let _ = board[Point2D::new(0, board.height())];
-    }
-
-    #[test]
-    #[should_panic(expected = "Invalid GameBoard index")]
-    fn when_board_is_empty_indexing_by_point_panics() {
-        let board = GameBoard::new(0, 0, Tessellation::Sokoban);
-        let _ = board[Point2D::origin()];
     }
 
     #[test]
@@ -3007,115 +2498,6 @@ mod tests {
         Ok(())
     }
 
-    mod is_playable {
-        use super::*;
-
-        #[test]
-        fn it_reports_a_playable_board() -> Result<(), Box<dyn Error>> {
-            let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
-
-            assert_eq!(board.is_playable(), GameBoardIsPlayable::default());
-            assert_eq!(board.is_playable().to_string(), "playable");
-
-            // The crate's own bigger fixture, six boxes and six goals.
-            assert_eq!(super::board()?.is_playable(), GameBoardIsPlayable::default());
-
-            Ok(())
-        }
-
-        #[test]
-        fn it_reports_missing_pieces() -> Result<(), Box<dyn Error>> {
-            let expectations = [
-                (
-                    "#####|# $.#|#####",
-                    GameBoardIsPlayable {
-                        has_no_pusher: true,
-                        ..GameBoardIsPlayable::default()
-                    },
-                ),
-                (
-                    "#####|#@ .#|#####",
-                    GameBoardIsPlayable {
-                        has_no_box: true,
-                        count_of_boxes_and_goals_is_not_equal: true,
-                        ..GameBoardIsPlayable::default()
-                    },
-                ),
-                (
-                    "#####|#@$ #|#####",
-                    GameBoardIsPlayable {
-                        has_no_goal: true,
-                        count_of_boxes_and_goals_is_not_equal: true,
-                        ..GameBoardIsPlayable::default()
-                    },
-                ),
-                (
-                    "######|#@$$.#|######",
-                    GameBoardIsPlayable {
-                        count_of_boxes_and_goals_is_not_equal: true,
-                        ..GameBoardIsPlayable::default()
-                    },
-                ),
-            ];
-
-            for (printed_board, expected) in expectations {
-                let board = GameBoard::parsed(printed_board, Tessellation::Sokoban)?;
-
-                assert_eq!(board.is_playable(), expected, "board {printed_board:?}");
-            }
-
-            Ok(())
-        }
-
-        #[test]
-        fn a_blank_board_is_missing_every_kind_of_piece() {
-            let board = GameBoard::new(5, 5, Tessellation::Sokoban);
-
-            assert_eq!(
-                board.is_playable(),
-                GameBoardIsPlayable {
-                    has_no_pusher: true,
-                    has_no_box: true,
-                    has_no_goal: true,
-                    ..GameBoardIsPlayable::default()
-                }
-            );
-            assert_eq!(
-                board.is_playable().to_string(),
-                "board has no pusher; board has no box; board has no goal"
-            );
-        }
-
-        #[test]
-        fn a_board_smaller_than_a_single_push_is_too_small() {
-            for (width, height) in [(0, 0), (1, 1), (2, 1), (1, 2)] {
-                let board = GameBoard::new(width, height, Tessellation::Sokoban);
-
-                assert!(board.is_playable().size_is_too_small, "{width}x{height}");
-            }
-
-            // A corridor is a real board, in either direction.
-            for (width, height) in [(1, 3), (3, 1), (2, 2)] {
-                let board = GameBoard::new(width, height, Tessellation::Sokoban);
-
-                assert!(!board.is_playable().size_is_too_small, "{width}x{height}");
-            }
-        }
-
-        /// Pins which way the conversion runs: playable is `true`, and it takes only one flag to
-        /// make it `false`.
-        #[test]
-        fn it_converts_to_true_only_when_playable() -> Result<(), Box<dyn Error>> {
-            let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
-            assert!(bool::from(board.is_playable()));
-
-            let board = GameBoard::parsed("#####|# $.#|#####", Tessellation::Sokoban)?;
-            assert!(!bool::from(board.is_playable()));
-
-            Ok(())
-        }
-    }
-
     fn content_signature(board: &GameBoard) -> Vec<(usize, usize, TileKind)> {
         let non_floor: Vec<_> = board
             .iter()
@@ -3992,7 +3374,7 @@ mod tests {
     }
 
     #[cfg(feature = "serde")]
-    mod serde {
+    mod test_serde {
         use super::*;
 
         fn round_tripped(board: &GameBoard) -> Result<GameBoard, Box<dyn Error>> {

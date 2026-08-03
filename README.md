@@ -22,6 +22,11 @@ detected and represented by this crate:
 - all game board editing primitives and transformations (mirroring/rotation) are implemented here:
   for all supported tessellations
 
+This crate is neither a game engine nor a solver, and does not aim to become one: it will not play
+Sokoban for you, it does not validate moves against the rules, and it does not search for solutions.
+What it does cover is everything around that - reading and writing the files, editing the board and
+reporting what is on it - so that an engine or a solver has somewhere to start.
+
 ## About Sokoban
 
 From [Wikipedia Sokoban rules], classic game rules are:
@@ -114,6 +119,9 @@ fn main() -> Result<(), BoardSyntaxError> {
    .join("\n");
 
    let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
+
+   assert!(board[(5, 2)] == TileKind::Box);
+
    Ok(())
 }
 ```
