@@ -113,6 +113,236 @@ mod tests {
     use super::*;
     use crate::Size2D;
 
+    /// The raw transform maps of section 4 of
+    /// `doc/dev-notes/board-geometry-and-transformations.md`.
+    ///
+    /// Every expectation here is derived from the formulas in that document and cross-checked
+    /// against its own hand-worked examples, against the literals in `tessellation::tests`, and
+    /// against a float centroid embedding - not read back out of [transformed_raw].
+    ///
+    /// Trioban is the awkward one. `MirrorHorizontal` is `(x, -y - 1)`, not `(x, -y)` as in the
+    /// other three, because a top-bottom mirror flips triangle orientation and the extra `-1`
+    /// is what re-seats the flipped triangle on the lattice. `rotate_clockwise` is a closed form
+    /// fitted to the centroid embedding, and uses `div_euclid` so it floors for negatives.
+    mod test_transforms {
+        use super::*;
+
+        /// A source position and its image under each of `TRANSFORMS`, in that order.
+        type Expectation = ((i64, i64), [(i64, i64); 4]);
+
+        const TRANSFORMS: [BoardTransform; 4] = [
+            BoardTransform::MirrorHorizontal,
+            BoardTransform::MirrorVertical,
+            BoardTransform::RotateClockwise,
+            BoardTransform::RotateCounterClockwise,
+        ];
+
+        /// Both row parities and both column parities, in `TRANSFORMS` order.
+        #[rustfmt::skip]
+        #[test]
+        fn it_maps_the_first_two_rows_under_every_transform() {
+            let expectations: [Expectation; 8] = [
+                ((0, 0), [(0, -1), (-2, 0), (-1, 0), (0, -1)]),
+                ((1, 0), [(1, -1), (-3, 0), (-1, 1), (1, -1)]),
+                ((2, 0), [(2, -1), (-4, 0), ( 0, 1), (1, -2)]),
+                ((3, 0), [(3, -1), (-5, 0), ( 0, 2), (2, -2)]),
+                ((0, 1), [(0, -2), (-2, 1), (-3, 1), (2,  0)]),
+                ((1, 1), [(1, -2), (-3, 1), (-2, 1), (2, -1)]),
+                ((2, 1), [(2, -2), (-4, 1), (-2, 2), (3, -1)]),
+                ((3, 1), [(3, -2), (-5, 1), (-1, 2), (3, -2)]),
+            ];
+
+            for ((x, y), wanted) in expectations {
+                for (transform, want) in TRANSFORMS.iter().zip(wanted) {
+                    assert_eq!(
+                        transformed_raw(*transform, x, y), want,
+                        "{transform:?} at ({x}, {y})"
+                    );
+                }
+            }
+        }
+
+        /// Negative coordinates are not hypothetical: `RotateCounterClockwise` is
+        /// `mirror . rotate . mirror`, so intermediates go negative on every call. `rem_euclid`
+        /// and `div_euclid` floor there; Rust's `%` and `/` truncate toward zero and would give
+        /// different answers on every row below.
+        #[rustfmt::skip]
+        #[test]
+        fn it_maps_negative_coordinates() {
+            let expectations: [Expectation; 8] = [
+                ((0, -1), [( 0,  0), (-2, -1), ( 0,  0), (-1, -1)]),
+                ((1, -1), [( 1,  0), (-3, -1), ( 1,  0), (-1, -2)]),
+                ((-1, 0), [(-1, -1), (-1,  0), (-2,  0), ( 0,  0)]),
+                ((-1, -1), [(-1,  0), (-1, -1), ( 0, -1), (-2, -1)]),
+                ((-2, -1), [(-2,  0), ( 0, -1), (-1, -1), (-2,  0)]),
+                ((-1, -2), [(-1,  1), (-1, -2), ( 1, -1), (-3, -1)]),
+                ((-2, -2), [(-2,  1), ( 0, -2), ( 1, -2), (-4, -1)]),
+                ((-3, -2), [(-3,  1), ( 1, -2), ( 0, -2), (-4,  0)]),
+            ];
+
+            for ((x, y), wanted) in expectations {
+                for (transform, want) in TRANSFORMS.iter().zip(wanted) {
+                    assert_eq!(
+                        transformed_raw(*transform, x, y), want,
+                        "{transform:?} at ({x}, {y})"
+                    );
+                }
+            }
+        }
+
+        /// `CW` composed `360 / ROTATION_STEP_DEGREES` times is the identity, and no fewer.
+        ///
+        /// The no-fewer half is what pins the *angle*: a map turning through the wrong multiple
+        /// would satisfy the full-turn half too.
+        #[test]
+        fn it_returns_to_the_start_only_after_a_full_turn() {
+            let steps = 360 / usize::from(ROTATION_STEP_DEGREES);
+            assert_eq!(steps, 6);
+
+            let witness = (2_i64, 1_i64);
+            let mut point = witness;
+            for step in 1..steps {
+                point = transformed_raw(BoardTransform::RotateClockwise, point.0, point.1);
+                assert_ne!(point, witness, "home again after {step} of {steps} steps");
+            }
+
+            for y in -6_i64..=6 {
+                for x in -6_i64..=6 {
+                    let mut point = (x, y);
+                    for _ in 0..steps {
+                        point = transformed_raw(BoardTransform::RotateClockwise, point.0, point.1);
+                    }
+                    assert_eq!(point, (x, y), "({x}, {y}) after a full turn");
+                }
+            }
+        }
+
+        #[test]
+        fn counter_clockwise_inverts_clockwise_and_mirrors_are_involutions() {
+            for y in -6_i64..=6 {
+                for x in -6_i64..=6 {
+                    let clockwise = transformed_raw(BoardTransform::RotateClockwise, x, y);
+                    assert_eq!(
+                        transformed_raw(
+                            BoardTransform::RotateCounterClockwise,
+                            clockwise.0,
+                            clockwise.1
+                        ),
+                        (x, y),
+                        "CCW . CW at ({x}, {y})"
+                    );
+
+                    for mirror in [
+                        BoardTransform::MirrorHorizontal,
+                        BoardTransform::MirrorVertical,
+                    ] {
+                        let once = transformed_raw(mirror, x, y);
+                        assert_eq!(
+                            transformed_raw(mirror, once.0, once.1),
+                            (x, y),
+                            "{mirror:?} twice at ({x}, {y})"
+                        );
+                    }
+                }
+            }
+        }
+
+        /// Only translations keeping `dx + dy` even: 25 of the 49 pairs in `-3..=3`.
+        #[test]
+        fn it_reports_which_translations_are_rigid() {
+            let rigid = (-3_i64..=3)
+                .flat_map(|dy| (-3_i64..=3).map(move |dx| (dx, dy)))
+                .filter(|(dx, dy)| is_rigid_translation(*dx, *dy))
+                .count();
+
+            assert_eq!(rigid, 25);
+        }
+
+        /// The orientation flip, and the reason `MirrorHorizontal` carries that `-1`.
+        ///
+        /// Section 12 of the dev notes warns against asserting that `tile_shape_from_pos` is
+        /// *preserved* by every transform. This is the converse and it is strictly sharper: on
+        /// Trioban the horizontal mirror and both 60 degree turns genuinely flip the orientation,
+        /// while the vertical mirror preserves it. Asserted on the parity `(x + y) % 2` rather
+        /// than through [tile_shape_from_pos], which takes `usize` and cannot be handed the
+        /// negative coordinates [transformed_raw] produces.
+        #[test]
+        fn it_flips_triangle_orientation_under_every_transform_but_the_vertical_mirror() {
+            let flips = [
+                (BoardTransform::MirrorHorizontal, true),
+                (BoardTransform::MirrorVertical, false),
+                (BoardTransform::RotateClockwise, true),
+                (BoardTransform::RotateCounterClockwise, true),
+            ];
+
+            for (transform, should_flip) in flips {
+                for y in -8_i64..=8 {
+                    for x in -8_i64..=8 {
+                        let (tx, ty) = transformed_raw(transform, x, y);
+                        let flipped = (x + y).rem_euclid(2) != (tx + ty).rem_euclid(2);
+                        assert_eq!(
+                            flipped, should_flip,
+                            "{transform:?} at ({x}, {y}): orientation flip should be {should_flip}"
+                        );
+                    }
+                }
+            }
+        }
+
+        /// A triangle has three neighbours but six direction labels, so a rotation does not
+        /// relabel directions by a permutation the way it does on the other three tessellations -
+        /// each source direction splits by the source triangle's orientation and lands on an
+        /// aliased *pair*. Section 11 part E of the dev notes records the measured table.
+        ///
+        /// What survives as a clean assertion is that the image of a neighbour is still a
+        /// neighbour of the image, in *some* direction - the adjacency half, kept here so the
+        /// omission is visible rather than silent.
+        #[test]
+        fn a_rotation_carries_neighbours_onto_neighbours() {
+            const ORIGIN: usize = 64;
+            const SHIFT: i64 = 128;
+            const SIZE: usize = 256;
+
+            let turned = |(cx, cy): (usize, usize)| {
+                let (tx, ty) = transformed_raw(
+                    BoardTransform::RotateClockwise,
+                    i64::try_from(cx).unwrap(),
+                    i64::try_from(cy).unwrap(),
+                );
+                (
+                    usize::try_from(tx + SHIFT).unwrap(),
+                    usize::try_from(ty + SHIFT).unwrap(),
+                )
+            };
+
+            for y in 0_usize..4 {
+                for x in 0_usize..4 {
+                    let (column, row) = (x + ORIGIN, y + ORIGIN);
+                    let source = turned((column, row));
+
+                    for direction in KNOWN_DIRECTIONS {
+                        let Ok(neighbor) = neighbor_checked(column, row, direction, SIZE, SIZE)
+                        else {
+                            continue;
+                        };
+                        let image = turned(neighbor);
+
+                        let reachable = KNOWN_DIRECTIONS.iter().any(|candidate| {
+                            neighbor_checked(source.0, source.1, *candidate, SIZE, SIZE)
+                                == Ok(image)
+                        });
+
+                        assert!(
+                            reachable,
+                            "the image of the {direction:?} neighbour of ({column}, {row}) is not \
+                             adjacent to the image"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     fn triangle_points_down(x: usize, y: usize) -> bool {
         tile_shape_from_pos(x, y) == TileShape::TriangleDown
     }
