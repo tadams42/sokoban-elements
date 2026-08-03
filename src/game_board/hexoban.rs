@@ -567,6 +567,53 @@ mod tests {
     use super::*;
     use crate::Size2D;
 
+    /// A clockwise turn, cell by cell.
+    ///
+    /// Deliberately *not* asserted against `printed()`: Hexoban's external text form is a separate
+    /// encoding that `convert_to_external` normalizes to canonical scheme1, and it differs from the
+    /// internal geometry by at least a global half-tile shift. Section 2 of
+    /// `doc/dev-notes/board-geometry-and-transformations.md` warns against reading geometry off
+    /// that ASCII, so a text fixture here would pin the printer as much as the rotation.
+    ///
+    /// Instead one cell at a time is marked and located after the turn - the idiom of part F of
+    /// `doc/dev-notes/geometry_probe.rs`. Expected positions are computed from the section 4 map
+    /// `odd-r -> cube -> rotate -> odd-r` plus the smallest-area anchor, which for 4x3 is
+    /// `dx = 2, dy = 0`, giving a 4x5 result. Three rows is the least that shows both row parities.
+    mod test_rotation {
+        use super::*;
+
+        #[rustfmt::skip]
+        #[test]
+        fn it_rotates_every_cell_to_its_computed_position() -> Result<(), BoardSyntaxError> {
+            const WIDTH: usize = 4;
+            const HEIGHT: usize = 3;
+
+            let expectations: [((usize, usize), (usize, usize)); 12] = [
+                ((0, 0), (2, 0)), ((1, 0), (2, 1)), ((2, 0), (3, 2)), ((3, 0), (3, 3)),
+                ((0, 1), (1, 1)), ((1, 1), (2, 2)), ((2, 1), (2, 3)), ((3, 1), (3, 4)),
+                ((0, 2), (0, 1)), ((1, 2), (1, 2)), ((2, 2), (1, 3)), ((3, 2), (2, 4)),
+            ];
+
+            for ((x, y), wanted) in expectations {
+                let mut tiles = [TileKind::Floor; WIDTH * HEIGHT];
+                tiles[y * WIDTH + x] = TileKind::Wall;
+
+                let mut board =
+                    GameBoard::parsed_from_tiles(&tiles, WIDTH, HEIGHT, Tessellation::Hexoban)?;
+                board.rotate(Rotation::Clockwise);
+
+                assert_eq!((board.width(), board.height()), (4, 5));
+                assert_eq!(
+                    board.iter().find(|(_, tile)| *tile == TileKind::Wall).map(|(at, _)| at),
+                    Some(wanted),
+                    "the cell at ({x}, {y})"
+                );
+            }
+
+            Ok(())
+        }
+    }
+
     /// The four text encodings of a hexoban board, plus the layout the parser rejects.
     ///
     /// Every `it_parses_scheme_*` here parses *and* prints back, asserting the canonical
