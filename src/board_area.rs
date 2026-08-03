@@ -14,7 +14,7 @@ use crate::{Point2D, Size2D};
 /// # Usage
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// let mut area = BoardArea::new(Size2D::new(10, 10));
 /// assert!(area.is_empty());
@@ -117,7 +117,7 @@ impl BoardArea {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// let mut area = BoardArea::new(Size2D::new(10, 10));
     ///
@@ -155,7 +155,7 @@ impl BoardArea {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// let empty = BoardArea::new(Size2D::new(10, 10));
     /// assert_eq!(empty.bounds(), None);
@@ -217,7 +217,7 @@ impl BoardArea {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// let size = Size2D::new(10, 10);
     /// let left = BoardArea::from_points(size, [Point2D::new(1, 1), Point2D::new(2, 2)]);

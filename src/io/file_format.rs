@@ -28,13 +28,13 @@ use crate::{Collection, Puzzle, Tessellation};
 // An explicit empty doc line, because `cargo +nightly fmt` strips a bare `///` that follows an
 // attribute - and without the blank line the paragraph below is swallowed as a table row.
 #[doc = ""]
-/// If file format restricts [Tessellation] of [Puzzle](crate::Puzzle) in it, `sokoban_files` will:
+/// If file format restricts [Tessellation] of [Puzzle](crate::Puzzle) in it, `sokoban_elements` will:
 ///
 /// - refuse to save [Puzzle](crate::Puzzle) of different [Tessellation] into these files
 /// - assume exact [Tessellation] for [Puzzle](crate::Puzzle) loaded from these files
 ///
 /// If file format doesn't restrict [Tessellation] of [Puzzle](crate::Puzzle) in it,
-/// `sokoban_files` will allow and implement it too.
+/// `sokoban_elements` will allow and implement it too.
 ///
 /// # Todo
 ///
@@ -368,7 +368,7 @@ impl FileFormat {
     /// use std::io::BufReader;
     /// use std::path::Path;
     ///
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), IoReadError> {
     /// let path = Path::new("Original and Extra.sok");
@@ -384,7 +384,7 @@ impl FileFormat {
     /// ```rust, no_run
     /// use std::io::Cursor;
     ///
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), IoReadError> {
     /// let mut settings = ReaderSettings::default();
@@ -458,7 +458,7 @@ impl FileFormat {
     /// use std::fs::File;
     /// use std::path::Path;
     ///
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), IoWriteError> {
     /// let collection = Collection::new();
@@ -479,7 +479,7 @@ impl FileFormat {
     /// ```rust, no_run
     /// use std::io::Cursor;
     ///
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), IoWriteError> {
     /// let collection = Collection::new();
@@ -498,7 +498,7 @@ impl FileFormat {
     /// Write collection to stdout
     ///
     /// ```rust, no_run
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), IoWriteError> {
     /// let collection = Collection::new();

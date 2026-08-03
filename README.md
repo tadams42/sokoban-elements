@@ -1,6 +1,6 @@
-# sokoban-files
+# sokoban-elements
 
-`sokoban-files` crate implements reading and writing various
+`sokoban-elements` crate implements reading and writing various
 [Sokoban](https://en.wikipedia.org/wiki/Sokoban) file formats.
 
 - it supports representation of `Sokoban`, `Hexoban`, `Trioban` and `Octoban` game variants
@@ -95,7 +95,7 @@ Any combination of game rules and game grid can also be played in two different 
 ## Usage
 
 ```rust
-use sokoban_files::*;
+use sokoban_elements::*;
 
 fn main() -> Result<(), BoardSyntaxError> {
    let board_text = [
@@ -144,7 +144,7 @@ cargo clippy --no-deps --workspace --all-targets --all-features
 lint of all local source without recompiling dependencies use:
 
 ```sh
-cargo clean --package sokoban-files
+cargo clean --package sokoban-elements
 cargo clippy --no-deps --workspace --all-targets --all-features
 ```
 

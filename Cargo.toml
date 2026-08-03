@@ -1,5 +1,5 @@
 [package]
-name = "sokoban-files"
+name = "sokoban-elements"
 version = "0.1.0"
 description = "Parsing and writing Sokoban, Hexoban, Trioban and Octoban file formats."
 edition = "2024"
@@ -7,7 +7,7 @@ rust-version = "1.88"
 license = "GPL-2.0-only"
 authors = ["tadams42"]
 readme = "README.md"
-repository = "https://github.com/tadams42/sokoban-files"
+repository = "https://github.com/tadams42/sokoban-elements"
 keywords = ["sokoban", "hexoban", "trioban", "octoban", "multiban"]
 categories = ["games"]
 

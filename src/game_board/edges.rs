@@ -6,7 +6,7 @@
 /// # Usage
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// let mut board = GameBoard::new(3, 3, Tessellation::Sokoban);
 ///
@@ -28,7 +28,7 @@ pub enum HorizontalEdge {
 /// # Usage
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// let mut board = GameBoard::new(3, 3, Tessellation::Sokoban);
 ///

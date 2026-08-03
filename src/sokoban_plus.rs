@@ -65,7 +65,7 @@ use crate::{BoxID, GoalID, PlusID};
 /// `boxorder` and `goalorder` serialization / deserialization:
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), SokobanPlusSyntaxError> {
 /// let sokoban_plus = SokobanPlus::parsed("1 4 3 5", "5 3 4 1")?;
@@ -82,7 +82,7 @@ use crate::{BoxID, GoalID, PlusID};
 /// editing `Sokoban+ IDs`:
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), PieceIdError> {
 /// let mut sokoban_plus = SokobanPlus::new();
@@ -224,7 +224,7 @@ impl SokobanPlus {
     /// specially:
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), PieceIdError> {
     /// let mut sokoban_plus = SokobanPlus::new();
@@ -312,7 +312,7 @@ impl SokobanPlus {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), SokobanPlusSyntaxError> {
     /// let sokoban_plus = SokobanPlus::parsed("1 0 0 2", "")?;
@@ -371,7 +371,7 @@ impl SokobanPlus {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), SokobanPlusSyntaxError> {
     /// let sokoban_plus = SokobanPlus::parsed("1 2 3", "3 1 2")?;
@@ -420,7 +420,7 @@ impl SokobanPlus {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), SokobanPlusSyntaxError> {
     /// let sokoban_plus = SokobanPlus::parsed("1 2", "2 1")?;
@@ -670,7 +670,7 @@ impl Error for SokobanPlusSyntaxError {
 /// # Examples
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), SokobanPlusSyntaxError> {
 /// let sokoban_plus = SokobanPlus::parsed("1 1", "1 2")?;

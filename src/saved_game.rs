@@ -37,7 +37,7 @@ use crate::{Direction, GameBoard, SokobanPlus, Tessellation};
 /// # Usage
 ///
 /// ```rust
-/// # use sokoban_files::*;
+/// # use sokoban_elements::*;
 /// #
 /// # fn main() -> Result<(), SavedGameSyntaxError> {
 /// let saved_game = SavedGame::parsed("llRRddsssSSSnNN", Tessellation::Hexoban)?;
@@ -110,7 +110,7 @@ use crate::{Direction, GameBoard, SokobanPlus, Tessellation};
 /// [SolvingMode::Forward] game (an empty reverse game prints as `"[]"`).
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # #[cfg(feature = "serde")] {
@@ -214,7 +214,7 @@ impl SavedGame {
     /// # Examples
     ///
     /// ```
-    /// # use sokoban_files::*;
+    /// # use sokoban_elements::*;
     /// #
     /// # fn main() -> Result<(), SavedGameSyntaxError> {
     /// let saved_game: SavedGame = SavedGame::parsed("lurdLurd", Tessellation::Sokoban)?;
@@ -280,8 +280,8 @@ impl SavedGame {
     /// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     /// ```
     ///
-    /// - [Moves grammar](../static.files/sokoban-files/img/saved_game_text_grammar.svg)
-    /// - [RLE grammar](../static.files/sokoban-files/img/rle_grammar.svg)
+    /// - [Moves grammar](../static.files/sokoban-elements/img/saved_game_text_grammar.svg)
+    /// - [RLE grammar](../static.files/sokoban-elements/img/rle_grammar.svg)
     pub fn parsed(data: &str, tessellation: Tessellation) -> Result<Self, SavedGameSyntaxError> {
         let (steps, is_reverse, current_idx) = Parser::parse(data, tessellation)?;
 
@@ -309,7 +309,7 @@ impl SavedGame {
     /// # Examples
     ///
     /// ```
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     /// # use std::vec;
     ///
     /// # fn main() -> Result<(), SavedGameEditError> {
@@ -396,7 +396,7 @@ impl SavedGame {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// #[rustfmt::skip]
@@ -519,7 +519,7 @@ impl SavedGame {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// #[rustfmt::skip]
@@ -565,7 +565,7 @@ impl SavedGame {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// #[rustfmt::skip]

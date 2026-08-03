@@ -86,7 +86,7 @@ const FLAGS_DIRECTIONS: [Direction; Direction::COUNT] = [
 /// in terms of [DirectionsSet]:
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// let neighbor_walls: DirectionsSet = [Direction::Left, Direction::Up].into();
 ///

@@ -221,10 +221,10 @@ impl StaticBoardAnalysis {
     /// In following image, greyed out squares are the ones that will not be in set returned by this
     /// method:
     ///
-    /// ![](../static.files/sokoban-files/img/playable_area1.png)
-    /// ![](../static.files/sokoban-files/img/hexoban_play_area.png)
-    /// ![](../static.files/sokoban-files/img/trioban_play_area.png)
-    /// ![](../static.files/sokoban-files/img/octoban_play_area.png)
+    /// ![](../static.files/sokoban-elements/img/playable_area1.png)
+    /// ![](../static.files/sokoban-elements/img/hexoban_play_area.png)
+    /// ![](../static.files/sokoban-elements/img/trioban_play_area.png)
+    /// ![](../static.files/sokoban-elements/img/octoban_play_area.png)
     pub fn playable_area(&self) -> BoardArea {
         let is_obstacle = |pos: Point2D| -> bool { self.walls_positions.contains(pos) };
 
@@ -280,10 +280,10 @@ impl StaticBoardAnalysis {
 
     /// Corners in playable area.
     ///
-    /// ![](../static.files/sokoban-files/img/corners_in_playable_area.png)
-    /// ![](../static.files/sokoban-files/img/hexoban_corners.png)
-    /// ![](../static.files/sokoban-files/img/trioban_corners.png)
-    /// ![](../static.files/sokoban-files/img/octoban_corners.png)
+    /// ![](../static.files/sokoban-elements/img/corners_in_playable_area.png)
+    /// ![](../static.files/sokoban-elements/img/hexoban_corners.png)
+    /// ![](../static.files/sokoban-elements/img/trioban_corners.png)
+    /// ![](../static.files/sokoban-elements/img/octoban_corners.png)
     pub fn corners(&self) -> BoardArea {
         let mut retv = BoardArea::new(self.size);
 
@@ -416,9 +416,9 @@ impl StaticBoardAnalysis {
     /// In following image, tiles that are not greyed out are positions returned by this method.
     /// Notice how it also correctly detects a missing wall tile (circled in red).
     ///
-    /// ![](../static.files/sokoban-files/img/significant_walls.png)
-    /// ![](../static.files/sokoban-files/img/hexoban_significant_walls.png)
-    /// ![](../static.files/sokoban-files/img/trioban_significant_walls.png)
+    /// ![](../static.files/sokoban-elements/img/significant_walls.png)
+    /// ![](../static.files/sokoban-elements/img/hexoban_significant_walls.png)
+    /// ![](../static.files/sokoban-elements/img/trioban_significant_walls.png)
     pub fn significant_walls(&self) -> BoardArea {
         let mut playable_area = self.playable_area();
 

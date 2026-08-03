@@ -622,7 +622,7 @@ wrong contents.
 
 ### The standalone probe
 
-`geometry_probe.rs` is a small implementation depending on `sokoban-files` by path and
+`geometry_probe.rs` is a small implementation depending on `sokoban-elements` by path and
 using **only its public API**. It was written before the implementation existed and produced every
 measured claim in this document, so it is a genuine independent check rather than a restatement of
 the code.

@@ -1,6 +1,6 @@
-# sokoban-files
+# sokoban-elements
 
-`sokoban-files` crate implements reading and writing various
+`sokoban-elements` crate implements reading and writing various
 [Sokoban](https://en.wikipedia.org/wiki/Sokoban) file formats.
 
 - it supports representation of `Sokoban`, `Hexoban`, `Trioban` and `Octoban` game variants
@@ -100,7 +100,7 @@ Any combination of game rules and game grid can also be played in two different 
 
 ### Puzzles and collections of puzzles
 
-`sokoban_files` implements `Puzzle` type which stores game board and it's meta data (
+`sokoban_elements` implements `Puzzle` type which stores game board and it's meta data (
 author, title, ...). It also provides `Collection` type to group multiple puzzles.
 
 ### Game board and pieces
@@ -109,7 +109,7 @@ Boards for any game variant are managed by `GameBoard` type. Boards can be read 
 strings in memory using traditional board encoding schemes and characters. For example:
 
 ```rust
-use sokoban_files::*;
+use sokoban_elements::*;
 
 # fn main() -> Result<(), BoardSyntaxError> {
 let board_text = [
@@ -138,7 +138,7 @@ All individual game pieces on single game board have unique integer identifier: 
 `GoalID` and `PusherID`. Continuing example from before,
 
 ```rust
-# use sokoban_files::*;
+# use sokoban_elements::*;
 #
 # fn main() -> Result<(), BoardSyntaxError> {
 # let board_text = [
@@ -171,7 +171,7 @@ Boxes and goals optionally also have `PlusID` which comes from representation of
 without enabling `Sokoban+`:
 
 ```rust
-# use sokoban_files::*;
+# use sokoban_elements::*;
 #
 # fn main() -> Result<(), BoardSyntaxError> {
 # let board_text = [
@@ -213,7 +213,7 @@ jump and pusher change in `Multiban` games). `SavedGame` records movement histor
 both game `SolvingMode`s.
 
 ```rust
-# use sokoban_files::*;
+# use sokoban_elements::*;
 #
 # fn main() -> Result<(), SavedGameSyntaxError> {
 let saved_game = SavedGame::parsed("llRRddsssSSSnNN", Tessellation::Hexoban)?;
@@ -236,7 +236,7 @@ println!("{:?}", reverse_saved_game.solving_mode());
 
 ```toml
 [dependencies]
-sokoban-files = { version = "0.1", features = ["json"] }
+sokoban-elements = { version = "0.1", features = ["json"] }
 ```
 
 `serde` alone pulls in no JSON parser, so it stays useful for compact formats like `bincode` or

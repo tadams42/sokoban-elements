@@ -17,7 +17,7 @@ const MAX_PUSHERS_COUNT: u16 = 512;
 /// | ------------------- |
 /// | ![][assigning_ids]  |
 ///
-/// [assigning_ids]: ../static.files/sokoban-files/img/assigning_ids.png
+/// [assigning_ids]: ../static.files/sokoban-elements/img/assigning_ids.png
 ///
 /// When editing game boards, these IDs are necessarily transient: they change in the process as
 /// pieces are being added or removed. During game solving session, these IDs are fixed - referring
@@ -33,9 +33,9 @@ const MAX_PUSHERS_COUNT: u16 = 512;
 /// | ---------------------------- | ---------------------------- | ------------------------------ |
 /// | ![][movement_vs_transfer_01] | ![][movement_vs_transfer_02] | ![][movement_vs_transfer_03]   |
 ///
-/// [movement_vs_transfer_01]: ../static.files/sokoban-files/img/movement_vs_transfer_01.png
-/// [movement_vs_transfer_02]: ../static.files/sokoban-files/img/movement_vs_transfer_02.png
-/// [movement_vs_transfer_03]: ../static.files/sokoban-files/img/movement_vs_transfer_03.png
+/// [movement_vs_transfer_01]: ../static.files/sokoban-elements/img/movement_vs_transfer_01.png
+/// [movement_vs_transfer_02]: ../static.files/sokoban-elements/img/movement_vs_transfer_02.png
+/// [movement_vs_transfer_03]: ../static.files/sokoban-elements/img/movement_vs_transfer_03.png
 ///
 /// # Serde
 ///

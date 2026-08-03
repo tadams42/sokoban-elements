@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use sokoban_files::{GameBoard, MirrorAxis, Rotation, Tessellation, TileKind, TileShape};
+use sokoban_elements::{GameBoard, MirrorAxis, Rotation, Tessellation, TileKind, TileShape};
 
 const ALL: [Tessellation; 4] = [
     Tessellation::Sokoban,

@@ -42,7 +42,7 @@ build script doesn't re-run and doc images vanish (see `build.rs`).
 
 Every module in `src/lib.rs` is private; the public surface is a flat set of re-exports. Inside the
 crate, refer to types as `crate::TileKind`, never by module path. Doc examples use
-`use sokoban_files::*;`. A new public type must be added to the `pub use` list in `src/lib.rs` or it
+`use sokoban_elements::*;`. A new public type must be added to the `pub use` list in `src/lib.rs` or it
 is unnameable by callers.
 
 This is a library-only package: the only targets are the lib and `build.rs`. There is deliberately
@@ -370,9 +370,9 @@ containing boards need `r##"..."##`, not `r#"..."#`.
 
 ### Doc assets via build.rs
 
-`build.rs` copies `doc/img` and `doc/puzzles` into `<target>/doc/static.files/sokoban-files/`, so doc
-comments can link them as `../static.files/sokoban-files/img/foo.png`. The directory is the package
-name **verbatim, with the hyphen** — `sokoban_files` (underscore) 404s. All 15 such links in `src/`
+`build.rs` copies `doc/img` and `doc/puzzles` into `<target>/doc/static.files/sokoban-elements/`, so doc
+comments can link them as `../static.files/sokoban-elements/img/foo.png`. The directory is the package
+name **verbatim, with the hyphen** — `sokoban_elements` (underscore) 404s. All 15 such links in `src/`
 currently use the hyphen and resolve to a real file under `doc/img`. `doc/puzzles` holds real `.sok`
 files; nothing in `src/` currently reads them.
 
@@ -410,7 +410,7 @@ two were never obligated to go.)
 A warning in test code only appears with `--all-targets` — plain `cargo clippy --all-features`
 compiles no `#[cfg(test)]` code, so it stays silent no matter what the tests contain. Clippy also
 caches aggressively: a second run with the same flags is silent even when warnings exist. To get a
-true count, `cargo clean -p sokoban-files` first, or you will "confirm" a clean tree that isn't one.
+true count, `cargo clean -p sokoban-elements` first, or you will "confirm" a clean tree that isn't one.
 
 ### Tests
 
@@ -435,7 +435,7 @@ and use the hidden-`main` pattern:
 
 ````rust
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), BoardSyntaxError> {
 /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;

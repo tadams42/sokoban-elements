@@ -11,7 +11,7 @@ use crate::{Direction, DirectionsSet, DirectionsSetIter, Size2D, Tessellation, T
 /// [Size2D]:
 ///
 /// ```rust
-/// # use sokoban_files::*;
+/// # use sokoban_elements::*;
 /// #
 /// # fn main() {
 /// #
@@ -54,7 +54,7 @@ use crate::{Direction, DirectionsSet, DirectionsSetIter, Size2D, Tessellation, T
 /// representation and equivalent 1D array index.
 ///
 /// ```rust
-/// # use sokoban_files::*;
+/// # use sokoban_elements::*;
 /// #
 /// # fn main() {
 /// #

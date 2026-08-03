@@ -116,7 +116,7 @@ use crate::{
 /// # Usage
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), BoardSyntaxError> {
 /// let board_text = [

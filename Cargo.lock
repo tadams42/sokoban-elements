@@ -394,7 +394,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "sokoban-files"
+name = "sokoban-elements"
 version = "0.1.0"
 dependencies = [
  "ahash",

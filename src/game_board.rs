@@ -81,7 +81,7 @@ pub struct Goal {
 /// # Examples
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), BoardSyntaxError> {
 /// #[rustfmt::skip]
@@ -198,7 +198,7 @@ impl Display for GameBoardIsPlayable {
 /// # Usage
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), BoardSyntaxError> {
 /// let board_text = [
@@ -306,7 +306,7 @@ impl Display for GameBoardIsPlayable {
 /// included, but is always written out uncompressed with visible floors.
 ///
 /// ```rust
-/// use sokoban_files::*;
+/// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # #[cfg(feature = "serde")] {
@@ -343,7 +343,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// let board = GameBoard::new(0, 5, Tessellation::Sokoban);
     ///
@@ -374,7 +374,7 @@ impl GameBoard {
     /// Constructing `GameBoard` from text:
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
     /// let board_text = [
@@ -433,7 +433,7 @@ impl GameBoard {
     /// ::   omitted.                                             ::
     /// ```
     ///
-    /// - [RLE grammar](../static.files/sokoban-files/img/rle_grammar.svg)
+    /// - [RLE grammar](../static.files/sokoban-elements/img/rle_grammar.svg)
     pub fn parsed(
         printed_board: &str, tessellation: Tessellation,
     ) -> Result<Self, BoardSyntaxError> {
@@ -558,7 +558,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
     /// #[rustfmt::skip]
@@ -614,7 +614,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
     /// #[rustfmt::skip]
@@ -666,7 +666,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
     /// #[rustfmt::skip]
@@ -696,7 +696,7 @@ impl GameBoard {
     /// Reading `Sokoban+ IDs`:
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// #[rustfmt::skip]
@@ -752,7 +752,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
     /// #[rustfmt::skip]
@@ -834,7 +834,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// #[rustfmt::skip]
@@ -893,7 +893,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// let board = GameBoard::new(3, 2, Tessellation::Sokoban);
     ///
@@ -929,7 +929,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
     /// let mut board = GameBoard::parsed("@$.", Tessellation::Sokoban)?;
@@ -956,7 +956,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
     /// #[rustfmt::skip]
@@ -1000,7 +1000,7 @@ impl GameBoard {
     /// ```rust
     /// use std::num::NonZeroU16;
     ///
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), std::num::TryFromIntError> {
     /// let mut board = GameBoard::new(3, 2, Tessellation::Sokoban);
@@ -1040,7 +1040,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// let mut board = GameBoard::new(3, 2, Tessellation::Sokoban);
     ///
@@ -1069,7 +1069,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// let mut board = GameBoard::new(3, 2, Tessellation::Sokoban);
     ///
@@ -1104,7 +1104,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// let mut board = GameBoard::new(3, 2, Tessellation::Sokoban);
     ///
@@ -1134,7 +1134,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// let mut board = GameBoard::new(3, 2, Tessellation::Sokoban);
     ///
@@ -1218,7 +1218,7 @@ impl GameBoard {
     /// # Examples
     ///
     /// ```rust
-    /// use sokoban_files::*;
+    /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), BoardSyntaxError> {
     /// // The pusher can walk off the top of this board, so the top is not a wall's job yet.
@@ -1318,11 +1318,11 @@ impl GameBoard {
     /// A board with no [Pusher] has no play area to normalize around, and is left untouched. Ask
     /// [is_playable()](Self::is_playable()) beforehand if that matters to the caller.
     ///
-    /// ![](../static.files/sokoban-files/img/playable_area2.png)
+    /// ![](../static.files/sokoban-elements/img/playable_area2.png)
     ///
     /// becomes
     ///
-    /// ![](../static.files/sokoban-files/img/normalized_board.png)
+    /// ![](../static.files/sokoban-elements/img/normalized_board.png)
     ///
     /// # Todo
     ///
