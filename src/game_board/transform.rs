@@ -178,6 +178,143 @@ mod tests {
             .collect()
     }
 
+    /// The re-anchoring rule of section 5 of
+    /// `doc/dev-notes/board-geometry-and-transformations.md`, which that document calls "the only
+    /// free choice in the whole design" - and which nothing pinned until now.
+    ///
+    /// Expected sizes are computed from the section 4 maps plus the documented rule (smallest area
+    /// over the four candidate offsets, first found wins), cross-checked against an independent
+    /// implementation. Deliberately *not* taken from the probe run recorded in section 11: that
+    /// probe takes the first valid candidate rather than the smallest-area one, so its figures are
+    /// not the engine's.
+    mod test_anchoring {
+        use super::*;
+
+        /// A source size and the size it anchors to under each of `TRANSFORMS`, in that order.
+        type SizeExpectation = (Tessellation, Position, [Position; 4]);
+
+        #[rustfmt::skip]
+        #[test]
+        fn it_anchors_to_the_smallest_area() {
+            // (tessellation, source, [MirrorH, MirrorV, RotateCW, RotateCCW])
+            let expectations: [SizeExpectation; 8] = [
+                (Tessellation::Sokoban, (5, 4), [(5, 4), (5, 4), (4, 5), (4, 5)]),
+                (Tessellation::Sokoban, (4, 3), [(4, 3), (4, 3), (3, 4), (3, 4)]),
+                (Tessellation::Hexoban, (4, 4), [(4, 5), (5, 4), (4, 6), (5, 6)]),
+                (Tessellation::Hexoban, (4, 3), [(4, 3), (5, 3), (4, 5), (4, 6)]),
+                (Tessellation::Trioban, (4, 4), [(4, 4), (5, 4), (7, 4), (7, 4)]),
+                (Tessellation::Trioban, (5, 5), [(6, 5), (5, 5), (10, 5), (10, 5)]),
+                (Tessellation::Octoban, (5, 4), [(6, 4), (5, 4), (4, 6), (4, 5)]),
+                (Tessellation::Octoban, (4, 3), [(4, 3), (5, 3), (3, 4), (3, 5)]),
+            ];
+
+            for (tessellation, (width, height), wanted) in expectations {
+                for (transform, want) in TRANSFORMS.iter().zip(wanted) {
+                    let (size, _) = mapping(tessellation, *transform, width, height);
+                    assert_eq!(
+                        size, want,
+                        "{tessellation:?} {width}x{height} under {transform:?}"
+                    );
+                }
+            }
+        }
+
+        /// When the column-adding and row-adding candidates have *exactly* the same area, the
+        /// column wins - decided only by the candidate order `[(0,0), (1,0), (0,1), (1,1)]` and by
+        /// the comparison being strictly `<`. Relaxing either flips precisely these cases and
+        /// nothing else in the suite notices.
+        #[test]
+        fn it_breaks_an_exact_area_tie_by_adding_a_column() {
+            let ties = [
+                (
+                    Tessellation::Octoban,
+                    (2, 2),
+                    BoardTransform::MirrorHorizontal,
+                    (3, 2),
+                ),
+                (Tessellation::Octoban, (2, 2), BoardTransform::RotateClockwise, (3, 2)),
+                (
+                    Tessellation::Octoban,
+                    (4, 4),
+                    BoardTransform::MirrorHorizontal,
+                    (5, 4),
+                ),
+                (
+                    Tessellation::Trioban,
+                    (3, 3),
+                    BoardTransform::MirrorHorizontal,
+                    (4, 3),
+                ),
+                (
+                    Tessellation::Trioban,
+                    (5, 5),
+                    BoardTransform::MirrorHorizontal,
+                    (6, 5),
+                ),
+                (Tessellation::Trioban, (4, 4), BoardTransform::MirrorVertical, (5, 4)),
+            ];
+
+            for (tessellation, (width, height), transform, wanted) in ties {
+                let (size, _) = mapping(tessellation, transform, width, height);
+                assert_eq!(size, wanted, "{tessellation:?} {width}x{height} under {transform:?}");
+
+                // The row-adding alternative really is available and really does tie, so the
+                // choice above is the tie-break and not just the smaller option.
+                let body = vec![vec![TileKind::Floor; width]; height];
+                let (min_x, min_y, max_x, max_y) = raw_bounds(&body, tessellation, transform);
+                let column = anchored_size(max_x, max_y, -min_x + 1, -min_y);
+                let row = anchored_size(max_x, max_y, -min_x, -min_y + 1);
+
+                assert!(tessellation.is_rigid_translation(-min_x + 1, -min_y));
+                assert!(tessellation.is_rigid_translation(-min_x, -min_y + 1));
+                assert_eq!(column, wanted);
+                assert_eq!(
+                    column.0 * column.1,
+                    row.0 * row.1,
+                    "{tessellation:?} {width}x{height} {transform:?}: {column:?} vs {row:?} \
+                     should tie on area"
+                );
+            }
+        }
+
+        /// A transform may leave destination cells with no source cell mapping onto them. Section 5
+        /// says this "is not a bug" - the anchored bounding box is what the tiling admits, not a
+        /// tight fit - so pin it rather than leave it to be "fixed" later.
+        #[test]
+        fn it_leaves_padding_cells_with_no_preimage() {
+            let expectations = [
+                // A whole column, because Trioban's horizontal mirror shifts every row.
+                (
+                    Tessellation::Trioban,
+                    (4, 3),
+                    BoardTransform::MirrorHorizontal,
+                    vec![(0, 0), (0, 1), (0, 2)],
+                ),
+                // Hexoban's row parities mirror to different columns, so the holes alternate
+                // between the two edges. Listed row-major, as the scan below yields them.
+                (
+                    Tessellation::Hexoban,
+                    (4, 3),
+                    BoardTransform::MirrorVertical,
+                    vec![(0, 0), (4, 1), (0, 2)],
+                ),
+            ];
+
+            for (tessellation, (width, height), transform, wanted) in expectations {
+                let ((transformed_width, transformed_height), positions) =
+                    mapping(tessellation, transform, width, height);
+                let covered: HashSet<Position> = positions.values().copied().collect();
+
+                let holes: Vec<Position> = (0..transformed_height)
+                    .flat_map(|y| (0..transformed_width).map(move |x| (x, y)))
+                    .filter(|position| !covered.contains(position))
+                    .collect();
+
+                assert_eq!(holes, wanted, "{tessellation:?} {width}x{height} under {transform:?}");
+            }
+        }
+    }
+
     #[test]
     fn every_transform_is_injective_and_preserves_adjacency() {
         for tessellation in TESSELLATIONS {
