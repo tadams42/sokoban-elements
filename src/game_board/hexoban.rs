@@ -561,9 +561,16 @@ mod tests {
     use super::super::edges::{HorizontalEdge, VerticalEdge};
     use super::*;
 
-    #[test]
-    fn it_errors_on_illegal_scheme() -> Result<(), BoardSyntaxError> {
-        let illegal_scheme1 = indoc! {"--#-##-#-----------
+    /// The four text encodings of a hexoban board, plus the layout the parser rejects.
+    ///
+    /// Every `it_parses_scheme_*` here parses *and* prints back, asserting the canonical
+    /// text - the `parses` in the name undersells it.
+    mod test_encoding_schemes {
+        use super::*;
+
+        #[test]
+        fn it_errors_on_illegal_scheme() -> Result<(), BoardSyntaxError> {
+            let illegal_scheme1 = indoc! {"--#-##-#-----------
                                        -#-@-----#---------
                                        #-------#----------
                                        -#-------#-#-#-#-#-
@@ -571,7 +578,7 @@ mod tests {
                                        -#---------------#-
                                        #-#-#-#-#-#-#-#-#--"};
 
-        let illegal_scheme2 = indoc! {"#-#-#-#------------
+            let illegal_scheme2 = indoc! {"#-#-#-#------------
                                        #-@-----#----------
                                        #-------#----------
                                        #-------#-#-#-#-#--
@@ -579,77 +586,291 @@ mod tests {
                                        #---------------#--
                                        #-#-#-#-#-#-#-#-#--"};
 
-        let res = HexobanBoardParser::parse(illegal_scheme1);
-        assert!(res.is_err());
-        let err = res.err().unwrap();
-        assert!(matches!(
-            err.kind(),
-            BoardSyntaxErrorKind::InvalidHexobanLayout { .. }
-        ));
+            let res = HexobanBoardParser::parse(illegal_scheme1);
+            assert!(res.is_err());
+            let err = res.err().unwrap();
+            assert!(matches!(
+                err.kind(),
+                BoardSyntaxErrorKind::InvalidHexobanLayout { .. }
+            ));
 
-        let res = HexobanBoardParser::parse(illegal_scheme2);
-        assert!(res.is_err());
-        let err = res.err().unwrap();
-        assert!(matches!(
-            err.kind(),
-            BoardSyntaxErrorKind::InvalidHexobanLayout { .. }
-        ));
+            let res = HexobanBoardParser::parse(illegal_scheme2);
+            assert!(res.is_err());
+            let err = res.err().unwrap();
+            assert!(matches!(
+                err.kind(),
+                BoardSyntaxErrorKind::InvalidHexobanLayout { .. }
+            ));
 
-        Ok(())
+            Ok(())
+        }
+
+        /// The eight `scheme<N>_type<T>` tests below are two boards, each written four ways. See
+        /// module docs for what the numbers mean: `scheme<N>` is the text encoding, and schemes 2
+        /// and 3 put tiles in column 0, so **a board line starting with a tile is legal
+        /// Hexoban**. `type<T>` is a property of the board itself, not of the text.
+        ///
+        /// All four schemes of one board print back as the same canonical text, which is why every
+        /// `type1` test asserts the same `result`, as does every `type2` test.
+        #[test]
+        fn it_parses_scheme_scheme1_type1() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing scheme: 'scheme1_type1'";
+
+            let src = indoc! {"---#-#-#-#----------
+                           --#-------#---------
+                           -#-@-----#----------
+                           --#-$---$-#-#-#-#-#-
+                           -#---.---.---------#
+                           --#---------------#-
+                           -#-#-#-#-#-#-#-#-#--"};
+
+            let result = indoc! {"---#-#-#-#----------
+                              --#-------#---------
+                              -#-@-----#----------
+                              --#-$---$-#-#-#-#-#-
+                              -#---.---.---------#
+                              --#---------------#-
+                              -#-#-#-#-#-#-#-#-#--"};
+
+            let parsed_width: usize = 10;
+            let parsed_height: usize = 7;
+            let puzzle = HexobanBoardParser::parse(src)?;
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_parses_scheme_scheme2_type1() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing scheme: 'scheme2_type1'";
+
+            let src = indoc! {"--#-#-#-#-----------
+                           -#-------#----------
+                           #-@-----#-----------
+                           -#-$---$-#-#-#-#-#--
+                           #---.---.---------#-
+                           -#---------------#--
+                           #-#-#-#-#-#-#-#-#---"};
+
+            let result = indoc! {"---#-#-#-#----------
+                              --#-------#---------
+                              -#-@-----#----------
+                              --#-$---$-#-#-#-#-#-
+                              -#---.---.---------#
+                              --#---------------#-
+                              -#-#-#-#-#-#-#-#-#--"};
+
+            let parsed_width: usize = 10;
+            let parsed_height: usize = 7;
+            let puzzle = HexobanBoardParser::parse(src)?;
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_parses_scheme_scheme3_type1() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing scheme: 'scheme3_type1'";
+
+            let src = indoc! {"--#-#-#-#----------
+                           -#-------#---------
+                           #-@-----#----------
+                           -#-$---$-#-#-#-#-#-
+                           #---.---.---------#
+                           -#---------------#-
+                           #-#-#-#-#-#-#-#-#--"};
+
+            let result = indoc! {"---#-#-#-#----------
+                              --#-------#---------
+                              -#-@-----#----------
+                              --#-$---$-#-#-#-#-#-
+                              -#---.---.---------#
+                              --#---------------#-
+                              -#-#-#-#-#-#-#-#-#--"};
+
+            let parsed_width: usize = 10;
+            let parsed_height: usize = 7;
+            let puzzle = HexobanBoardParser::parse(src)?;
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_parses_scheme_scheme4_type1() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing scheme: 'scheme4_type1'";
+
+            let src = indoc! {"---#-#-#-#-----------
+                           --#-------#----------
+                           -#-@-----#-----------
+                           --#-$---$-#-#-#-#-#--
+                           -#---.---.---------#-
+                           --#---------------#--
+                           -#-#-#-#-#-#-#-#-#---"};
+
+            let result = indoc! {"---#-#-#-#----------
+                              --#-------#---------
+                              -#-@-----#----------
+                              --#-$---$-#-#-#-#-#-
+                              -#---.---.---------#
+                              --#---------------#-
+                              -#-#-#-#-#-#-#-#-#--"};
+
+            let parsed_width: usize = 10;
+            let parsed_height: usize = 7;
+            let puzzle = HexobanBoardParser::parse(src)?;
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_parses_scheme_scheme1_type2() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing scheme: 'scheme1_type2'";
+
+            let src = indoc! {"---#-#-#-#-----------
+                           --#-------#----------
+                           -#-@-----#-----------
+                           --#-$---$-#-#-#-#-#--
+                           -#---.---.---------#-
+                           --#-----------------#
+                           -#-#-#-#-#-#-#-#-#-#-"};
+
+            let result = indoc! {"---#-#-#-#-----------
+                              --#-------#----------
+                              -#-@-----#-----------
+                              --#-$---$-#-#-#-#-#--
+                              -#---.---.---------#-
+                              --#-----------------#
+                              -#-#-#-#-#-#-#-#-#-#-"};
+
+            let parsed_width: usize = 10;
+            let parsed_height: usize = 7;
+            let puzzle = HexobanBoardParser::parse(src)?;
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_parses_scheme_scheme2_type2() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing scheme: 'scheme2_type2'";
+
+            let src = indoc! {"--#-#-#-#------------
+                           -#-------#-----------
+                           #-@-----#------------
+                           -#-$---$-#-#-#-#-#---
+                           #---.---.---------#--
+                           -#-----------------#-
+                           #-#-#-#-#-#-#-#-#-#--"};
+
+            let result = indoc! {"---#-#-#-#-------------
+                              --#-------#------------
+                              -#-@-----#-------------
+                              --#-$---$-#-#-#-#-#----
+                              -#---.---.---------#---
+                              --#-----------------#--
+                              -#-#-#-#-#-#-#-#-#-#---"};
+
+            let parsed_width: usize = 11;
+            let parsed_height: usize = 7;
+            let puzzle = HexobanBoardParser::parse(src)?;
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_parses_scheme_scheme3_type2() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing scheme: 'scheme3_type2'";
+
+            let src = indoc! {"--#-#-#-#-----------
+                           -#-------#----------
+                           #-@-----#-----------
+                           -#-$---$-#-#-#-#-#--
+                           #---.---.---------#-
+                           -#-----------------#
+                           #-#-#-#-#-#-#-#-#-#-"};
+
+            let result = indoc! {"---#-#-#-#-----------
+                              --#-------#----------
+                              -#-@-----#-----------
+                              --#-$---$-#-#-#-#-#--
+                              -#---.---.---------#-
+                              --#-----------------#
+                              -#-#-#-#-#-#-#-#-#-#-"};
+
+            let parsed_width: usize = 10;
+            let parsed_height: usize = 7;
+            let puzzle = HexobanBoardParser::parse(src)?;
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_parses_scheme_scheme4_type2() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing scheme: 'scheme4_type2'";
+
+            let src = indoc! {"---#-#-#-#------------
+                           --#-------#-----------
+                           -#-@-----#------------
+                           --#-$---$-#-#-#-#-#---
+                           -#---.---.---------#--
+                           --#-----------------#-
+                           -#-#-#-#-#-#-#-#-#-#--"};
+
+            let result = indoc! {"---#-#-#-#-------------
+                              --#-------#------------
+                              -#-@-----#-------------
+                              --#-$---$-#-#-#-#-#----
+                              -#---.---.---------#---
+                              --#-----------------#--
+                              -#-#-#-#-#-#-#-#-#-#---"};
+
+            let parsed_width: usize = 11;
+            let parsed_height: usize = 7;
+            let puzzle = HexobanBoardParser::parse(src)?;
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+
+            Ok(())
+        }
     }
 
-    #[test]
-    fn test_resizes_board_to_bigger() -> Result<(), BoardSyntaxError> {
-        let src = indoc! {"---#-#-#-#----------
-                               --#-------#---------
-                               -#-@-----#----------
-                               --#-$---$-#-#-#-#-#-
-                               -#---.---.---------#
-                               --#---------------#-
-                               -#-#-#-#-#-#-#-#-#--"};
+    /// Named Hexocet puzzles, each parsed and then printed back against a hand-written
+    /// expectation. The `it_parses_*` names predate the print assertion.
+    mod test_puzzle_round_trips {
+        use super::*;
 
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+        #[test]
+        fn it_parses_hexocet_a() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'A'";
 
-        let old_width = HexobanBoardParser::width(&puzzle);
-        let old_height = HexobanBoardParser::height(&puzzle);
-
-        HexobanBoardParser::add_columns(&mut puzzle, VerticalEdge::Right, 5);
-        HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 5);
-
-        assert_eq!(HexobanBoardParser::width(&puzzle), old_width + 5);
-        assert_eq!(HexobanBoardParser::height(&puzzle), old_height + 5);
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_resizes_board_to_smaller() -> Result<(), BoardSyntaxError> {
-        let src = indoc! {"---#-#-#-#----------
-                               --#-------#---------
-                               -#-@-----#----------
-                               --#-$---$-#-#-#-#-#-
-                               -#---.---.---------#
-                               --#---------------#-
-                               -#-#-#-#-#-#-#-#-#--"};
-
-        let mut puzzle = HexobanBoardParser::parse(src)?;
-
-        let old_height = HexobanBoardParser::height(&puzzle);
-
-        HexobanBoardParser::remove_columns(&mut puzzle, VerticalEdge::Right, 3);
-        HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 3);
-
-        assert_eq!(HexobanBoardParser::width(&puzzle), 7);
-        assert_eq!(HexobanBoardParser::height(&puzzle), old_height - 3);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_parses_hexocet_a() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'A'";
-
-        let src = indoc! {"-------#-#-------
+            let src = indoc! {"-------#-#-------
                            ------#-@-#------
                            -----#-.-$-#-----
                            ----#-$-#---#----
@@ -660,7 +881,7 @@ mod tests {
                            -#-#-#-#-#---#-#-
                            ----------#-#----"};
 
-        let result = indoc! {"---------#-#-------
+            let result = indoc! {"---------#-#-------
                               --------#-@-#------
                               -------#-.-$-#-----
                               ------#-$-#---#----
@@ -671,22 +892,22 @@ mod tests {
                               ---#-#-#-#-#---#-#-
                               ------------#-#----"};
 
-        let parsed_width: usize = 9;
-        let parsed_height: usize = 10;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 9;
+            let parsed_height: usize = 10;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_perfume() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Perfume'";
+        #[test]
+        fn it_parses_hexocet_perfume() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Perfume'";
 
-        let src = indoc! {"------#-#------
+            let src = indoc! {"------#-#------
                            ---#-#-@-#-----
                            --#-------#-#--
                            -#---#-$-$---#-
@@ -695,7 +916,7 @@ mod tests {
                            --#-----.---#--
                            ---#-#-#-#-#---"};
 
-        let result = indoc! {"-------#-#------
+            let result = indoc! {"-------#-#------
                               ----#-#-@-#-----
                               ---#-------#-#--
                               --#---#-$-$---#-
@@ -704,22 +925,22 @@ mod tests {
                               ---#-----.---#--
                               ----#-#-#-#-#---"};
 
-        let parsed_width: usize = 8;
-        let parsed_height: usize = 8;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 8;
+            let parsed_height: usize = 8;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_mud() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Mud'";
+        #[test]
+        fn it_parses_hexocet_mud() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Mud'";
 
-        let src = indoc! {"-----#-#-----
+            let src = indoc! {"-----#-#-----
                            --#-#-@-#-#--
                            -#---------#-
                            --#---#---#--
@@ -730,7 +951,7 @@ mod tests {
                            ---#-----#---
                            ----#-#-#----"};
 
-        let result = indoc! {"-------#-#-----
+            let result = indoc! {"-------#-#-----
                               ----#-#-@-#-#--
                               ---#---------#-
                               ----#---#---#--
@@ -741,22 +962,22 @@ mod tests {
                               -----#-----#---
                               ------#-#-#----"};
 
-        let parsed_width: usize = 7;
-        let parsed_height: usize = 10;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 7;
+            let parsed_height: usize = 10;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_x() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'X'";
+        #[test]
+        fn it_parses_hexocet_x() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'X'";
 
-        let src = indoc! {"-#-#-#-#-----
+            let src = indoc! {"-#-#-#-#-----
                            #-------#----
                            -#-$-$---#-#-
                            --#-+-#-----#
@@ -765,7 +986,7 @@ mod tests {
                            -#---#-#-#-#-
                            --#-#--------"};
 
-        let result = indoc! {"---#-#-#-#-----
+            let result = indoc! {"---#-#-#-#-----
                               --#-------#----
                               ---#-$-$---#-#-
                               ----#-+-#-----#
@@ -774,22 +995,22 @@ mod tests {
                               ---#---#-#-#-#-
                               ----#-#--------"};
 
-        let parsed_width: usize = 7;
-        let parsed_height: usize = 8;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 7;
+            let parsed_height: usize = 8;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_wildmil() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Wildmil'";
+        #[test]
+        fn it_parses_hexocet_wildmil() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Wildmil'";
 
-        let src = indoc! {"------#-#------
+            let src = indoc! {"------#-#------
                            -----#-@-#-#---
                            ----#-$-----#--
                            -#-#-.-.-$-#---
@@ -798,7 +1019,7 @@ mod tests {
                            --#-#-#-#-----#
                            ---------#-#-#-"};
 
-        let result = indoc! {"-------#-#------
+            let result = indoc! {"-------#-#------
                               ------#-@-#-#---
                               -----#-$-----#--
                               --#-#-.-.-$-#---
@@ -807,22 +1028,22 @@ mod tests {
                               ---#-#-#-#-----#
                               ----------#-#-#-"};
 
-        let parsed_width: usize = 8;
-        let parsed_height: usize = 8;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 8;
+            let parsed_height: usize = 8;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_four() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Four'";
+        #[test]
+        fn it_parses_hexocet_four() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Four'";
 
-        let src = indoc! {"------#-#------
+            let src = indoc! {"------#-#------
                            ---#-#-@-#-----
                            --#-----$-#----
                            ---#---#---#-#-
@@ -832,7 +1053,7 @@ mod tests {
                            -#-#-#-----#-#-
                            ------#-#-#----"};
 
-        let result = indoc! {"-------#-#------
+            let result = indoc! {"-------#-#------
                               ----#-#-@-#-----
                               ---#-----$-#----
                               ----#---#---#-#-
@@ -842,22 +1063,22 @@ mod tests {
                               --#-#-#-----#-#-
                               -------#-#-#----"};
 
-        let parsed_width: usize = 8;
-        let parsed_height: usize = 9;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 8;
+            let parsed_height: usize = 9;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_bird() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Bird'";
+        #[test]
+        fn it_parses_hexocet_bird() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Bird'";
 
-        let src = indoc! {"--------#-#--
+            let src = indoc! {"--------#-#--
                            ---#-#-#---#-
                            --#---$-----#
                            -#---#-*---#-
@@ -867,7 +1088,7 @@ mod tests {
                            -#---#-#-----
                            --#-#--------"};
 
-        let result = indoc! {"---------#-#--
+            let result = indoc! {"---------#-#--
                               ----#-#-#---#-
                               ---#---$-----#
                               --#---#-*---#-
@@ -877,22 +1098,22 @@ mod tests {
                               --#---#-#-----
                               ---#-#--------"};
 
-        let parsed_width: usize = 7;
-        let parsed_height: usize = 9;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 7;
+            let parsed_height: usize = 9;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_v() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'V'";
+        #[test]
+        fn it_parses_hexocet_v() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'V'";
 
-        let src = indoc! {"--#-#-#-#-#--
+            let src = indoc! {"--#-#-#-#-#--
                            -#---------#-
                            #---#---*-#--
                            -#-$-+---*-#-
@@ -900,7 +1121,7 @@ mod tests {
                            -#---------#-
                            --#-#-#-#-#--"};
 
-        let result = indoc! {"---#-#-#-#-#--
+            let result = indoc! {"---#-#-#-#-#--
                               --#---------#-
                               -#---#---*-#--
                               --#-$-+---*-#-
@@ -908,22 +1129,22 @@ mod tests {
                               --#---------#-
                               ---#-#-#-#-#--"};
 
-        let parsed_width: usize = 7;
-        let parsed_height: usize = 7;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 7;
+            let parsed_height: usize = 7;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_bridge() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Bridge'";
+        #[test]
+        fn it_parses_hexocet_bridge() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Bridge'";
 
-        let src = indoc! {"--#-#-#-#-#-----
+            let src = indoc! {"--#-#-#-#-#-----
                            -#---------#----
                            --#-$-#-#---#---
                            -#-$-.-.-@-#----
@@ -933,7 +1154,7 @@ mod tests {
                            -----#---#-#-#-#
                            ------#-#-------"};
 
-        let result = indoc! {"---#-#-#-#-#-----
+            let result = indoc! {"---#-#-#-#-#-----
                               --#---------#----
                               ---#-$-#-#---#---
                               --#-$-.-.-@-#----
@@ -943,22 +1164,22 @@ mod tests {
                               ------#---#-#-#-#
                               -------#-#-------"};
 
-        let parsed_width: usize = 8;
-        let parsed_height: usize = 9;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 8;
+            let parsed_height: usize = 9;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_gun() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Gun'";
+        #[test]
+        fn it_parses_hexocet_gun() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Gun'";
 
-        let src = indoc! {"---#-#-#-------
+            let src = indoc! {"---#-#-#-------
                            --#-----#-#-#--
                            ---#---+-----#-
                            --#-----#-#---#
@@ -967,7 +1188,7 @@ mod tests {
                            -#-------#-----
                            --#-#-#-#------"};
 
-        let result = indoc! {"-----#-#-#-------
+            let result = indoc! {"-----#-#-#-------
                               ----#-----#-#-#--
                               -----#---+-----#-
                               ----#-----#-#---#
@@ -976,22 +1197,22 @@ mod tests {
                               ---#-------#-----
                               ----#-#-#-#------"};
 
-        let parsed_width: usize = 8;
-        let parsed_height: usize = 8;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 8;
+            let parsed_height: usize = 8;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_kite() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Kite'";
+        #[test]
+        fn it_parses_hexocet_kite() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Kite'";
 
-        let src = indoc! {"---#-#-#-#-----
+            let src = indoc! {"---#-#-#-#-----
                            --#-------#----
                            ---#---#-*-#-#-
                            --#---.-------#
@@ -1001,7 +1222,7 @@ mod tests {
                            ----#---#------
                            -----#-#-------"};
 
-        let result = indoc! {"-----#-#-#-#-----
+            let result = indoc! {"-----#-#-#-#-----
                               ----#-------#----
                               -----#---#-*-#-#-
                               ----#---.-------#
@@ -1011,22 +1232,22 @@ mod tests {
                               ------#---#------
                               -------#-#-------"};
 
-        let parsed_width: usize = 8;
-        let parsed_height: usize = 9;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 8;
+            let parsed_height: usize = 9;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_fed() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Fed'";
+        #[test]
+        fn it_parses_hexocet_fed() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Fed'";
 
-        let src = indoc! {"-----#-#-#-----
+            let src = indoc! {"-----#-#-#-----
                            ----#-----#----
                            -#-#-$-+-$-#-#-
                            #-----*-*-----#
@@ -1037,7 +1258,7 @@ mod tests {
                            ---#-------#---
                            ----#-#-#-#----"};
 
-        let result = indoc! {"-------#-#-#-----
+            let result = indoc! {"-------#-#-#-----
                               ------#-----#----
                               ---#-#-$-+-$-#-#-
                               --#-----*-*-----#
@@ -1048,22 +1269,22 @@ mod tests {
                               -----#-------#---
                               ------#-#-#-#----"};
 
-        let parsed_width: usize = 8;
-        let parsed_height: usize = 10;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 8;
+            let parsed_height: usize = 10;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_beetle() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Beetle'";
+        #[test]
+        fn it_parses_hexocet_beetle() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Beetle'";
 
-        let src = indoc! {"-----#-#-#-----
+            let src = indoc! {"-----#-#-#-----
                            ----#-----#----
                            -#-#-$-+-$-#-#-
                            #-----*-*-----#
@@ -1073,7 +1294,7 @@ mod tests {
                            --#-#-----#----
                            -----#-#-#-----"};
 
-        let result = indoc! {"-------#-#-#-----
+            let result = indoc! {"-------#-#-#-----
                               ------#-----#----
                               ---#-#-$-+-$-#-#-
                               --#-----*-*-----#
@@ -1083,22 +1304,22 @@ mod tests {
                               ----#-#-----#----
                               -------#-#-#-----"};
 
-        let parsed_width: usize = 8;
-        let parsed_height: usize = 9;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 8;
+            let parsed_height: usize = 9;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_littlerabbit() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'LittleRabbit'";
+        #[test]
+        fn it_parses_hexocet_littlerabbit() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'LittleRabbit'";
 
-        let src = indoc! {"----#-#------
+            let src = indoc! {"----#-#------
                            -#-#-@-#-----
                            #---*-$-#-#--
                            -#---.-*---#-
@@ -1106,7 +1327,7 @@ mod tests {
                            -#---------#-
                            --#-#-#-#-#--"};
 
-        let result = indoc! {"-----#-#------
+            let result = indoc! {"-----#-#------
                               --#-#-@-#-----
                               -#---*-$-#-#--
                               --#---.-*---#-
@@ -1114,22 +1335,22 @@ mod tests {
                               --#---------#-
                               ---#-#-#-#-#--"};
 
-        let parsed_width: usize = 7;
-        let parsed_height: usize = 7;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 7;
+            let parsed_height: usize = 7;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_parses_hexocet_losange() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing Hexocet: 'Losange'";
+        #[test]
+        fn it_parses_hexocet_losange() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed parsing Hexocet: 'Losange'";
 
-        let src = indoc! {"---#-#----------
+            let src = indoc! {"---#-#----------
                            --#---#-#-#-#-#-
                            -#-------------#
                            #---.---*-#---#-
@@ -1138,7 +1359,7 @@ mod tests {
                            -#-#-#-#---#----
                            --------#-#-----"};
 
-        let result = indoc! {"-----#-#----------
+            let result = indoc! {"-----#-#----------
                               ----#---#-#-#-#-#-
                               ---#-------------#
                               --#---.---*-#---#-
@@ -1147,29 +1368,73 @@ mod tests {
                               ---#-#-#-#---#----
                               ----------#-#-----"};
 
-        let parsed_width: usize = 9;
-        let parsed_height: usize = 8;
-        let puzzle = HexobanBoardParser::parse(src)?;
+            let parsed_width: usize = 9;
+            let parsed_height: usize = 8;
+            let puzzle = HexobanBoardParser::parse(src)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
 
-        Ok(())
+            Ok(())
+        }
     }
 
-    /// The eight `scheme<N>_type<T>` tests below are two boards, each written four ways. See
-    /// module docs for what the numbers mean: `scheme<N>` is the text encoding, and schemes 2 and
-    /// 3 put tiles in column 0, so **a board line starting with a tile is legal Hexoban**.
-    /// `type<T>` is a property of the board itself, not of the text.
-    ///
-    /// All four schemes of one board print back as the same canonical text, which is why every
-    /// `type1` test asserts the same `result`, as does every `type2` test.
-    #[test]
-    fn it_parses_scheme_scheme1_type1() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing scheme: 'scheme1_type1'";
+    mod test_resizing {
+        use super::*;
 
-        let src = indoc! {"---#-#-#-#----------
+        #[test]
+        fn test_resizes_board_to_bigger() -> Result<(), BoardSyntaxError> {
+            let src = indoc! {"---#-#-#-#----------
+                               --#-------#---------
+                               -#-@-----#----------
+                               --#-$---$-#-#-#-#-#-
+                               -#---.---.---------#
+                               --#---------------#-
+                               -#-#-#-#-#-#-#-#-#--"};
+
+            let mut puzzle = HexobanBoardParser::parse(src)?;
+
+            let old_width = HexobanBoardParser::width(&puzzle);
+            let old_height = HexobanBoardParser::height(&puzzle);
+
+            HexobanBoardParser::add_columns(&mut puzzle, VerticalEdge::Right, 5);
+            HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 5);
+
+            assert_eq!(HexobanBoardParser::width(&puzzle), old_width + 5);
+            assert_eq!(HexobanBoardParser::height(&puzzle), old_height + 5);
+
+            Ok(())
+        }
+
+        #[test]
+        fn test_resizes_board_to_smaller() -> Result<(), BoardSyntaxError> {
+            let src = indoc! {"---#-#-#-#----------
+                               --#-------#---------
+                               -#-@-----#----------
+                               --#-$---$-#-#-#-#-#-
+                               -#---.---.---------#
+                               --#---------------#-
+                               -#-#-#-#-#-#-#-#-#--"};
+
+            let mut puzzle = HexobanBoardParser::parse(src)?;
+
+            let old_height = HexobanBoardParser::height(&puzzle);
+
+            HexobanBoardParser::remove_columns(&mut puzzle, VerticalEdge::Right, 3);
+            HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 3);
+
+            assert_eq!(HexobanBoardParser::width(&puzzle), 7);
+            assert_eq!(HexobanBoardParser::height(&puzzle), old_height - 3);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_resizes_row_added_type1_top() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'row_added_type1_top'";
+
+            let src = indoc! {"---#-#-#-#----------
                            --#-------#---------
                            -#-@-----#----------
                            --#-$---$-#-#-#-#-#-
@@ -1177,255 +1442,7 @@ mod tests {
                            --#---------------#-
                            -#-#-#-#-#-#-#-#-#--"};
 
-        let result = indoc! {"---#-#-#-#----------
-                              --#-------#---------
-                              -#-@-----#----------
-                              --#-$---$-#-#-#-#-#-
-                              -#---.---.---------#
-                              --#---------------#-
-                              -#-#-#-#-#-#-#-#-#--"};
-
-        let parsed_width: usize = 10;
-        let parsed_height: usize = 7;
-        let puzzle = HexobanBoardParser::parse(src)?;
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_parses_scheme_scheme2_type1() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing scheme: 'scheme2_type1'";
-
-        let src = indoc! {"--#-#-#-#-----------
-                           -#-------#----------
-                           #-@-----#-----------
-                           -#-$---$-#-#-#-#-#--
-                           #---.---.---------#-
-                           -#---------------#--
-                           #-#-#-#-#-#-#-#-#---"};
-
-        let result = indoc! {"---#-#-#-#----------
-                              --#-------#---------
-                              -#-@-----#----------
-                              --#-$---$-#-#-#-#-#-
-                              -#---.---.---------#
-                              --#---------------#-
-                              -#-#-#-#-#-#-#-#-#--"};
-
-        let parsed_width: usize = 10;
-        let parsed_height: usize = 7;
-        let puzzle = HexobanBoardParser::parse(src)?;
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_parses_scheme_scheme3_type1() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing scheme: 'scheme3_type1'";
-
-        let src = indoc! {"--#-#-#-#----------
-                           -#-------#---------
-                           #-@-----#----------
-                           -#-$---$-#-#-#-#-#-
-                           #---.---.---------#
-                           -#---------------#-
-                           #-#-#-#-#-#-#-#-#--"};
-
-        let result = indoc! {"---#-#-#-#----------
-                              --#-------#---------
-                              -#-@-----#----------
-                              --#-$---$-#-#-#-#-#-
-                              -#---.---.---------#
-                              --#---------------#-
-                              -#-#-#-#-#-#-#-#-#--"};
-
-        let parsed_width: usize = 10;
-        let parsed_height: usize = 7;
-        let puzzle = HexobanBoardParser::parse(src)?;
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_parses_scheme_scheme4_type1() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing scheme: 'scheme4_type1'";
-
-        let src = indoc! {"---#-#-#-#-----------
-                           --#-------#----------
-                           -#-@-----#-----------
-                           --#-$---$-#-#-#-#-#--
-                           -#---.---.---------#-
-                           --#---------------#--
-                           -#-#-#-#-#-#-#-#-#---"};
-
-        let result = indoc! {"---#-#-#-#----------
-                              --#-------#---------
-                              -#-@-----#----------
-                              --#-$---$-#-#-#-#-#-
-                              -#---.---.---------#
-                              --#---------------#-
-                              -#-#-#-#-#-#-#-#-#--"};
-
-        let parsed_width: usize = 10;
-        let parsed_height: usize = 7;
-        let puzzle = HexobanBoardParser::parse(src)?;
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_parses_scheme_scheme1_type2() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing scheme: 'scheme1_type2'";
-
-        let src = indoc! {"---#-#-#-#-----------
-                           --#-------#----------
-                           -#-@-----#-----------
-                           --#-$---$-#-#-#-#-#--
-                           -#---.---.---------#-
-                           --#-----------------#
-                           -#-#-#-#-#-#-#-#-#-#-"};
-
-        let result = indoc! {"---#-#-#-#-----------
-                              --#-------#----------
-                              -#-@-----#-----------
-                              --#-$---$-#-#-#-#-#--
-                              -#---.---.---------#-
-                              --#-----------------#
-                              -#-#-#-#-#-#-#-#-#-#-"};
-
-        let parsed_width: usize = 10;
-        let parsed_height: usize = 7;
-        let puzzle = HexobanBoardParser::parse(src)?;
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_parses_scheme_scheme2_type2() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing scheme: 'scheme2_type2'";
-
-        let src = indoc! {"--#-#-#-#------------
-                           -#-------#-----------
-                           #-@-----#------------
-                           -#-$---$-#-#-#-#-#---
-                           #---.---.---------#--
-                           -#-----------------#-
-                           #-#-#-#-#-#-#-#-#-#--"};
-
-        let result = indoc! {"---#-#-#-#-------------
-                              --#-------#------------
-                              -#-@-----#-------------
-                              --#-$---$-#-#-#-#-#----
-                              -#---.---.---------#---
-                              --#-----------------#--
-                              -#-#-#-#-#-#-#-#-#-#---"};
-
-        let parsed_width: usize = 11;
-        let parsed_height: usize = 7;
-        let puzzle = HexobanBoardParser::parse(src)?;
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_parses_scheme_scheme3_type2() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing scheme: 'scheme3_type2'";
-
-        let src = indoc! {"--#-#-#-#-----------
-                           -#-------#----------
-                           #-@-----#-----------
-                           -#-$---$-#-#-#-#-#--
-                           #---.---.---------#-
-                           -#-----------------#
-                           #-#-#-#-#-#-#-#-#-#-"};
-
-        let result = indoc! {"---#-#-#-#-----------
-                              --#-------#----------
-                              -#-@-----#-----------
-                              --#-$---$-#-#-#-#-#--
-                              -#---.---.---------#-
-                              --#-----------------#
-                              -#-#-#-#-#-#-#-#-#-#-"};
-
-        let parsed_width: usize = 10;
-        let parsed_height: usize = 7;
-        let puzzle = HexobanBoardParser::parse(src)?;
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_parses_scheme_scheme4_type2() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed parsing scheme: 'scheme4_type2'";
-
-        let src = indoc! {"---#-#-#-#------------
-                           --#-------#-----------
-                           -#-@-----#------------
-                           --#-$---$-#-#-#-#-#---
-                           -#---.---.---------#--
-                           --#-----------------#-
-                           -#-#-#-#-#-#-#-#-#-#--"};
-
-        let result = indoc! {"---#-#-#-#-------------
-                              --#-------#------------
-                              -#-@-----#-------------
-                              --#-$---$-#-#-#-#-#----
-                              -#---.---.---------#---
-                              --#-----------------#--
-                              -#-#-#-#-#-#-#-#-#-#---"};
-
-        let parsed_width: usize = 11;
-        let parsed_height: usize = 7;
-        let puzzle = HexobanBoardParser::parse(src)?;
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), parsed_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), parsed_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_resizes_row_added_type1_top() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'row_added_type1_top'";
-
-        let src = indoc! {"---#-#-#-#----------
-                           --#-------#---------
-                           -#-@-----#----------
-                           --#-$---$-#-#-#-#-#-
-                           -#---.---.---------#
-                           --#---------------#-
-                           -#-#-#-#-#-#-#-#-#--"};
-
-        let result = indoc! {"-----------------------
+            let result = indoc! {"-----------------------
                               ----#-#-#-#------------
                               ---#-------#-----------
                               --#-@-----#------------
@@ -1434,58 +1451,24 @@ mod tests {
                               ---#---------------#---
                               --#-#-#-#-#-#-#-#-#----"};
 
-        let resized_width: usize = 11;
-        let resized_height: usize = 8;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 11;
+            let resized_height: usize = 8;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Top, 1);
+            HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Top, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_row_added_type2_top() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'row_added_type2_top'";
+        #[test]
+        fn it_resizes_row_added_type1_bottom() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'row_added_type1_bottom'";
 
-        let src = indoc! {"---#-#-#-#-----------
-                           --#-------#----------
-                           -#-@-----#-----------
-                           --#-$---$-#-#-#-#-#--
-                           -#---.---.---------#-
-                           --#-----------------#
-                           -#-#-#-#-#-#-#-#-#-#-"};
-
-        let result = indoc! {"----------------------
-                              ----#-#-#-#-----------
-                              ---#-------#----------
-                              --#-@-----#-----------
-                              ---#-$---$-#-#-#-#-#--
-                              --#---.---.---------#-
-                              ---#-----------------#
-                              --#-#-#-#-#-#-#-#-#-#-"};
-
-        let resized_width: usize = 11;
-        let resized_height: usize = 8;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
-
-        HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Top, 1);
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_resizes_row_added_type1_bottom() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'row_added_type1_bottom'";
-
-        let src = indoc! {"---#-#-#-#----------
+            let src = indoc! {"---#-#-#-#----------
                            --#-------#---------
                            -#-@-----#----------
                            --#-$---$-#-#-#-#-#-
@@ -1493,7 +1476,7 @@ mod tests {
                            --#---------------#-
                            -#-#-#-#-#-#-#-#-#--"};
 
-        let result = indoc! {"---#-#-#-#----------
+            let result = indoc! {"---#-#-#-#----------
                               --#-------#---------
                               -#-@-----#----------
                               --#-$---$-#-#-#-#-#-
@@ -1502,24 +1485,24 @@ mod tests {
                               -#-#-#-#-#-#-#-#-#--
                               --------------------"};
 
-        let resized_width: usize = 10;
-        let resized_height: usize = 8;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 10;
+            let resized_height: usize = 8;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
+            HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_row_added_type2_bottom() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'row_added_type2_bottom'";
+        #[test]
+        fn it_resizes_row_added_type2_top() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'row_added_type2_top'";
 
-        let src = indoc! {"---#-#-#-#-----------
+            let src = indoc! {"---#-#-#-#-----------
                            --#-------#----------
                            -#-@-----#-----------
                            --#-$---$-#-#-#-#-#--
@@ -1527,7 +1510,41 @@ mod tests {
                            --#-----------------#
                            -#-#-#-#-#-#-#-#-#-#-"};
 
-        let result = indoc! {"---#-#-#-#-----------
+            let result = indoc! {"----------------------
+                              ----#-#-#-#-----------
+                              ---#-------#----------
+                              --#-@-----#-----------
+                              ---#-$---$-#-#-#-#-#--
+                              --#---.---.---------#-
+                              ---#-----------------#
+                              --#-#-#-#-#-#-#-#-#-#-"};
+
+            let resized_width: usize = 11;
+            let resized_height: usize = 8;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
+
+            HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Top, 1);
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_resizes_row_added_type2_bottom() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'row_added_type2_bottom'";
+
+            let src = indoc! {"---#-#-#-#-----------
+                           --#-------#----------
+                           -#-@-----#-----------
+                           --#-$---$-#-#-#-#-#--
+                           -#---.---.---------#-
+                           --#-----------------#
+                           -#-#-#-#-#-#-#-#-#-#-"};
+
+            let result = indoc! {"---#-#-#-#-----------
                               --#-------#----------
                               -#-@-----#-----------
                               --#-$---$-#-#-#-#-#--
@@ -1536,24 +1553,24 @@ mod tests {
                               -#-#-#-#-#-#-#-#-#-#-
                               ---------------------"};
 
-        let resized_width: usize = 10;
-        let resized_height: usize = 8;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 10;
+            let resized_height: usize = 8;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
+            HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_row_removed_type1_top() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'row_removed_type1_top'";
+        #[test]
+        fn it_resizes_row_removed_type1_top() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'row_removed_type1_top'";
 
-        let src = indoc! {"---#-#-#-#----------
+            let src = indoc! {"---#-#-#-#----------
                            --#-------#---------
                            -#-@-----#----------
                            --#-$---$-#-#-#-#-#-
@@ -1561,63 +1578,31 @@ mod tests {
                            --#---------------#-
                            -#-#-#-#-#-#-#-#-#--"};
 
-        let result = indoc! {"---#-------#-----------
+            let result = indoc! {"---#-------#-----------
                               --#-@-----#------------
                               ---#-$---$-#-#-#-#-#---
                               --#---.---.---------#--
                               ---#---------------#---
                               --#-#-#-#-#-#-#-#-#----"};
 
-        let resized_width: usize = 11;
-        let resized_height: usize = 6;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 11;
+            let resized_height: usize = 6;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Top, 1);
+            HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Top, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_row_removed_type2_top() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'row_removed_type2_top'";
+        #[test]
+        fn it_resizes_row_removed_type1_bottom() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'row_removed_type1_bottom'";
 
-        let src = indoc! {"---#-#-#-#-----------
-                           --#-------#----------
-                           -#-@-----#-----------
-                           --#-$---$-#-#-#-#-#--
-                           -#---.---.---------#-
-                           --#-----------------#
-                           -#-#-#-#-#-#-#-#-#-#-"};
-
-        let result = indoc! {"---#-------#----------
-                              --#-@-----#-----------
-                              ---#-$---$-#-#-#-#-#--
-                              --#---.---.---------#-
-                              ---#-----------------#
-                              --#-#-#-#-#-#-#-#-#-#-"};
-
-        let resized_width: usize = 11;
-        let resized_height: usize = 6;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
-
-        HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Top, 1);
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_resizes_row_removed_type1_bottom() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'row_removed_type1_bottom'";
-
-        let src = indoc! {"---#-#-#-#----------
+            let src = indoc! {"---#-#-#-#----------
                            --#-------#---------
                            -#-@-----#----------
                            --#-$---$-#-#-#-#-#-
@@ -1625,31 +1610,31 @@ mod tests {
                            --#---------------#-
                            -#-#-#-#-#-#-#-#-#--"};
 
-        let result = indoc! {"---#-#-#-#----------
+            let result = indoc! {"---#-#-#-#----------
                               --#-------#---------
                               -#-@-----#----------
                               --#-$---$-#-#-#-#-#-
                               -#---.---.---------#
                               --#---------------#-"};
 
-        let resized_width: usize = 10;
-        let resized_height: usize = 6;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 10;
+            let resized_height: usize = 6;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
+            HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_row_removed_type2_bottom() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'row_removed_type2_bottom'";
+        #[test]
+        fn it_resizes_row_removed_type2_top() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'row_removed_type2_top'";
 
-        let src = indoc! {"---#-#-#-#-----------
+            let src = indoc! {"---#-#-#-#-----------
                            --#-------#----------
                            -#-@-----#-----------
                            --#-$---$-#-#-#-#-#--
@@ -1657,31 +1642,63 @@ mod tests {
                            --#-----------------#
                            -#-#-#-#-#-#-#-#-#-#-"};
 
-        let result = indoc! {"---#-#-#-#-----------
+            let result = indoc! {"---#-------#----------
+                              --#-@-----#-----------
+                              ---#-$---$-#-#-#-#-#--
+                              --#---.---.---------#-
+                              ---#-----------------#
+                              --#-#-#-#-#-#-#-#-#-#-"};
+
+            let resized_width: usize = 11;
+            let resized_height: usize = 6;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
+
+            HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Top, 1);
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_resizes_row_removed_type2_bottom() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'row_removed_type2_bottom'";
+
+            let src = indoc! {"---#-#-#-#-----------
+                           --#-------#----------
+                           -#-@-----#-----------
+                           --#-$---$-#-#-#-#-#--
+                           -#---.---.---------#-
+                           --#-----------------#
+                           -#-#-#-#-#-#-#-#-#-#-"};
+
+            let result = indoc! {"---#-#-#-#-----------
                               --#-------#----------
                               -#-@-----#-----------
                               --#-$---$-#-#-#-#-#--
                               -#---.---.---------#-
                               --#-----------------#"};
 
-        let resized_width: usize = 10;
-        let resized_height: usize = 6;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 10;
+            let resized_height: usize = 6;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
+            HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_column_added_type1_left() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'column_added_type1_left'";
+        #[test]
+        fn it_resizes_column_added_type1_left() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'column_added_type1_left'";
 
-        let src = indoc! {"---#-#-#-#----------
+            let src = indoc! {"---#-#-#-#----------
                            --#-------#---------
                            -#-@-----#----------
                            --#-$---$-#-#-#-#-#-
@@ -1689,7 +1706,7 @@ mod tests {
                            --#---------------#-
                            -#-#-#-#-#-#-#-#-#--"};
 
-        let result = indoc! {"-----#-#-#-#----------
+            let result = indoc! {"-----#-#-#-#----------
                               ----#-------#---------
                               ---#-@-----#----------
                               ----#-$---$-#-#-#-#-#-
@@ -1697,57 +1714,24 @@ mod tests {
                               ----#---------------#-
                               ---#-#-#-#-#-#-#-#-#--"};
 
-        let resized_width: usize = 11;
-        let resized_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 11;
+            let resized_height: usize = 7;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_columns_left(&mut puzzle, 1);
+            HexobanBoardParser::add_columns_left(&mut puzzle, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_column_added_type2_left() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'column_added_type2_left'";
+        #[test]
+        fn it_resizes_column_added_type1_right() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'column_added_type1_right'";
 
-        let src = indoc! {"---#-#-#-#-----------
-                           --#-------#----------
-                           -#-@-----#-----------
-                           --#-$---$-#-#-#-#-#--
-                           -#---.---.---------#-
-                           --#-----------------#
-                           -#-#-#-#-#-#-#-#-#-#-"};
-
-        let result = indoc! {"-----#-#-#-#-----------
-                              ----#-------#----------
-                              ---#-@-----#-----------
-                              ----#-$---$-#-#-#-#-#--
-                              ---#---.---.---------#-
-                              ----#-----------------#
-                              ---#-#-#-#-#-#-#-#-#-#-"};
-
-        let resized_width: usize = 11;
-        let resized_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
-
-        HexobanBoardParser::add_columns_left(&mut puzzle, 1);
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_resizes_column_added_type1_right() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'column_added_type1_right'";
-
-        let src = indoc! {"---#-#-#-#----------
+            let src = indoc! {"---#-#-#-#----------
                            --#-------#---------
                            -#-@-----#----------
                            --#-$---$-#-#-#-#-#-
@@ -1755,7 +1739,7 @@ mod tests {
                            --#---------------#-
                            -#-#-#-#-#-#-#-#-#--"};
 
-        let result = indoc! {"---#-#-#-#------------
+            let result = indoc! {"---#-#-#-#------------
                               --#-------#-----------
                               -#-@-----#------------
                               --#-$---$-#-#-#-#-#---
@@ -1763,24 +1747,24 @@ mod tests {
                               --#---------------#---
                               -#-#-#-#-#-#-#-#-#----"};
 
-        let resized_width: usize = 11;
-        let resized_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 11;
+            let resized_height: usize = 7;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_columns_right(&mut puzzle, 1);
+            HexobanBoardParser::add_columns_right(&mut puzzle, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_column_added_type2_right() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'column_added_type2_right'";
+        #[test]
+        fn it_resizes_column_added_type2_left() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'column_added_type2_left'";
 
-        let src = indoc! {"---#-#-#-#-----------
+            let src = indoc! {"---#-#-#-#-----------
                            --#-------#----------
                            -#-@-----#-----------
                            --#-$---$-#-#-#-#-#--
@@ -1788,7 +1772,40 @@ mod tests {
                            --#-----------------#
                            -#-#-#-#-#-#-#-#-#-#-"};
 
-        let result = indoc! {"---#-#-#-#-------------
+            let result = indoc! {"-----#-#-#-#-----------
+                              ----#-------#----------
+                              ---#-@-----#-----------
+                              ----#-$---$-#-#-#-#-#--
+                              ---#---.---.---------#-
+                              ----#-----------------#
+                              ---#-#-#-#-#-#-#-#-#-#-"};
+
+            let resized_width: usize = 11;
+            let resized_height: usize = 7;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
+
+            HexobanBoardParser::add_columns_left(&mut puzzle, 1);
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_resizes_column_added_type2_right() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'column_added_type2_right'";
+
+            let src = indoc! {"---#-#-#-#-----------
+                           --#-------#----------
+                           -#-@-----#-----------
+                           --#-$---$-#-#-#-#-#--
+                           -#---.---.---------#-
+                           --#-----------------#
+                           -#-#-#-#-#-#-#-#-#-#-"};
+
+            let result = indoc! {"---#-#-#-#-------------
                               --#-------#------------
                               -#-@-----#-------------
                               --#-$---$-#-#-#-#-#----
@@ -1796,24 +1813,24 @@ mod tests {
                               --#-----------------#--
                               -#-#-#-#-#-#-#-#-#-#---"};
 
-        let resized_width: usize = 11;
-        let resized_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 11;
+            let resized_height: usize = 7;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::add_columns_right(&mut puzzle, 1);
+            HexobanBoardParser::add_columns_right(&mut puzzle, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_column_removed_type1_left() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'column_removed_type1_left'";
+        #[test]
+        fn it_resizes_column_removed_type1_left() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'column_removed_type1_left'";
 
-        let src = indoc! {"---#-#-#-#----------
+            let src = indoc! {"---#-#-#-#----------
                            --#-------#---------
                            -#-@-----#----------
                            --#-$---$-#-#-#-#-#-
@@ -1821,7 +1838,7 @@ mod tests {
                            --#---------------#-
                            -#-#-#-#-#-#-#-#-#--"};
 
-        let result = indoc! {"-#-#-#-#----------
+            let result = indoc! {"-#-#-#-#----------
                               --------#---------
                               -@-----#----------
                               --$---$-#-#-#-#-#-
@@ -1829,57 +1846,24 @@ mod tests {
                               ----------------#-
                               -#-#-#-#-#-#-#-#--"};
 
-        let resized_width: usize = 9;
-        let resized_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 9;
+            let resized_height: usize = 7;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_columns_left(&mut puzzle, 1);
+            HexobanBoardParser::remove_columns_left(&mut puzzle, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_column_removed_type2_left() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'column_removed_type2_left'";
+        #[test]
+        fn it_resizes_column_removed_type1_right() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'column_removed_type1_right'";
 
-        let src = indoc! {"---#-#-#-#-----------
-                           --#-------#----------
-                           -#-@-----#-----------
-                           --#-$---$-#-#-#-#-#--
-                           -#---.---.---------#-
-                           --#-----------------#
-                           -#-#-#-#-#-#-#-#-#-#-"};
-
-        let result = indoc! {"-#-#-#-#-----------
-                              --------#----------
-                              -@-----#-----------
-                              --$---$-#-#-#-#-#--
-                              ---.---.---------#-
-                              ------------------#
-                              -#-#-#-#-#-#-#-#-#-"};
-
-        let resized_width: usize = 9;
-        let resized_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
-
-        HexobanBoardParser::remove_columns_left(&mut puzzle, 1);
-
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_resizes_column_removed_type1_right() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'column_removed_type1_right'";
-
-        let src = indoc! {"---#-#-#-#----------
+            let src = indoc! {"---#-#-#-#----------
                            --#-------#---------
                            -#-@-----#----------
                            --#-$---$-#-#-#-#-#-
@@ -1887,7 +1871,7 @@ mod tests {
                            --#---------------#-
                            -#-#-#-#-#-#-#-#-#--"};
 
-        let result = indoc! {"---#-#-#-#---------
+            let result = indoc! {"---#-#-#-#---------
                               --#-------#--------
                               -#-@-----#---------
                               --#-$---$-#-#-#-#-#
@@ -1895,24 +1879,24 @@ mod tests {
                               --#---------------#
                               -#-#-#-#-#-#-#-#-#-"};
 
-        let resized_width: usize = 9;
-        let resized_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 9;
+            let resized_height: usize = 7;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_columns_right(&mut puzzle, 1);
+            HexobanBoardParser::remove_columns_right(&mut puzzle, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
-    }
+            Ok(())
+        }
 
-    #[test]
-    fn it_resizes_column_removed_type2_right() -> Result<(), BoardSyntaxError> {
-        let fail_msg = "Failed resizing: 'column_removed_type2_right'";
+        #[test]
+        fn it_resizes_column_removed_type2_left() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'column_removed_type2_left'";
 
-        let src = indoc! {"---#-#-#-#-----------
+            let src = indoc! {"---#-#-#-#-----------
                            --#-------#----------
                            -#-@-----#-----------
                            --#-$---$-#-#-#-#-#--
@@ -1920,7 +1904,40 @@ mod tests {
                            --#-----------------#
                            -#-#-#-#-#-#-#-#-#-#-"};
 
-        let result = indoc! {"---#-#-#-#---------
+            let result = indoc! {"-#-#-#-#-----------
+                              --------#----------
+                              -@-----#-----------
+                              --$---$-#-#-#-#-#--
+                              ---.---.---------#-
+                              ------------------#
+                              -#-#-#-#-#-#-#-#-#-"};
+
+            let resized_width: usize = 9;
+            let resized_height: usize = 7;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
+
+            HexobanBoardParser::remove_columns_left(&mut puzzle, 1);
+
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_resizes_column_removed_type2_right() -> Result<(), BoardSyntaxError> {
+            let fail_msg = "Failed resizing: 'column_removed_type2_right'";
+
+            let src = indoc! {"---#-#-#-#-----------
+                           --#-------#----------
+                           -#-@-----#-----------
+                           --#-$---$-#-#-#-#-#--
+                           -#---.---.---------#-
+                           --#-----------------#
+                           -#-#-#-#-#-#-#-#-#-#-"};
+
+            let result = indoc! {"---#-#-#-#---------
                               --#-------#--------
                               -#-@-----#---------
                               --#-$---$-#-#-#-#-#
@@ -1928,145 +1945,163 @@ mod tests {
                               --#----------------
                               -#-#-#-#-#-#-#-#-#-"};
 
-        let resized_width: usize = 9;
-        let resized_height: usize = 7;
-        let mut puzzle = HexobanBoardParser::parse(src)?;
+            let resized_width: usize = 9;
+            let resized_height: usize = 7;
+            let mut puzzle = HexobanBoardParser::parse(src)?;
 
-        HexobanBoardParser::remove_columns_right(&mut puzzle, 1);
+            HexobanBoardParser::remove_columns_right(&mut puzzle, 1);
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
-        assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-        assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
+            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
-        Ok(())
+            Ok(())
+        }
     }
 
-    #[test]
-    fn it_parses_board_that_is_wider_than_it_is_high() -> Result<(), BoardSyntaxError> {
-        // `find_first_non_floor` used to iterate rows up to board *width*, indexing out of bounds
-        // on any board having more columns than rows and no non floor tile to stop the search.
-        let parsed = HexobanBoardParser::parse("---")?;
+    /// Regressions in `find_first_non_floor()` and the parity derivation in
+    /// `analyze_cell_position()`. `it_round_trips_single_wall_boards_of_every_small_shape`
+    /// is the exhaustive guard for the others.
+    mod test_row_parity_detection {
+        use super::*;
 
-        assert_eq!(HexobanBoardParser::width(&parsed), 1);
-        assert_eq!(HexobanBoardParser::height(&parsed), 1);
-        assert_eq!(parsed[0][0], TileKind::Floor);
+        #[test]
+        fn it_parses_board_that_is_wider_than_it_is_high() -> Result<(), BoardSyntaxError> {
+            // `find_first_non_floor` used to iterate rows up to board *width*, indexing out of
+            // bounds on any board having more columns than rows and no non floor tile
+            // to stop the search.
+            let parsed = HexobanBoardParser::parse("---")?;
 
-        Ok(())
-    }
+            assert_eq!(HexobanBoardParser::width(&parsed), 1);
+            assert_eq!(HexobanBoardParser::height(&parsed), 1);
+            assert_eq!(parsed[0][0], TileKind::Floor);
 
-    #[test]
-    fn it_finds_first_non_floor_below_row_index_width() -> Result<(), BoardSyntaxError> {
-        // Board is taller than it is wide and everything above row 5 is floor, so searching for
-        // the first non floor tile must not stop at row index == width.
-        let src = [
-            "-----", "-----", "-----", "-----", "-----", "--#--", "-----", "-----",
-        ]
-        .join("\n");
+            Ok(())
+        }
 
-        let parsed = HexobanBoardParser::parse(&src)?;
+        #[test]
+        fn it_finds_first_non_floor_below_row_index_width() -> Result<(), BoardSyntaxError> {
+            // Board is taller than it is wide and everything above row 5 is floor, so searching for
+            // the first non floor tile must not stop at row index == width.
+            let src = [
+                "-----", "-----", "-----", "-----", "-----", "--#--", "-----", "-----",
+            ]
+            .join("\n");
 
-        assert_eq!(HexobanBoardParser::width(&parsed), 2);
-        assert_eq!(HexobanBoardParser::height(&parsed), 8);
-        assert_eq!(parsed[5][0], TileKind::Wall);
-        assert_eq!(HexobanBoardParser::print(&parsed, true), src);
+            let parsed = HexobanBoardParser::parse(&src)?;
 
-        Ok(())
-    }
+            assert_eq!(HexobanBoardParser::width(&parsed), 2);
+            assert_eq!(HexobanBoardParser::height(&parsed), 8);
+            assert_eq!(parsed[5][0], TileKind::Wall);
+            assert_eq!(HexobanBoardParser::print(&parsed, true), src);
 
-    #[test]
-    fn it_derives_row_parities_from_first_non_floor_in_odd_row() -> Result<(), BoardSyntaxError> {
-        // Row parities are derived from the `x` parity of the first non floor tile. When that tile
-        // was in an odd row they used to be derived from the still uninitialized parity value
-        // instead, making every such board an illegal layout.
-        let src = ["---", "--#"].join("\n");
+            Ok(())
+        }
 
-        let parsed = HexobanBoardParser::parse(&src)?;
+        #[test]
+        fn it_derives_row_parities_from_first_non_floor_in_odd_row() -> Result<(), BoardSyntaxError>
+        {
+            // Row parities are derived from the `x` parity of the first non floor tile. When that
+            // tile was in an odd row they used to be derived from the still
+            // uninitialized parity value instead, making every such board an illegal
+            // layout.
+            let src = ["---", "--#"].join("\n");
 
-        assert_eq!(HexobanBoardParser::width(&parsed), 1);
-        assert_eq!(HexobanBoardParser::height(&parsed), 2);
-        assert_eq!(parsed[1][0], TileKind::Wall);
-        assert_eq!(HexobanBoardParser::print(&parsed, true), src);
+            let parsed = HexobanBoardParser::parse(&src)?;
 
-        Ok(())
-    }
+            assert_eq!(HexobanBoardParser::width(&parsed), 1);
+            assert_eq!(HexobanBoardParser::height(&parsed), 2);
+            assert_eq!(parsed[1][0], TileKind::Wall);
+            assert_eq!(HexobanBoardParser::print(&parsed, true), src);
 
-    #[test]
-    fn it_round_trips_single_wall_boards_of_every_small_shape() {
-        // Exhaustive guard for both of the above: every shape up to 4x9, with the single wall at
-        // every position in turn. Shapes where the wall sits in an odd row, or below row index
-        // `width`, are the ones that used to fail.
-        for width in 1..5_usize {
-            for height in 1..10_usize {
-                for wall_y in 0..height {
-                    for wall_x in 0..width {
-                        let mut expected: ParsedBoard = std::iter::repeat_n(
-                            std::iter::repeat_n(TileKind::Floor, width).collect::<Vec<TileKind>>(),
-                            height,
-                        )
-                        .collect();
-                        expected[wall_y][wall_x] = TileKind::Wall;
+            Ok(())
+        }
 
-                        let printed = HexobanBoardParser::print(&expected, true);
-                        let parsed = HexobanBoardParser::parse(&printed);
+        #[test]
+        fn it_round_trips_single_wall_boards_of_every_small_shape() {
+            // Exhaustive guard for both of the above: every shape up to 4x9, with the single wall
+            // at every position in turn. Shapes where the wall sits in an odd row, or
+            // below row index `width`, are the ones that used to fail.
+            for width in 1..5_usize {
+                for height in 1..10_usize {
+                    for wall_y in 0..height {
+                        for wall_x in 0..width {
+                            let mut expected: ParsedBoard = std::iter::repeat_n(
+                                std::iter::repeat_n(TileKind::Floor, width)
+                                    .collect::<Vec<TileKind>>(),
+                                height,
+                            )
+                            .collect();
+                            expected[wall_y][wall_x] = TileKind::Wall;
 
-                        assert_eq!(
-                            parsed.as_ref().ok(),
-                            Some(&expected),
-                            "{width}x{height} board with wall at ({wall_x}, {wall_y}) did not \
+                            let printed = HexobanBoardParser::print(&expected, true);
+                            let parsed = HexobanBoardParser::parse(&printed);
+
+                            assert_eq!(
+                                parsed.as_ref().ok(),
+                                Some(&expected),
+                                "{width}x{height} board with wall at ({wall_x}, {wall_y}) did not \
                              round trip through\n{printed}\ngot: {parsed:?}"
-                        );
+                            );
+                        }
                     }
                 }
             }
         }
+
+        /// Boards below are all scheme2: tiles of even rows sit in even columns, column 0
+        /// included. Searching for the first non floor tile used to skip position `(0, 0)`, so
+        /// whether such a board parsed depended on whether it happened to have a *second*
+        /// tile in the row to derive row parities from. `"#-#-"` parsed, `"#-"` did not,
+        /// even though both use the same scheme.
+        #[test]
+        fn it_parses_board_whose_first_tile_is_in_the_first_column() -> Result<(), BoardSyntaxError>
+        {
+            for (text, width, height) in [
+                ("#-", 1, 1),
+                ("#-#-", 2, 1),
+                ("#-----", 3, 1),
+                ("#---#-", 3, 1),
+                ("#-\n--", 1, 2),
+            ] {
+                let parsed = HexobanBoardParser::parse(text)?;
+
+                assert_eq!(HexobanBoardParser::width(&parsed), width, "parsing {text:?}");
+                assert_eq!(HexobanBoardParser::height(&parsed), height, "parsing {text:?}");
+                assert_eq!(parsed[0][0], TileKind::Wall, "parsing {text:?}");
+            }
+
+            Ok(())
+        }
     }
 
-    #[test]
-    fn when_input_has_no_columns_parse_returns_empty_board() -> Result<(), BoardSyntaxError> {
-        for text in ["|", "3|", "  |  "] {
-            assert!(HexobanBoardParser::parse(text)?.is_empty());
+    mod test_empty_boards {
+        use super::*;
+
+        #[test]
+        fn when_input_has_no_columns_parse_returns_empty_board() -> Result<(), BoardSyntaxError> {
+            for text in ["|", "3|", "  |  "] {
+                assert!(HexobanBoardParser::parse(text)?.is_empty());
+            }
+
+            Ok(())
         }
 
-        Ok(())
-    }
+        #[test]
+        fn when_board_is_empty_editing_does_not_panic() -> Result<(), BoardSyntaxError> {
+            // Editing an empty board exercises every resizer path.
+            let mut board = HexobanBoardParser::parse("")?;
 
-    /// Boards below are all scheme2: tiles of even rows sit in even columns, starting at column 0.
-    /// Searching for the first non floor tile used to skip position `(0, 0)`, so whether such a
-    /// board parsed depended on whether it happened to have a *second* tile in the row to derive
-    /// row parities from. `"#-#-"` parsed, `"#-"` did not, even though both use the same scheme.
-    #[test]
-    fn it_parses_board_whose_first_tile_is_in_the_first_column() -> Result<(), BoardSyntaxError> {
-        for (text, width, height) in [
-            ("#-", 1, 1),
-            ("#-#-", 2, 1),
-            ("#-----", 3, 1),
-            ("#---#-", 3, 1),
-            ("#-\n--", 1, 2),
-        ] {
-            let parsed = HexobanBoardParser::parse(text)?;
+            HexobanBoardParser::add_rows(&mut board, HorizontalEdge::Top, 1);
+            HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Top, 1);
+            HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Bottom, 1);
+            HexobanBoardParser::trim(&mut board);
+            HexobanBoardParser::add_rows(&mut board, HorizontalEdge::Top, 1);
+            HexobanBoardParser::add_columns(&mut board, VerticalEdge::Left, 1);
+            HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Bottom, 1);
+            HexobanBoardParser::remove_columns(&mut board, VerticalEdge::Right, 1);
 
-            assert_eq!(HexobanBoardParser::width(&parsed), width, "parsing {text:?}");
-            assert_eq!(HexobanBoardParser::height(&parsed), height, "parsing {text:?}");
-            assert_eq!(parsed[0][0], TileKind::Wall, "parsing {text:?}");
+            Ok(())
         }
-
-        Ok(())
-    }
-
-    #[test]
-    fn when_board_is_empty_editing_does_not_panic() -> Result<(), BoardSyntaxError> {
-        // Editing an empty board exercises every resizer path.
-        let mut board = HexobanBoardParser::parse("")?;
-
-        HexobanBoardParser::add_rows(&mut board, HorizontalEdge::Top, 1);
-        HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Top, 1);
-        HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Bottom, 1);
-        HexobanBoardParser::trim(&mut board);
-        HexobanBoardParser::add_rows(&mut board, HorizontalEdge::Top, 1);
-        HexobanBoardParser::add_columns(&mut board, VerticalEdge::Left, 1);
-        HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Bottom, 1);
-        HexobanBoardParser::remove_columns(&mut board, VerticalEdge::Right, 1);
-
-        Ok(())
     }
 }
