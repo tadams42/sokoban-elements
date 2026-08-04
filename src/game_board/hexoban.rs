@@ -1436,8 +1436,27 @@ mod tests {
     mod test_resizing {
         use super::*;
 
+        /// The four `BoardResizer` edge-dispatch wrappers, with a count above one, on a board that
+        /// has rows.
+        ///
+        /// The 16 `it_resizes_*` tests below call the leaf methods (`add_columns_right` and
+        /// friends) directly and always with a count of one, so without this nothing drives
+        /// `add_columns`/`remove_columns`'s `match edge` on a non-empty board — the only other
+        /// Hexoban calls are in `test_empty_boards`, where the early returns fire first — and
+        /// nothing resizes a Hexoban board by more than one line on any edge but Top.
+        ///
+        /// A batched call is asserted to equal two single steps rather than against a new expected
+        /// board, which pins the batched text transitively: the count-one text is already pinned
+        /// below for every edge. The equality holds only because Bottom and Right never shift
+        /// content and never add a perpendicular padding line (§6 of
+        /// `doc/dev-notes/board-geometry-and-transformations.md`), and because
+        /// `impl BoardResizer for HexobanBoardParser` overrides only the Top row methods and
+        /// `crop`, so both edges here fall through to count-insensitive generic defaults. On Top or
+        /// Left it would fail, which is the subject of `parser.rs`'s
+        /// `even_batch_differs_from_two_odd_resizes_on_trioban_and_octoban`.
         #[test]
-        fn test_resizes_board_to_bigger() -> Result<(), BoardSyntaxError> {
+        fn it_resizes_by_more_than_one_line_through_the_edge_dispatch()
+        -> Result<(), BoardSyntaxError> {
             let src = indoc! {"---#-#-#-#----------
                                --#-------#---------
                                -#-@-----#----------
@@ -1446,39 +1465,61 @@ mod tests {
                                --#---------------#-
                                -#-#-#-#-#-#-#-#-#--"};
 
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            // The source board is 10x7; each operation applies two lines to one edge.
+            type Resize = dyn Fn(&mut ParsedBoard, usize) -> usize;
+            let operations: [(&str, &Resize, (usize, usize)); 4] = [
+                (
+                    "add_columns(Right)",
+                    &|body, count| {
+                        HexobanBoardParser::add_columns(body, VerticalEdge::Right, count)
+                    },
+                    (12, 7),
+                ),
+                (
+                    "add_rows(Bottom)",
+                    &|body, count| {
+                        HexobanBoardParser::add_rows(body, HorizontalEdge::Bottom, count)
+                    },
+                    (10, 9),
+                ),
+                (
+                    "remove_columns(Right)",
+                    &|body, count| {
+                        HexobanBoardParser::remove_columns(body, VerticalEdge::Right, count)
+                    },
+                    (8, 7),
+                ),
+                (
+                    "remove_rows(Bottom)",
+                    &|body, count| {
+                        HexobanBoardParser::remove_rows(body, HorizontalEdge::Bottom, count)
+                    },
+                    (10, 5),
+                ),
+            ];
 
-            let old_width = HexobanBoardParser::width(&puzzle);
-            let old_height = HexobanBoardParser::height(&puzzle);
+            for (label, resize, expected_size) in operations {
+                let mut batched = HexobanBoardParser::parse(src)?;
+                assert_eq!(resize(&mut batched, 2), 2, "{label} should apply both lines");
 
-            HexobanBoardParser::add_columns(&mut puzzle, VerticalEdge::Right, 5);
-            HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 5);
+                let mut stepwise = HexobanBoardParser::parse(src)?;
+                assert_eq!(resize(&mut stepwise, 1), 1, "{label} should apply one line");
+                assert_eq!(resize(&mut stepwise, 1), 1, "{label} should apply one line");
 
-            assert_eq!(HexobanBoardParser::width(&puzzle), old_width + 5);
-            assert_eq!(HexobanBoardParser::height(&puzzle), old_height + 5);
-
-            Ok(())
-        }
-
-        #[test]
-        fn test_resizes_board_to_smaller() -> Result<(), BoardSyntaxError> {
-            let src = indoc! {"---#-#-#-#----------
-                               --#-------#---------
-                               -#-@-----#----------
-                               --#-$---$-#-#-#-#-#-
-                               -#---.---.---------#
-                               --#---------------#-
-                               -#-#-#-#-#-#-#-#-#--"};
-
-            let mut puzzle = HexobanBoardParser::parse(src)?;
-
-            let old_height = HexobanBoardParser::height(&puzzle);
-
-            HexobanBoardParser::remove_columns(&mut puzzle, VerticalEdge::Right, 3);
-            HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 3);
-
-            assert_eq!(HexobanBoardParser::width(&puzzle), 7);
-            assert_eq!(HexobanBoardParser::height(&puzzle), old_height - 3);
+                assert_eq!(
+                    (
+                        HexobanBoardParser::width(&batched),
+                        HexobanBoardParser::height(&batched)
+                    ),
+                    expected_size,
+                    "{label}"
+                );
+                assert_eq!(
+                    HexobanBoardParser::print(&batched, true),
+                    HexobanBoardParser::print(&stepwise, true),
+                    "{label}: one batched call should match two single steps"
+                );
+            }
 
             Ok(())
         }
