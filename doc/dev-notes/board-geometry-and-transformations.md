@@ -698,6 +698,49 @@ Trioban rot60:  NOT uniform -- each source direction splits 72/72 cells by trian
                   Right -> Right|SE on 72 cells,  SE|SW on the other 72
 ```
 
+### The raw maps, pinned per tessellation
+
+`mod test_transforms` in each of the four `src/tessellation/*.rs` files. Before it existed the only
+value-level assertion anywhere was the single point `(2, 1)` in `tessellation::tests`, which is an
+anti-miswiring check and nothing more. Each module now pins, from the §4 formulas rather than from
+the code: the images of both row and column parities; the images of negative coordinates, where
+`rem_euclid`/`div_euclid` differ from `%` and `/`; `CW^(360/step) == id` **and not sooner**, with a
+witness away from the origin; `CCW ∘ CW == id`; both mirrors as involutions; and
+`is_rigid_translation` over all 49 pairs in `-3..=3` (49 for Sokoban, 21 Hexoban, 25 Trioban, 25
+Octoban — the only difference between Sokoban's and Octoban's transform behaviour).
+
+**Part E is now asserted, not just measured.** `it_rotates_every_direction_by_one_step` checks the
+relabelling permutation for Sokoban, Octoban and Hexoban, and it is the only thing in the suite that
+pins the rotation *angle*: adjacency preservation says the image of a neighbour is *some* neighbour,
+this says *which*. Trioban is excluded on purpose — its relabelling is set-valued (§8) — and keeps
+the adjacency half so the omission is visible.
+
+Measured with deliberate perturbations, each reverted afterwards. The sharpest is a
+**self-consistent 180° map** — `CW` and `CCW` both replaced by `(-x, -y)`, so they stay mutually
+inverse. It is
+injective, preserves adjacency and the tile multiset, and round trips both ways, so it passes
+`every_transform_is_injective_and_preserves_adjacency`,
+`every_transform_preserves_the_multiset_of_non_floor_tiles`,
+`mirror_and_rotation_round_trips_restore_content` **and**
+`counter_clockwise_inverts_clockwise_and_mirrors_are_involutions`. Of the whole pre-existing suite
+only the one-point dispatch check notices it; it now fails seven of the new tests as well. That is
+the concrete reason §12 says not to trust a round trip, and why the relabelling and full-turn tests
+carry the weight here.
+
+Dropping Hexoban's `y.rem_euclid(2)` term or Trioban's `-y - 1` is coarser and trips the property
+tests too, but likewise fails the new per-tessellation ones first.
+
+`best_anchor`'s rule is pinned in `transform.rs`'s `mod test_anchoring`: exact resulting dimensions,
+the exact-area tie-break (relaxing `<` to `<=` fails those two tests and nothing else), and the
+padding cells with no preimage that §5 calls "not a bug". Note the dimensions there are the
+*engine's*, computed from §4 plus the minimal-area rule — not the figures in the probe run above,
+which takes the first valid candidate instead.
+
+Board level: `game_board/sokoban.rs` asserts a full rotated board as text, and
+`game_board/{hexoban,trioban}.rs` mark one cell at a time and locate it after the turn — Part F's
+idiom — because Hexoban's printed form is a normalizing separate encoding (§2) and a Trioban turn
+legitimately changes the text's shape.
+
 ### Full tests suite
 
 Beyond the transform property, the suite pins: exact return counts and cell coordinates for odd and
@@ -711,10 +754,15 @@ normalization; and text and serde round trips after dimension-changing edits.
 
 ## 12. Traps
 
-- **Do not assert that `tile_shape_from_pos` is preserved by every transform.** It is preserved by
-  Octoban's transforms and by the 90° rotations, but a 60° rotation and a top↔bottom mirror
-  genuinely flip Trioban's triangle orientation (▽↔△). That is a real tiling symmetry, and the
-  Trioban maps in §4 encode it deliberately. Adjacency is the invariant that always holds.
+- **Do not assert that `tile_shape_from_pos` is preserved by every transform** — assert the *signed*
+  table instead, which is strictly sharper. Shape is preserved by all four Octoban transforms and by
+  the 90° rotations, but on Trioban a 60° rotation and a top↔bottom mirror genuinely flip triangle
+  orientation (▽↔△), while a vertical mirror preserves it. That is a real tiling symmetry, and the
+  Trioban maps in §4 encode it deliberately. `trioban::tests::test_transforms` pins the flips and
+  `octoban::tests::test_transforms` pins Octoban's preservation, both on the parity `(x + y) % 2` —
+  **not** through
+  `tile_shape_from_pos`, which takes `usize` and cannot be handed the negative coordinates
+  `transformed_raw` produces. Adjacency remains the invariant that always holds.
 - **Do not trust a round-trip test.** See §10.
 - **Do not reintroduce geometry through Hexoban's external text form.** It is a serialization
   concern; §2 and §7 explain why.

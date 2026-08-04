@@ -488,25 +488,51 @@ Board fixtures whose rows have meaningful leading spaces are better built as an 
 **A large `mod tests` is grouped into topical `mod test_*` submodules**, each opening with
 `use super::*;` so it inherits the parent's imports and helpers — glob-importing a parent's private
 `use` bindings is allowed for descendants, so nothing has to be re-imported or made `pub`.
-`game_board.rs` is the one that needed it (90 tests): `test_parsing`,
-`test_pieces_and_sokoban_plus`, `test_mirroring`, `test_rotation`, `test_resizing` (add/remove
-rows/columns, `grow()` and the `trim()` family), `test_normalization`, `test_enclosing`, and the
-pre-existing `#[cfg(feature = "serde")] mod test_serde`. Two consequences:
 
-- **A fixture or assertion helper lives in the parent only if more than one submodule uses it**
-  (`board_text()`, `assert_invariant()`, `assert_empty()`, `content_signature()`,
-  `ALL_TESSELLATIONS`, ...), above the submodules and next to the handful of tests too broad to
-  group — dimensions, the empty-board invariant, whole-transform properties. A helper with a single
-  consumer lives in that submodule: `pieces_board()`, `analysis_of()` and `adjacency_signature()`
-  are the three.
-- **A submodule changes a test's path**, so `-- --exact` filters and any doc that names a test have
-  to carry it: `game_board::tests::test_parsing::it_pads_short_rows_to_board_width`, not
-  `game_board::tests::it_pads_short_rows_to_board_width`. `cargo test game_board::tests` still
-  matches everything, and a bare test name still works as a substring filter.
+**A test belongs to the module holding the code it exercises**, which is not always where the public
+method lives. The three places board behavior is tested, and what decides between them:
 
-`#[rustfmt::skip]` interacts badly with this: rustfmt skips the item *entirely*, indentation
+- **`game_board.rs`** — `GameBoard`'s own contracts: that each of its 8 dispatching methods reaches
+  the right implementor, that every `&mut self` method calls `normalize_dimensions()`, the
+  empty-board invariant, cross-tessellation `ALL_TESSELLATIONS` sweeps, and the methods that do
+  *not* dispatch (`grow()`, `pieces()`, `normalize()`, `enclose()`, serde).
+- **`game_board/parser.rs`** — the shared default `BoardParser` / `BoardPrinter` / `BoardResizer`
+  bodies that `sokoban.rs`, `trioban.rs` and `octoban.rs` inherit verbatim. That includes the
+  `[Trioban, Octoban]` parity-padding sweeps: both tessellations share one rule
+  (`is_rigid_translation` is `(dx + dy) % 2 == 0` in each), so those are one assertion about one
+  default, not two tessellations' geometry.
+- **`game_board/<tessellation>.rs`** — that tessellation's own geometry: Hexoban's overrides, and
+  per-tessellation transform expectations.
+- **`src/tessellation/<tessellation>.rs`** — the raw coordinate maps themselves (`transformed_raw`,
+  `is_rigid_translation`), in `mod test_transforms`.
+
+Two traps in that split:
+
+- **A Sokoban-only test is not automatically a Sokoban test.** Most use Sokoban as the simplest
+  vehicle for a `GameBoard`-level contract — `when_board_is_resized_rows_stay_width_normalized` is
+  about `normalize_dimensions()`, not about squares. Move a test down only when its *subject* is the
+  tessellation.
+- **`trioban.rs` and `octoban.rs` are 12-line stubs**, so a test placed there exercises `parser.rs`
+  or `src/tessellation/`, not that file. Both are near-empty on purpose; don't pad them.
+
+Test modules are **self-contained**: each carries its own copy of the fixtures and assertion
+helpers it uses, and shares nothing with a parent or sibling. Some duplication is deliberate —
+`board_text()` and `board()` already existed in four copies before any of this, and
+`content_signature()` / `adjacency_signature()` are now in two. Do not hoist them into a shared
+module, tempting as it looks. The one thing to remember: `assert_invariant()` and `assert_empty()`
+encode the width-normalization and empty-board invariants, so a change to what those *mean* has to
+reach every copy — `grep -rn 'fn assert_invariant' src/`.
+
+**A submodule changes a test's path**, so `-- --exact` filters and any doc that names a test have to
+carry it: `game_board::tests::test_parsing::it_pads_short_rows_to_board_width`, not
+`game_board::tests::it_pads_short_rows_to_board_width`. `cargo test game_board::tests` still matches
+everything, and a bare test name still works as a substring filter.
+
+`#[rustfmt::skip]` interacts badly with all of this: rustfmt skips the item *entirely*, indentation
 included, so a skipped fn moved into a submodule keeps its old indent and no `fmt` run will fix it.
-Re-indent it by hand — `pieces_board()` is the one such fn in `game_board.rs`.
+Re-indent it by hand. `pieces_board()` in `game_board.rs` is one; every `neighbor_checked` test in
+the four `src/tessellation/*.rs` files is another, which is why those ~110 stay flat while a single
+new `mod test_transforms` sits beside them.
 
 ### Docs
 
