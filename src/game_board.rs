@@ -2205,15 +2205,13 @@ mod tests {
                               --#####--
                               ---------"};
 
-            for tessellation in [Tessellation::Trioban, Tessellation::Octoban] {
+            for (tessellation, expected_size, first_wall) in [
+                (Tessellation::Trioban, Size2D::new(7, 3), (1_usize, 0_usize)),
+                (Tessellation::Octoban, Size2D::new(6, 3), (2, 0)),
+            ] {
                 let mut board = GameBoard::parsed(source, tessellation)?;
                 board.normalize()?;
 
-                let (expected_size, first_wall) = match tessellation {
-                    Tessellation::Trioban => (Size2D::new(7, 3), (1, 0)),
-                    Tessellation::Octoban => (Size2D::new(6, 3), (2, 0)),
-                    _ => unreachable!(),
-                };
                 assert_eq!(
                     board.size(),
                     expected_size,
