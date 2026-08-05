@@ -313,6 +313,16 @@ impl Replay {
             return None;
         }
 
+        // The pulled box lands on the cell the pusher is vacating, so a box already standing there
+        // makes the pull illegal - it would put two boxes on one cell, and `self.boxes` is keyed by
+        // position, so the one underneath would be replaced rather than rejected. A reverse game
+        // can start with pusher and box sharing a cell (a `PusherOnGoal` seeds a box under
+        // the pusher) and a jump can land on one, so this is reachable;
+        // `SolvingMode::Reverse` requires the pusher to step off the box before pulling.
+        if self.boxes.contains_key(&pusher) {
+            return None;
+        }
+
         // The pulled box is the one that lands on the cell the pusher is vacating. Identifying it
         // by that invariant, instead of by stepping back with [Direction::opposite], means no
         // tessellation has to guarantee that stepping back lands where the pusher came from.
@@ -577,6 +587,55 @@ mod tests {
         // the only cell the pusher can reach. Walking there is not allowed, jumping is.
         assert_eq!(metrics(&board, "[rr]", Tessellation::Sokoban), Some((0, 0)));
         assert_eq!(metrics(&board, "[]rr", Tessellation::Sokoban), None);
+    }
+
+    /// A board whose pusher starts a reverse game standing on a box: the `+` is a goal, so a box is
+    /// seeded under it. Pulling from there would land the pulled box on the cell the pusher is
+    /// vacating, which is the cell that other box is standing on.
+    #[rustfmt::skip]
+    fn stacking_board() -> String {
+        [
+            "######",
+            "# . $#",
+            "# +  #",
+            "# $  #",
+            "#    #",
+            "######",
+        ].join("\n")
+    }
+
+    #[test]
+    fn a_pull_cannot_put_a_box_on_a_cell_that_already_holds_one() -> Result<(), Box<dyn Error>> {
+        let board = stacking_board();
+
+        assert_eq!(metrics(&board, "[]DD", Tessellation::Sokoban), None);
+
+        let parsed = GameBoard::parsed(&board, Tessellation::Sokoban)?;
+        let saved_game = SavedGame::parsed("[]DD", Tessellation::Sokoban)?;
+        assert_eq!(replayed_steps(&saved_game, &parsed), Some(0));
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_a_pull_would_stack_boxes_the_game_is_not_a_solution() -> Result<(), Box<dyn Error>> {
+        // Without the check the pull's `HashMap::insert` silently replaces the box underneath, and
+        // `is_solution` only ever asks whether the boxes it can still see are home - so this game
+        // reported itself solved while board box cell (4, 1) was never filled.
+        assert!(!solves(&stacking_board(), "[]DD", None)?);
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_pusher_standing_on_a_box_may_still_walk_away() {
+        let board = stacking_board();
+
+        // Only pulls are refused, and only from a cell that holds a box. Walking off the box is
+        // legal - `apply_move` looks at the target, not at what is left behind - and the pull that
+        // follows is legal too, because the pusher no longer shares a cell with a box.
+        assert_eq!(metrics(&board, "[]d", Tessellation::Sokoban), Some((0, 0)));
+        assert_eq!(metrics(&board, "[]dD", Tessellation::Sokoban), Some((1, 0)));
     }
 
     #[test]
