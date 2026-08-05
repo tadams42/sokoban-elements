@@ -9,18 +9,19 @@ A `cargo` workspace with two members:
 | crate                     | role                                                                  |
 | ------------------------- | --------------------------------------------------------------------- |
 | `crates/sokoban-elements` | the library — parsing/writing boards, saved games and file formats     |
-| `crates/manyban-engine`   | `publish = false` game engine built on it; empty so far                |
+| `crates/manyban-engine`   | `publish = false` game engine built on it                             |
 
 Everything below — every bare `src/…` and `doc/…` path — is relative to
-**`crates/sokoban-elements/`**, which is where all of the code currently described in this file
-lives. Commands are run from the **workspace root**, which is also where `Cargo.lock`, `target/`,
-`README.md`, `TODO.md`, `LICENSE` and every dotfile (`.cargo/`, `.rustfmt.toml`, `.clippy.toml`,
-`.rust-analyzer.toml`) sit. `/target` and `/scratchpad` in `.gitignore` are root-anchored.
+**`crates/sokoban-elements/`** unless the section says otherwise; `### The manyban-engine crate`
+below covers the other one and marks its paths. Commands are run from the **workspace root**, which
+is also where `Cargo.lock`, `target/`, `README.md`, `TODO.md`, `LICENSE` and every dotfile
+(`.cargo/`, `.rustfmt.toml`, `.clippy.toml`, `.rust-analyzer.toml`) sit. `/target` and `/scratchpad`
+in `.gitignore` are root-anchored.
 
-`crates/manyban-engine` is where a game engine goes — move legality, undo/redo, the rules of a
-solving mode. Several notes below (`### The one place a board and a saved game meet`,
-`### Inverting a reverse solution`) mark behavior deliberately kept *out* of `sokoban-elements`
-because it is engine territory; that is the crate they mean.
+**The dependency edge is one-way: `manyban-engine → sokoban-elements`.** Nothing in
+`sokoban-elements` may call into the engine, not even from a test — there is no dev-dependency back
+edge and adding one would be a cycle. That constraint is what shapes several decisions below, and it
+is the first thing to check when something "obviously" belongs on the other side.
 
 ## Commands
 
@@ -98,9 +99,8 @@ change** — which is why the file layout gets reorganized freely. Two groupings
 
 - `GameBoard` itself is in `src/game_board.rs`, but a good part of its impl is in siblings:
   `index.rs` (the `Index`/`IndexMut` impls), `iterator.rs` (`GameBoardIter` and `IntoIterator for
-  &GameBoard`), `is_playable.rs` (`GameBoardIsPlayable` and `MIN_PLAYABLE_TILES`), plus `edges.rs`,
-  `errors.rs`, `transform.rs`, `zobrist_hasher.rs` and the parser family described below. None of
-  the first three vary by tessellation.
+  &GameBoard`), plus `edges.rs`, `errors.rs`, `transform.rs` and the parser family described below.
+  Neither of the first two varies by tessellation.
 - `src/piece.rs` holds the four ID newtypes *and* the three piece structs `Pusher` / `Boxbox` /
   `Goal` — see `### ID newtypes and piece structs` below.
 
@@ -271,33 +271,73 @@ impls in `src/game_board/index.rs` — and `iter()` / `for .. in &board` yieldin
 Note `TileShape` is *not* stored per tile — it is derived from position by
 `Tessellation::tile_shape_from_pos(x, y)`.
 
+### The manyban-engine crate
+
+**Paths in this subsection and the two that follow it are relative to `crates/manyban-engine/`.**
+
+The engine holds everything that asks a question about *playing* a board rather than about what is
+written on one. Its public surface is a flat `pub use` list over private modules, exactly like
+`sokoban-elements`, and it consists of five things:
+
+| type | module | what it owns |
+| ---- | ------ | ------------ |
+| `SavedGameUtilities` | `src/saved_game_utilities.rs` | `metrics`, `is_solution`, `is_replayable`, `converted_to_forward`, plus `SavedGameMetrics` and the `SavedGameConversionError` family |
+| `GameBoardUtilities` | `src/game_board_utilities.rs` | `is_playable`, `starting_boxes_and_goals`, plus `GameBoardIsPlayable` |
+| `SokobanPlusUtilities` | `src/sokoban_plus_utilities.rs` | `reversed`, `is_playable`, plus `SokobanPlusIsPlayable` |
+| `PathUtilities` | `src/path_utilities.rs` | `pusher_path`, `pusher_reachable_area`, and the private `is_pusher_obstacle` they share |
+| `ZobristHasher` | `src/zobrist_hasher.rs` | incremental game-state hashing |
+
+The four `*Utilities` types are **namespaces, not values** — unit structs holding associated
+functions, because a cross-crate inherent `impl` on `SavedGame` is `E0116`. Each takes what it acts
+on as its first argument: `SavedGameUtilities::metrics(&saved_game, Some(&board))`. Do not add state
+or a constructor to one; an extension trait is the alternative if method syntax ever becomes worth
+the trade. `ZobristHasher` is not one of them — it is an ordinary stateful type that happens to live
+here, so don't fold it into `GameBoardUtilities`.
+
+What the engine needed from `sokoban-elements` to be possible at all, all of it additive:
+`SavedGame::moves_count()`/`pushes_count()`, `SokobanPlus::box_plus_ids()`/`goal_plus_ids()`,
+`StaticBoardAnalysis::size()`/`tessellation()`, and `flood_path()` plus
+`build_box()`/`build_goal()`/`build_pusher()` promoted to `pub`. Adding another such accessor is the
+normal way to unblock engine work — the thing that is *not* available is calling the engine from
+`sokoban-elements`.
+
+`StaticBoardAnalysis` itself stays in `sokoban-elements`: `GameBoard::normalize()`, `enclose()`,
+`pushers()`, `boxes()` and `goals()` all depend on it. Only the pusher-walking half left.
+
 ### The one place a board and a saved game meet
 
-Four public methods pair a `SavedGame` with a `GameBoard`, and all four are the same replay
-(`src/saved_game/replay.rs`) asking a different question:
+Four functions on `SavedGameUtilities` pair a `SavedGame` with a `GameBoard`, and all four are the
+same replay (`src/saved_game_utilities/replay.rs`) asking a different question:
 
-- `metrics(board: Option<&GameBoard>)` — four of the six metrics come from the step sequence alone;
-  `box_lines` and `box_changes` need to know *which box* each push moved, which no saved-game text
-  format encodes, so they are `Option<usize>`. Commit "refact!: removed unimplemented `SavedGame`
-  solution metrics" had removed these four as `todo!()`, arguing the set belongs in a game engine;
-  `Point2D::neighbor()` is what made the replay small enough to keep here.
-- `is_replayable(on: &GameBoard) -> (bool, usize)` — the `usize` is the **count of steps that
-  replayed**, not the index of the last one, so `(false, 0)` is "nothing replayed" and `(true, 0)` is
-  "no steps". Since jump and pusher-change sections replay as whole units, a section failing part way
-  contributes zero steps.
-- `is_solution(to: &GameBoard, sokoban_plus: Option<&SokobanPlus>) -> bool` — see the Sokoban+ note
-  below. It also requires `to` to be playable, which is `GameBoard::is_playable()` plus
-  `SokobanPlus::is_playable()` when tags are given (see the next section). Without that, a board with
-  no boxes reports itself solved by every game.
-- `converted_to_forward(board, sokoban_plus) -> Result<SavedGame, SavedGameConversionError>` — the
-  odd one out: it *returns a game* rather than a fact about one, and it is the only one of the four
-  that is fallible. See `### Inverting a reverse solution` below.
+- `metrics(saved_game, board: Option<&GameBoard>)` — four of the six metrics come from the step
+  sequence alone; `box_lines` and `box_changes` need to know *which box* each push moved, which no
+  saved-game text format encodes, so they are `Option<usize>`. Commit "refact!: removed unimplemented
+  `SavedGame` solution metrics" had removed these four as `todo!()`, arguing the set belongs in a game
+  engine — which is where they now are.
+- `is_replayable(saved_game, on: &GameBoard) -> (bool, usize)` — the `usize` is the **count of steps
+  that replayed**, not the index of the last one, so `(false, 0)` is "nothing replayed" and
+  `(true, 0)` is "no steps". Since jump and pusher-change sections replay as whole units, a section
+  failing part way contributes zero steps.
+- `is_solution(saved_game, to: &GameBoard, sokoban_plus: Option<&SokobanPlus>) -> bool` — see the
+  Sokoban+ note below. It also requires `to` to be playable, which is
+  `GameBoardUtilities::is_playable()` plus `SokobanPlusUtilities::is_playable()` when tags are given.
+  Without that, a board with no boxes reports itself solved by every game. This is the *only* caller
+  of either playability check in either crate.
+- `converted_to_forward(saved_game, board, sokoban_plus) -> Result<SavedGame, SavedGameConversionError>`
+  — the odd one out: it *returns a game* rather than a fact about one, and it is the only one of the
+  four that is fallible. See `### Inverting a reverse solution` below.
+
+`sokoban-elements` keeps `SavedGame::moves_count()` and `pushes_count()` rather than deferring to
+`metrics()`, because the `.sok` writer builds a save game's default title out of exactly those two
+and cannot call the engine. `metrics()` calls them in turn, so there is one implementation, not two.
 
 Things to know before touching `replay.rs`:
 
-- **It is not an engine and must not grow into one.** Private module, no public state type, no
-  legality API, no undo. Four `pub(super)` entry points (`box_metrics`, `replayed_steps`,
-  `is_solution`, `pusher_after_last_push_or_pull`) over one private `played_steps()` prologue;
+- **It is not the engine's public face and must not grow into one.** Private module, no public state
+  type, no legality API, no undo — the crate around it is the engine now, but this replay is still
+  only a way to answer the four questions above. Four `pub(super)` entry points (`box_metrics`,
+  `replayed_steps`, `is_solution`, `pusher_after_last_push_or_pull`) over one private
+  `played_steps()` prologue;
   `run()` returns how many steps it applied, and every `apply_*` leaves the state untouched when it
   fails, which is what makes that count meaningful. The fourth entry point is deliberately shaped as
   a *question about a replay* rather than as exposed state: there is no trajectory type and no
@@ -321,8 +361,9 @@ Things to know before touching `replay.rs`:
   back with `Direction::opposite()` — the invariant needs no assumption about the geometry. That
   `opposite()` *is* the geometric inverse in all four tessellations, for every legal direction, is a
   separate fact, and since "test: pin `opposite()` as the geometric inverse of `neighbor()`" it is
-  pinned by `tessellation::tests::opposite_is_the_geometric_inverse_of_neighbor` rather than merely
-  true. `convert.rs` depends on it; `apply_pull` still doesn't, and the comment there says so.
+  pinned by `sokoban-elements`' `tessellation::tests::opposite_is_the_geometric_inverse_of_neighbor`
+  rather than merely true — a test in the *other* crate, so a change there can break this one.
+  `convert.rs` depends on it; `apply_pull` still doesn't, and the comment there says so.
 - **A pull may not start from a cell that holds a box.** The pulled box lands on the cell the pusher
   vacates, and `Replay::boxes` is a `HashMap` keyed by position, so without the guard in `apply_pull`
   the box underneath was *replaced* rather than the pull rejected — and `is_solution()`, which
@@ -336,15 +377,16 @@ Things to know before touching `replay.rs`:
   endpoint is checked.
 - A box line survives pusher repositioning — the last-push tracker is deliberately *not* cleared by
   moves, jumps or pusher changes. `box_lines <= pushing_sessions` is therefore **not** an invariant
-  (nor is the reverse); `src/saved_game/replay.rs`'s `a_box_change_needs_no_pause_in_pushing` and
-  `a_box_line_survives_repositioning_of_the_pusher` pin both directions.
+  (nor is the reverse); `src/saved_game_utilities/replay.rs`'s
+  `a_box_change_needs_no_pause_in_pushing` and `a_box_line_survives_repositioning_of_the_pusher` pin
+  both directions.
 
 ### Inverting a reverse solution
 
-`SavedGame::converted_to_forward()` (`src/saved_game/convert.rs`, private module, thin public method
-on `SavedGame`) turns a reverse-mode solution into a forward-mode one. `TODO.md` asked whether that
-needs a solver or game engine; it does not. The whole of it is: reverse the step order and flip every
-direction with `opposite()`. Nothing else is possible only because `Step` stores push and pull as
+`SavedGameUtilities::converted_to_forward()` (`src/saved_game_utilities/convert.rs`, private module,
+thin public function) turns a reverse-mode solution into a forward-mode one. `TODO.md` asked whether
+that needs a solver or game engine; it does not. The whole of it is: reverse the step order and flip
+every direction with `opposite()`. Nothing else is possible only because `Step` stores push and pull as
 **one** variant (`PushOrPull`), disambiguated by the game's `SolvingMode` — so no step ever changes
 variant, and a converted sequence is the same steps read backwards.
 
@@ -363,7 +405,7 @@ Four things that are load-bearing and easy to undo by accident:
   reverse game keeps them all before the first pull.
 - **The walk is prepended, not inverted.** A forward game starts where the board puts its pusher,
   which is generally not where the reverse game's last pull ended, so the gap is closed with
-  `StaticBoardAnalysis::pusher_path()` over the board's own occupancy. Consequence:
+  `PathUtilities::pusher_path()` over the board's own occupancy. Consequence:
   `pushes_count`/`box_lines`/`box_changes` survive the round trip, `moves_count`/`pusher_lines` do
   not, and the result is not move-optimal.
 - **The result is re-checked with `is_solution()` before being returned.** One extra replay, and it
@@ -381,7 +423,8 @@ discussion lives rather than in `TODO.md`. The two things to know before touchin
   `{...}` runs must be recomputed rather than inverted (their paths are relative to whoever is active),
   and a routing prologue when the pusher position *sets* differ. That second one is anonymous MAPF —
   easier than the labeled NP-hard variant precisely because `Replay` tracks pushers by position only —
-  but it is a graph algorithm, and squarely engine territory.
+  but it is a graph algorithm. That used to be the argument against building it at all; now that this
+  *is* the engine crate, the only question left is whether it is worth the work.
 
 `is_solution()` can return `true` for a game `converted_to_forward()` rejects. That is deliberate and
 documented on all three of `is_solution()`, `is_replayable()` and `converted_to_forward()`: the replay
@@ -408,21 +451,24 @@ is no `thiserror`/`anyhow` dependency.
 
 ### Playability is a report, not an error
 
-`GameBoard::is_playable() -> GameBoardIsPlayable` and
-`SokobanPlus::is_playable(for_boxes_count) -> SokobanPlusIsPlayable` deliberately break the error
-convention above: both return a struct of `pub bool` flags, one per cause, with `impl From<X> for
-bool` (`true` when no flag is set) and a `Display` listing the failures or `"playable"`. The
-`SokobanPlus` one used to return `Result<(), SokobanPlusNotPlayableError>`; that type is gone.
+Both live in `manyban-engine` now: `GameBoardUtilities::is_playable(&board) -> GameBoardIsPlayable`
+and `SokobanPlusUtilities::is_playable(&plus, for_boxes_count) -> SokobanPlusIsPlayable`. They
+deliberately break the error convention above: both return a struct of `pub bool` flags, one per
+cause, with `impl From<X> for bool` (`true` when no flag is set) and a `Display` listing the failures
+or `"playable"`. The `SokobanPlus` one used to return `Result<(), SokobanPlusNotPlayableError>`; that
+type is gone.
 
 The reasoning, which applies to any similar check added later: unplayable data is a *state* to ask
 about, not a failure. Invalid Sokoban+ parses, exports and round trips deliberately, and `GameBoard`
-places no restrictions on itself at all — nothing in the crate calls either method on a caller's
-behalf except `replay.rs`'s private `is_playable()`, which combines the two for `is_solution()`.
+places no restrictions on itself at all — that is why *asking* moved to the engine while the data
+types stayed. Nothing in either crate calls either function on a caller's behalf except
+`replay.rs`'s private `is_playable()`, which combines the two for `is_solution()`.
 
 Two traps:
 
-- `SokobanPlus::is_playable()` takes a **count** and never looks at a board. It compares only the
-  *assigned* tag multisets against each other and against that count, so an empty `SokobanPlus` is
+- `SokobanPlusUtilities::is_playable()` takes a **count** and never looks at a board. It compares
+  only the *assigned* tag multisets against each other and against that count — the `None` slots of
+  `box_plus_ids()`/`goal_plus_ids()` are flattened away first — so an empty `SokobanPlus` is
   playable for any board, and `has_non_equal_count_of_boxes_and_goals` is a multiset comparison
   despite its name — `"1 1 3 3"` against `"1 1 1 3"` sets it though both assign four tags.
 - `size_is_too_small` is `width * height < MIN_PLAYABLE_TILES` (3), via `Size2D::size()` because that
@@ -446,12 +492,15 @@ citing std's cross-crate considerations.
 
 `src/piece.rs` also holds the three piece structs, which are plain `pub` field bags: `Pusher`
 (`id`, `x`, `y`) plus `Boxbox` and `Goal` (the same three and `plus_id: Option<PlusID>`). `Boxbox`
-is spelled that way because `Box` is taken. They are produced by `StaticBoardAnalysis` and by
-`GameBoard::pushers()` / `boxes()` / `goals()` / `starting_boxes_and_goals()`, and the last of those
-is what applies `SolvingMode` — in `Reverse` it builds boxes from goal tiles and goals from box
-tiles, and tags them through `SokobanPlus::reversed()`. It was called `pieces()` until commit
-"refact!: rename `GameBoard::pieces()` to `starting_boxes_and_goals()`"; the old name read as the
-aggregate of the other three and so implied pushers, which it has never returned.
+is spelled that way because `Box` is taken. They are produced by `StaticBoardAnalysis`, by
+`GameBoard::pushers()` / `boxes()` / `goals()`, and by `manyban-engine`'s
+`GameBoardUtilities::starting_boxes_and_goals()` — the last of those is what applies `SolvingMode`,
+so in `Reverse` it builds boxes from goal tiles and goals from box tiles, and tags them through
+`SokobanPlusUtilities::reversed()`. That is also why the three `StaticBoardAnalysis::build_*`
+constructors are `pub` rather than `pub(crate)`: they carry the `BoxID` / `GoalID` bound checks the
+engine has to apply to the reversed arrangement. It was called `pieces()` until commit "refact!:
+rename `GameBoard::pieces()` to `starting_boxes_and_goals()`"; the old name read as the aggregate of
+the other three and so implied pushers, which it has never returned.
 
 ### Optional `serde` and `json` features
 
@@ -499,8 +548,12 @@ invariants that only their constructors enforce, so each has a hand-written impl
   no marker, and a non-Rust client decodes it without reimplementing those rules. That consumer
   argument is the load-bearing one — the format was first justified by the text form collapsing
   interior gaps and losing a `PlusID(99)`, and both of those turned out to be bugs, since fixed.
-  `pieces_order()` (text) and `dense()` (serde) both expand a sparse map densely and are kept
-  deliberately separate — a change to one must be mirrored in the other.
+  The serde impl does not build that array itself: it serializes `box_plus_ids()` / `goal_plus_ids()`,
+  the public typed accessors, and deserializes back through the `BoxID` / `GoalID`-checked setters.
+  The pair to keep in step is therefore `pieces_order()` (text, marker-based) and `plus_ids()`
+  (typed, `Option`-based), both private in `src/sokoban_plus.rs`: they perform the same dense
+  expansion and a change to one must be mirrored in the other. `serde_impl::dense()` used to be a
+  third copy of it and is gone — do not reintroduce one.
 - The four ID newtypes get `serde(try_from = "u16", into = "u16")`, so their bounds are enforced on
   deserialize. A bare `derive` there would silently bypass `MAX_BOXES_COUNT` / `MAX_PUSHERS_COUNT`.
 
@@ -556,16 +609,18 @@ warning as yours. Note `.clippy.toml` permits `unwrap`/`expect` in tests.
 A warning in test code only appears with `--all-targets` — plain `cargo clippy --all-features`
 compiles no `#[cfg(test)]` code, so it stays silent no matter what the tests contain. Clippy also
 caches aggressively: a second run with the same flags is silent even when warnings exist. To get a
-true count, `cargo clean -p sokoban-elements` first, or you will "confirm" a clean tree that isn't one.
+true count, `cargo clean -p sokoban-elements -p manyban-engine` first, or you will "confirm" a clean
+tree that isn't one.
 
 ### Tests
 
 Inline `#[cfg(test)] mod tests` at the bottom of the file under test — there is no `tests/`
 directory. `use super::*;`, stock `#[test]` with `assert!` / `assert_eq!` /
-`assert!(matches!(..))`. There are four dev-dependencies: `indoc` (multi-line board fixtures),
-`tempfile` (round-trip tests in the four `src/io/*_file_format.rs` files), `serde_json` (kept
-unconditional, see the features section above) and `const_format` (`concatcp!`, used only by
-`src/saved_game/replay.rs` to assemble board fixtures as `const`).
+`assert!(matches!(..))`. `sokoban-elements` has four dev-dependencies: `indoc` (multi-line board
+fixtures), `tempfile` (round-trip tests in the four `src/io/*_file_format.rs` files), `serde_json`
+(kept unconditional, see the features section above) and `const_format` (`concatcp!`).
+`manyban-engine` has `indoc` and `const_format`, the latter used only by
+`src/saved_game_utilities/{replay,convert}.rs` to assemble board fixtures as `const`.
 No `rstest`, no `pretty_assertions`. Tests return `Result<(), XxxError>` and use `?` rather than
 unwrapping, ending in `Ok(())`. Names are prose-style `it_*` / `when_*`. Private state is in scope,
 so a test may reach for it (e.g. `board.data`) where that state *is* what's being asserted — an
@@ -579,12 +634,18 @@ Board fixtures whose rows have meaningful leading spaces are better built as an 
 `use` bindings is allowed for descendants, so nothing has to be re-imported or made `pub`.
 
 **A test belongs to the module holding the code it exercises**, which is not always where the public
-method lives. The three places board behavior is tested, and what decides between them:
+function lives — and since the split, not always in the same crate. The places board behavior is
+tested, and what decides between them:
 
-- **`game_board.rs`** — `GameBoard`'s own contracts: that each of its 8 dispatching methods reaches
+- **`game_board.rs`** — `GameBoard`'s own contracts: that each of its dispatching methods reaches
   the right implementor, that every `&mut self` method calls `normalize_dimensions()`, the
   empty-board invariant, cross-tessellation `ALL_TESSELLATIONS` sweeps, and the methods that do
-  *not* dispatch (`grow()`, `starting_boxes_and_goals()`, `normalize()`, `enclose()`, serde).
+  *not* dispatch (`grow()`, `normalize()`, `enclose()`, serde).
+- **`manyban-engine`'s own modules** — anything about *playing* a board, even when the fixture is a
+  board and the assertion reads like a board assertion. `starting_boxes_and_goals()` and
+  `is_playable()` are tested in `src/game_board_utilities{.rs,/is_playable.rs}`, pusher walking in
+  `src/path_utilities.rs`, and so on. A `sokoban-elements` test may not call the engine, so a test
+  that needs to is in the wrong crate by construction.
 - **`game_board/parser.rs`** — the shared default `BoardParser` / `BoardPrinter` / `BoardResizer`
   bodies that `sokoban.rs`, `trioban.rs` and `octoban.rs` inherit verbatim. That includes the
   `[Trioban, Octoban]` parity-padding sweeps: both tessellations share one rule
@@ -595,7 +656,7 @@ method lives. The three places board behavior is tested, and what decides betwee
 - **`src/tessellation/<tessellation>.rs`** — the raw coordinate maps themselves (`transformed_raw`,
   `is_rigid_translation`), in `mod test_transforms`.
 
-Two traps in that split:
+Three traps in that split:
 
 - **A Sokoban-only test is not automatically a Sokoban test.** Most use Sokoban as the simplest
   vehicle for a `GameBoard`-level contract — `when_board_is_resized_rows_stay_width_normalized` is
@@ -603,6 +664,10 @@ Two traps in that split:
   tessellation.
 - **`trioban.rs` and `octoban.rs` are 12-line stubs**, so a test placed there exercises `parser.rs`
   or `src/tessellation/`, not that file. Both are near-empty on purpose; don't pad them.
+- **A parsing test that merely *asserts* on a played quantity is still a parsing test.** Three tests
+  in `saved_game.rs` asserted jump and move counts through `metrics()` while their subject was
+  `parsed()` / `from_steps()`; they stayed put and now assert through `steps()`, `moves_count()` and
+  `pushes_count()`. Only move a test when the thing it is *about* moved.
 
 Test modules are **self-contained**: each carries its own copy of the fixtures and assertion
 helpers it uses, and shares nothing with a parent or sibling. Some duplication is deliberate —
@@ -610,7 +675,7 @@ helpers it uses, and shares nothing with a parent or sibling. Some duplication i
 `content_signature()` / `adjacency_signature()` are now in two. Do not hoist them into a shared
 module, tempting as it looks. The one thing to remember: `assert_invariant()` and `assert_empty()`
 encode the width-normalization and empty-board invariants, so a change to what those *mean* has to
-reach every copy — `grep -rn 'fn assert_invariant' crates/sokoban-elements/src/`.
+reach every copy — `grep -rn 'fn assert_invariant' crates/`.
 
 **A submodule changes a test's path**, so `-- --exact` filters and any doc that names a test have to
 carry it: `game_board::tests::test_parsing::it_pads_short_rows_to_board_width`, not

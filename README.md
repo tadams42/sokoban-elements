@@ -98,7 +98,8 @@ Any combination of game rules and game grid can also be played in two different 
    Jumping after first pull can be optionally enabled if that helps searching for board solution.
 
    A reverse solution is a forward solution played backwards, so it can be converted into the
-   forward solution of the same puzzle - `SavedGame::converted_to_forward()`.
+   forward solution of the same puzzle - `SavedGameUtilities::converted_to_forward()`, in the
+   `manyban-engine` crate.
 
 ## Usage
 
@@ -159,7 +160,7 @@ cargo clippy --no-deps --workspace --all-targets --all-features
 lint of all local source without recompiling dependencies use:
 
 ```sh
-cargo clean --package sokoban-elements
+cargo clean --package sokoban-elements --package manyban-engine
 cargo clippy --no-deps --workspace --all-targets --all-features
 ```
 

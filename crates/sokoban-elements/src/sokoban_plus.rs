@@ -147,7 +147,7 @@ impl SokobanPlus {
     /// `Sokoban+ IDs` than there are boxes on the board, or more IDs for boxes than IDs for goals.
     ///
     /// To check validity of `SokobanPlus` at any time do it explicitly, using
-    /// [is_playable()](SokobanPlus::is_playable()).
+    /// `SokobanPlusUtilities::is_playable()` from `manyban-engine`.
     ///
     /// # Grammar
     ///
@@ -348,26 +348,16 @@ impl SokobanPlus {
 
     pub fn is_empty(&self) -> bool { self.boxorder.is_empty() && self.goalorder.is_empty() }
 
-    /// The same `Sokoban+ IDs`, read from the other side: `boxorder` and `goalorder` exchanged.
+    /// `Sokoban+ IDs` assigned to boxes, as one dense slot per box: [None] where a box has no ID.
     ///
-    /// This is the whole `Sokoban+` half of switching a board into
-    /// [SolvingMode::Reverse](crate::SolvingMode::Reverse), where boxes start on the goals. It
-    /// needs no board, and it is its own inverse.
+    /// The typed counterpart of [boxorder()](SokobanPlus::boxorder()), and the same expansion:
+    /// interior gaps are padded, boxes past the last one that has an ID are omitted, and the result
+    /// is independent of hash map iteration order. Where the textual form has to spell "no
+    /// `Sokoban+ ID`" as a marker value, this one says [None] - so a reader needs to know nothing
+    /// about the `0` / `99` conventions to decode it. That is why the serde wire format is built
+    /// from this method rather than from the text.
     ///
-    /// # Why this is the switch
-    ///
-    /// A reverse game's boxes are seeded from the cells that carry goals, and a box keeps the
-    /// `Sokoban+ ID` of the cell it started on. The `n`-th such cell is the `n`-th
-    /// [Goal](crate::Goal), so the `n`-th reversed box is tagged by `goalorder` - which is exactly
-    /// what exchanging the two sequences says. The reasoning is about how the two sequences are
-    /// indexed, and deliberately *not* about a board with its `$` and `.` swapped: that board
-    /// can't always be built, because a pusher standing on a goal would have to become a pusher
-    /// standing on a box and there is no such [TileKind](crate::TileKind).
-    ///
-    /// See [SavedGame::is_solution()](crate::SavedGame::is_solution()) for the rule this
-    /// implements and why it is the one worth having, and
-    /// [GameBoard::starting_boxes_and_goals()](crate::GameBoard::starting_boxes_and_goals())
-    /// for the board-side counterpart.
+    /// Position in the returned [Vec] is the box's [BoxID](crate::BoxID).
     ///
     /// # Examples
     ///
@@ -375,78 +365,26 @@ impl SokobanPlus {
     /// use sokoban_elements::*;
     ///
     /// # fn main() -> Result<(), SokobanPlusSyntaxError> {
-    /// let sokoban_plus = SokobanPlus::parsed("1 2 3", "3 1 2")?;
-    /// let reversed = sokoban_plus.reversed();
+    /// let sokoban_plus = SokobanPlus::parsed("1 0 0 2", "2 1")?;
     ///
-    /// assert_eq!(reversed.boxorder(), "3 1 2");
-    /// assert_eq!(reversed.goalorder(), "1 2 3");
-    ///
-    /// // Reversing twice is a no-op.
-    /// assert_eq!(reversed.reversed(), sokoban_plus);
+    /// assert_eq!(
+    ///     sokoban_plus.box_plus_ids(),
+    ///     vec![PlusID::new(1).ok(), None, None, PlusID::new(2).ok()]
+    /// );
+    /// assert_eq!(
+    ///     sokoban_plus.goal_plus_ids(),
+    ///     vec![PlusID::new(2).ok(), PlusID::new(1).ok()]
+    /// );
     /// # Ok(())
     /// # }
     /// ```
-    pub fn reversed(&self) -> Self {
-        Self {
-            boxorder:  self.goalorder.clone(),
-            goalorder: self.boxorder.clone(),
-        }
-    }
+    pub fn box_plus_ids(&self) -> Vec<Option<PlusID>> { Self::plus_ids(&self.boxorder) }
 
-    /// Validates current state of [SokobanPlus] instance against a board with `for_boxes_count`
-    /// boxes.
+    /// `Sokoban+ IDs` assigned to goals, as one dense slot per goal.
     ///
-    /// Validity rules are:
-    ///
-    /// - `boxorder` and `goalorder` must define ids for equal number of boxes and goals. Having ie.
-    ///   `boxorder = "1 2 3"` and `goalorder = "1 2 3 4"` is invalid.
-    /// - `boxorder` and `goalorder` must assign equivalent sets of `Sokoban+` IDs. Having ie.
-    ///   `boxorder = "1 1 3 3"` and `goalorder = "1 1 1 3"` is invalid.
-    /// - `boxorder` and `goalorder` can't define more `Sokoban+` IDs than there are actual boxes
-    ///   and goals on the game board (`for_boxes_count`).
-    ///
-    /// The second rule compares the assigned IDs themselves, not how many there are: the example
-    /// above assigns four of them on either side and is still invalid. And since only *assigned*
-    /// IDs take part, a piece without one is invisible to all three rules - which makes an
-    /// ["empty"](SokobanPlus::new()) `SokobanPlus` playable for any board.
-    ///
-    /// `SokobanPlus` does not enforce validity rules. For example, it is perfectly fine to
-    /// [parse](SokobanPlus::parsed()) invalid `SokobanPlus` and it is also perfectly fine to export
-    /// invalid `boxorder` and `goalorder`. This is a state to ask about, not an error: the result
-    /// names each broken rule, and converts to `bool` for the summary.
-    ///
-    /// This method is relevant only when starting puzzle solving session (either automated or
-    /// interactive) with `Sokoban+` rules enabled for that session.
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use sokoban_elements::*;
-    ///
-    /// # fn main() -> Result<(), SokobanPlusSyntaxError> {
-    /// let sokoban_plus = SokobanPlus::parsed("1 2", "2 1")?;
-    /// assert!(bool::from(sokoban_plus.is_playable(2)));
-    ///
-    /// // More `Sokoban+ IDs` than the board has pieces for.
-    /// let is_playable = sokoban_plus.is_playable(1);
-    ///
-    /// assert!(!bool::from(is_playable));
-    /// assert!(is_playable.has_more_boxes_than_board);
-    /// assert!(is_playable.has_more_goals_than_board);
-    /// assert!(!is_playable.has_non_equal_count_of_boxes_and_goals);
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub fn is_playable(&self, for_boxes_count: usize) -> SokobanPlusIsPlayable {
-        let b: Vec<u16> = self.boxorder.values().sorted().copied().collect();
-        let g: Vec<u16> = self.goalorder.values().sorted().copied().collect();
-
-        SokobanPlusIsPlayable {
-            has_more_boxes_than_board:              b.len() > for_boxes_count,
-            has_more_goals_than_board:              g.len() > for_boxes_count,
-            has_non_equal_count_of_boxes_and_goals: b != g,
-        }
-    }
+    /// See [box_plus_ids()](SokobanPlus::box_plus_ids()), which is its counterpart for boxes and
+    /// documents the shape of both.
+    pub fn goal_plus_ids(&self) -> Vec<Option<PlusID>> { Self::plus_ids(&self.goalorder) }
 
     pub fn get_box_plus_id(&self, box_id: BoxID) -> Option<PlusID> {
         self.boxorder
@@ -494,13 +432,38 @@ impl SokobanPlus {
     /// has an ID are omitted - per the [grammar](SokobanPlus::parsed()), a missing trailing
     /// position already means "no `Sokoban+ ID`".
     ///
-    /// The serde wire format performs the same expansion in typed form, in `serde_impl::dense()`.
+    /// [plus_ids()](Self::plus_ids()) performs the same expansion in typed form, and the two are
+    /// kept separate on purpose - see the `# Serde` section on [SokobanPlus] - so a change to one
+    /// has to be mirrored in the other.
     fn pieces_order(data: &AHashMap<u16, u16>) -> Vec<u16> {
         match data.keys().max() {
             None => Vec::new(),
             Some(max_key) => {
                 (0..=*max_key)
                     .map(|key| data.get(&key).copied().unwrap_or(Self::EXPLICIT_NO_PLUS_ID))
+                    .collect()
+            }
+        }
+    }
+
+    /// Expands a sparse id map into a dense sequence, [None] for every unset piece.
+    ///
+    /// The typed twin of [pieces_order()](Self::pieces_order()): same padding of interior gaps,
+    /// same omission of the trailing unset run, and just as independent of `AHashMap` iteration
+    /// order. It carries no marker value, so it needs none of that method's `0` / `99` conventions.
+    fn plus_ids(data: &AHashMap<u16, u16>) -> Vec<Option<PlusID>> {
+        match data.keys().max() {
+            None => Vec::new(),
+            // `set_box_plus_id()` / `set_goal_plus_id()` and parsing are the only insertion points
+            // and all of them go through a `PlusID`, so no stored value can be out of range and
+            // `try_from` cannot fail here. `.ok()` is how `get_box_plus_id()` treats the same
+            // value.
+            Some(max_key) => {
+                (0..=*max_key)
+                    .map(|key| {
+                        data.get(&key)
+                            .and_then(|value| PlusID::try_from(*value).ok())
+                    })
                     .collect()
             }
         }
@@ -659,85 +622,8 @@ impl Error for SokobanPlusSyntaxError {
     }
 }
 
-/// Result of [validating](SokobanPlus::is_playable()) [SokobanPlus] against a game board.
-///
-/// Aggregates the ways `Sokoban+` data can be unplayable into a single struct with a flag per
-/// cause. Converting to `bool` yields the summary: `true` when no flag is set.
-///
-/// This is deliberately not an [Error](std::error::Error). Invalid `Sokoban+` data parses, exports
-/// and round trips like any other - it only stops a solving session from starting, which is a
-/// question a caller asks rather than a failure the crate reports.
-///
-/// # Examples
-///
-/// ```rust
-/// use sokoban_elements::*;
-///
-/// # fn main() -> Result<(), SokobanPlusSyntaxError> {
-/// let sokoban_plus = SokobanPlus::parsed("1 1", "1 2")?;
-///
-/// assert!(!bool::from(sokoban_plus.is_playable(2)));
-/// assert_eq!(
-///     sokoban_plus.is_playable(2).to_string(),
-///     "boxorder and goalorder must assign equal sets of Sokoban+ IDs"
-/// );
-///
-/// // "Empty" `Sokoban+` assigns no IDs at all, so there is nothing to be wrong with it.
-/// assert_eq!(SokobanPlus::new().is_playable(2), SokobanPlusIsPlayable::default());
-/// # Ok(())
-/// # }
-/// ```
-#[derive(Debug, Copy, Clone, Default, Eq, PartialEq, Hash)]
-pub struct SokobanPlusIsPlayable {
-    /// `boxorder` assigns more `Sokoban+ IDs` than the board has boxes.
-    pub has_more_boxes_than_board: bool,
-
-    /// `goalorder` assigns more `Sokoban+ IDs` than the board has goals.
-    pub has_more_goals_than_board: bool,
-
-    /// `boxorder` and `goalorder` don't assign the same `Sokoban+ IDs`.
-    ///
-    /// This compares the IDs themselves and not merely how many of them there are, so
-    /// `boxorder = "1 1 3 3"` against `goalorder = "1 1 1 3"` sets this flag.
-    pub has_non_equal_count_of_boxes_and_goals: bool,
-}
-
-impl From<SokobanPlusIsPlayable> for bool {
-    /// `true` when no flag is set, ie. when `Sokoban+` data is playable.
-    fn from(value: SokobanPlusIsPlayable) -> Self {
-        !value.has_more_boxes_than_board
-            && !value.has_more_goals_than_board
-            && !value.has_non_equal_count_of_boxes_and_goals
-    }
-}
-
-impl Display for SokobanPlusIsPlayable {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        let mut msgs: Vec<&str> = Vec::default();
-
-        if self.has_non_equal_count_of_boxes_and_goals {
-            msgs.push("boxorder and goalorder must assign equal sets of Sokoban+ IDs");
-        }
-
-        if self.has_more_boxes_than_board {
-            msgs.push("boxorder assigns more Sokoban+ IDs than there are boxes on board");
-        }
-
-        if self.has_more_goals_than_board {
-            msgs.push("goalorder assigns more Sokoban+ IDs than there are goals on board");
-        }
-
-        if msgs.is_empty() {
-            msgs.push("playable");
-        }
-
-        write!(f, "{}", msgs.join("; "))
-    }
-}
-
 #[cfg(feature = "serde")]
 mod serde_impl {
-    use ahash::AHashMap;
     use serde::de::Error as _;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -756,34 +642,13 @@ mod serde_impl {
         goalorder: Vec<Option<PlusID>>,
     }
 
-    /// Expands a sparse id map into a dense sequence, `None` for every unset piece.
-    ///
-    /// Sorted, gap preserving and independent of `AHashMap` iteration order. The textual form
-    /// performs the same expansion in `SokobanPlus::pieces_order()`; the two are kept separate on
-    /// purpose - see the `# Serde` section on [SokobanPlus] - so a change to one has to be
-    /// mirrored in the other.
-    fn dense(data: &AHashMap<u16, u16>) -> Vec<Option<PlusID>> {
-        match data.keys().max() {
-            None => Vec::new(),
-            // `set_box_plus_id()` / `set_goal_plus_id()` are the only insertion points and they
-            // take a `PlusID`, so no stored value can be out of range and `try_from` cannot fail
-            // here. `.ok()` is how `get_box_plus_id()` treats the same value.
-            Some(max_key) => {
-                (0..=*max_key)
-                    .map(|key| {
-                        data.get(&key)
-                            .and_then(|value| PlusID::try_from(*value).ok())
-                    })
-                    .collect()
-            }
-        }
-    }
-
     impl Serialize for SokobanPlus {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            // The wire format *is* the dense typed expansion, so this is the public accessor and
+            // not a second copy of it.
             SokobanPlusRepr {
-                boxorder:  dense(&self.boxorder),
-                goalorder: dense(&self.goalorder),
+                boxorder:  self.box_plus_ids(),
+                goalorder: self.goal_plus_ids(),
             }
             .serialize(serializer)
         }
@@ -894,97 +759,6 @@ mod tests {
 
         // Reading it as a legacy sequence is the one way to lose it, and that is now opt in.
         assert!(SokobanPlus::parsed_legacy(&sokoban_plus.boxorder(), "")?.is_empty());
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_can_validate_that_plus_ids_sets_are_equal() -> Result<(), SokobanPlusSyntaxError> {
-        let sokoban_plus = SokobanPlus::parsed("1 1 2 2", "1 1 2 2 2")?;
-
-        assert_eq!(
-            sokoban_plus.is_playable(42),
-            SokobanPlusIsPlayable {
-                has_non_equal_count_of_boxes_and_goals: true,
-                ..SokobanPlusIsPlayable::default()
-            }
-        );
-
-        // Equal sets means the same ids, not the same number of them.
-        let sokoban_plus = SokobanPlus::parsed("1 1 3 3", "1 1 1 3")?;
-
-        assert!(
-            sokoban_plus
-                .is_playable(42)
-                .has_non_equal_count_of_boxes_and_goals
-        );
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_can_validate_that_there_are_not_more_plus_ids_than_pieces()
-    -> Result<(), SokobanPlusSyntaxError> {
-        let sokoban_plus = SokobanPlus::parsed("1 2 3", "1 2 3")?;
-
-        assert_eq!(
-            sokoban_plus.is_playable(2),
-            SokobanPlusIsPlayable {
-                has_more_boxes_than_board: true,
-                has_more_goals_than_board: true,
-                ..SokobanPlusIsPlayable::default()
-            }
-        );
-
-        // Same data, board big enough for it.
-        assert_eq!(sokoban_plus.is_playable(3), SokobanPlusIsPlayable::default());
-
-        Ok(())
-    }
-
-    /// Only *assigned* ids take part in validation, so unassigned pieces can't make data
-    /// unplayable.
-    #[test]
-    fn plus_ids_nobody_has_are_always_playable() -> Result<(), SokobanPlusSyntaxError> {
-        assert_eq!(SokobanPlus::new().is_playable(0), SokobanPlusIsPlayable::default());
-        assert_eq!(
-            SokobanPlus::parsed("0 0", "0 0")?.is_playable(2),
-            SokobanPlusIsPlayable::default()
-        );
-        // Two of four boxes tagged, and the same two goals.
-        assert_eq!(
-            SokobanPlus::parsed("1 2", "1 2")?.is_playable(4),
-            SokobanPlusIsPlayable::default()
-        );
-
-        Ok(())
-    }
-
-    /// Pins which way the conversion runs: playable is `true`, and it takes only one flag to make
-    /// it `false`.
-    #[test]
-    fn it_converts_to_true_only_when_playable() -> Result<(), SokobanPlusSyntaxError> {
-        assert!(bool::from(SokobanPlus::parsed("1 2", "2 1")?.is_playable(2)));
-        assert!(!bool::from(SokobanPlus::parsed("1 2", "2 2")?.is_playable(2)));
-
-        Ok(())
-    }
-
-    #[test]
-    fn it_describes_what_makes_it_unplayable() -> Result<(), SokobanPlusSyntaxError> {
-        assert_eq!(
-            SokobanPlus::parsed("1 2", "2 1")?
-                .is_playable(2)
-                .to_string(),
-            "playable"
-        );
-        assert_eq!(
-            SokobanPlus::parsed("1 2 3", "1 2 3")?
-                .is_playable(1)
-                .to_string(),
-            "boxorder assigns more Sokoban+ IDs than there are boxes on board; goalorder assigns \
-             more Sokoban+ IDs than there are goals on board"
-        );
 
         Ok(())
     }
@@ -1103,38 +877,6 @@ mod tests {
 
         assert_eq!(sokoban_plus.boxorder(), "1");
         assert_eq!(sokoban_plus.goalorder(), "");
-
-        Ok(())
-    }
-
-    #[test]
-    fn reversing_exchanges_boxorder_with_goalorder() -> Result<(), SokobanPlusSyntaxError> {
-        // Crossed, so exchanging the two is observable.
-        let sokoban_plus = SokobanPlus::parsed("1 2 3", "3 1 2")?;
-        let reversed = sokoban_plus.reversed();
-
-        assert_eq!(reversed.boxorder(), sokoban_plus.goalorder());
-        assert_eq!(reversed.goalorder(), sokoban_plus.boxorder());
-        assert_eq!(
-            reversed.get_box_plus_id(BoxID::from(0_u8)),
-            sokoban_plus.get_goal_plus_id(GoalID::from(0_u8))
-        );
-
-        Ok(())
-    }
-
-    #[test]
-    fn reversing_twice_changes_nothing() -> Result<(), SokobanPlusSyntaxError> {
-        for sokoban_plus in [
-            SokobanPlus::new(),
-            SokobanPlus::parsed("1 2 3", "3 1 2")?,
-            // Lopsided on purpose: `reversed()` asks nothing of playability.
-            SokobanPlus::parsed("1 1 3 3", "1")?,
-        ] {
-            assert_eq!(sokoban_plus.reversed().reversed(), sokoban_plus);
-        }
-
-        assert!(SokobanPlus::new().reversed().is_empty());
 
         Ok(())
     }

@@ -2,7 +2,8 @@
 
 Internal reference for crate developers.
 
-Read this before extending `SavedGame::converted_to_forward()` (`src/saved_game/convert.rs`), and
+Read this before extending `SavedGameUtilities::converted_to_forward()`
+(`src/saved_game_utilities/convert.rs`), and
 before "fixing" the fact that `is_solution()` can answer `true` for a game `converted_to_forward()`
 refuses. It records which of the two current limits is a rule of the game rather than a gap in the
 code, and what generalizing to Multiban would actually cost.
@@ -107,7 +108,8 @@ the selection of an underdetermined initial condition.** Two consequences alread
 crate:
 
 - Reverse snapshots always carry a leading jump section, even an empty one. `Parser::print`
-  (`src/saved_game/parser.rs`) prepends `[]` to any reverse game that does not already open with a
+  (`sokoban-elements`' `src/saved_game/parser.rs`) prepends `[]` to any reverse game that does not
+  already open with a
   jump, and `Parser::parse` infers `SolvingMode::Reverse` from the mere presence of a jump section.
   The mode is carried entirely by the moves text, which is why the serde form has no `solving_mode`
   field.
@@ -157,7 +159,8 @@ is unknown in reverse mode because it corresponds to the final pushing position 
 repositioning happens by jumping before pulling, that reverse-mode snapshots always carry a leading
 jump sequence, and that a player starting on top of a box must jump off it. The specific claim that
 post-pull jumping is a *toggle intended to help solution search* comes from YASC's own documentation
-as recorded in `src/saved_game/solving_mode.rs`; a quick pass over the public wiki and secondary
+as recorded in `sokoban-elements`' `src/saved_game/solving_mode.rs`; a quick pass over the public
+wiki and secondary
 sources did not restate it either way, so treat the toggle's exact wording as coming from YASC rather
 than from an independent source. Nothing in the reasoning above depends on that wording.
 
@@ -317,11 +320,16 @@ Multiban conversion is ever wanted. Together they need no trajectory recording, 
 about their limit, since the precondition is checkable up front and reportable as a distinct error.
 
 Everything past that — trajectory recording for `{...}` recomputation, anonymous MAPF for the
-prologue — is a game engine growing inside a data-modelling crate. Not wrong to want, but it wants a
-different home: a `sokoban-engine` alongside this crate, which could own the replay state, the
-legality API, and the routing, and leave this one describing boards and saved games. That is the same
-line `doc/dev-notes/zobrist-hash-canonical-pusher-position.md` arrives at from the other direction —
-"what is reachable" is engine knowledge, and a component here that flood-fills has crossed over.
+prologue — is a game engine growing inside a data-modelling crate. When this was first written the
+conversion still lived in `sokoban-elements`, and the argument was that the machinery wanted a
+different home: an engine crate alongside it, owning the replay state, the legality API and the
+routing, leaving that one describing boards and saved games. **That home now exists and is this
+crate**, so the objection no longer applies to any of it — what remains is only whether a routing
+prologue is worth building, not whether it would be in the wrong place.
+
+`doc/dev-notes/zobrist-hash-canonical-pusher-position.md` arrives at the same line from the other
+direction — "what is reachable" is engine knowledge — and the pusher pathfinding it means moved here
+in the same split, as `PathUtilities`.
 
 Note the asymmetry that makes this bearable: **the two limits are reported, not silently wrong.**
 A caller gets `MultiplePushers` or `JumpInsideSolution` with a position attached, and the self-check
@@ -357,18 +365,19 @@ anyone relies on pulls being invertible in general.
 
 | what | where |
 |---|---|
-| the conversion | `src/saved_game/convert.rs` (private module, `to_forward`) |
-| its public method | `SavedGame::converted_to_forward()`, `src/saved_game.rs` |
-| its errors | `SavedGameConversionErrorKind`, `src/saved_game/errors.rs` |
-| the replay query it needs | `pusher_after_last_push_or_pull`, `src/saved_game/replay.rs` |
-| the walk | `StaticBoardAnalysis::pusher_path()`, `src/static_board_analysis.rs` |
-| the geometry it rests on | `tessellation::tests::opposite_is_the_geometric_inverse_of_neighbor` |
-| reverse mode's rules, as prose | `src/saved_game/solving_mode.rs`, `src/lib.rs.md` |
-| the tests, including the exact-steps pin | `mod tests` at the bottom of `src/saved_game/convert.rs` |
+| the conversion | `src/saved_game_utilities/convert.rs` (private module, `to_forward`) |
+| its public function | `SavedGameUtilities::converted_to_forward()`, `src/saved_game_utilities.rs` |
+| its errors | `SavedGameConversionErrorKind`, `src/saved_game_utilities/errors.rs` |
+| the replay query it needs | `pusher_after_last_push_or_pull`, `src/saved_game_utilities/replay.rs` |
+| the walk | `PathUtilities::pusher_path()`, `src/path_utilities.rs`, over `sokoban-elements`' `StaticBoardAnalysis::flood_path()` |
+| the geometry it rests on | `sokoban-elements`' `tessellation::tests::opposite_is_the_geometric_inverse_of_neighbor` |
+| reverse mode's rules, as prose | `sokoban-elements`' `src/saved_game/solving_mode.rs` and `src/lib.rs.md` |
+| the tests, including the exact-steps pin | `mod tests` at the bottom of `src/saved_game_utilities/convert.rs` |
 
-Paths in that table are the ones that were current when this was written; the crate moves types
-between modules freely, since its public surface is a flat set of re-exports in `src/lib.rs`. If one
-has gone stale, the names are still the search terms.
+Unqualified paths in that table are relative to `crates/manyban-engine/`; the few that stayed behind
+are marked. Both crates move types between modules freely, since each one's public surface is a flat
+set of re-exports in its `src/lib.rs`. If a path has gone stale, the names are still the search
+terms.
 
 External references for section 4:
 

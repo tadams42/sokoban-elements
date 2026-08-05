@@ -1,18 +1,20 @@
-//! Conversion of a [SolvingMode::Reverse] [SavedGame] into an equivalent [SolvingMode::Forward]
-//! one.
+//! Conversion of a [SolvingMode::Reverse](sokoban_elements::SolvingMode::Reverse) [SavedGame] into
+//! an equivalent [SolvingMode::Forward](sokoban_elements::SolvingMode::Forward) one.
 //!
 //! A reverse game's trajectory, played backwards, *is* a forward trajectory: a pull becomes a push
 //! in the opposite direction, a move becomes a move in the opposite direction, and the sequence
-//! runs the other way. [Step::PushOrPull] is one variant for both, disambiguated by the game's
-//! [SolvingMode], so no step ever changes variant - only its [Direction] flips.
+//! runs the other way. [Step::PushOrPull](sokoban_elements::Step::PushOrPull) is one variant for
+//! both, disambiguated by the game's [SolvingMode], so no step ever changes variant - only its
+//! [Direction](sokoban_elements::Direction) flips.
 //!
 //! Three things this rests on, all of them checked rather than assumed:
 //!
 //! - **The input must be a solution.** A reverse game's final box placement is the forward game's
 //!   starting one, so only a solution ends where the board says a forward game begins.
-//! - **[Direction::opposite()] is the geometric inverse of neighbor lookup** in every tessellation.
-//!   Pinned by `tessellation::tests::opposite_is_the_geometric_inverse_of_neighbor`, which is also
-//!   where the reasoning per tessellation is written down.
+//! - **[Direction::opposite()](sokoban_elements::Direction::opposite()) is the geometric inverse of
+//!   neighbor lookup** in every tessellation. Pinned by
+//!   `tessellation::tests::opposite_is_the_geometric_inverse_of_neighbor`, which is also where the
+//!   reasoning per tessellation is written down.
 //! - **The board has one pusher.** See [SavedGameConversionErrorKind::MultiplePushers].
 //!
 //! # Only the steps between the first and the last box move are kept
@@ -30,18 +32,21 @@
 //! cannot occur. It is also what disposes of jumps, since a game following the reverse-mode rules
 //! has all of them before the first pull.
 
-use super::{
-    SavedGame, SavedGameConversionError, SavedGameConversionErrorKind, SolvingMode, Step, replay,
+use sokoban_elements::{
+    GameBoard, Point2D, SavedGame, SokobanPlus, SolvingMode, StaticBoardAnalysis, Step,
 };
-use crate::{GameBoard, Point2D, SokobanPlus, StaticBoardAnalysis};
 
-/// Converts `saved_game` into a [SolvingMode::Forward] game solving `board`.
+use super::{SavedGameConversionError, SavedGameConversionErrorKind, replay};
+use crate::{PathUtilities, SavedGameUtilities};
+
+/// Converts `saved_game` into a [SolvingMode::Forward](sokoban_elements::SolvingMode::Forward) game
+/// solving `board`.
 ///
-/// See [SavedGame::converted_to_forward()] for the contract.
+/// See [SavedGameUtilities::converted_to_forward()](crate::SavedGameUtilities::converted_to_forward()) for the contract.
 pub(super) fn to_forward(
     saved_game: &SavedGame, board: &GameBoard, sokoban_plus: Option<&SokobanPlus>,
 ) -> Result<SavedGame, SavedGameConversionError> {
-    if !saved_game.is_solution(board, sokoban_plus) {
+    if !SavedGameUtilities::is_solution(saved_game, board, sokoban_plus) {
         return Err(SavedGameConversionError::new(
             SavedGameConversionErrorKind::NotASolution,
         ));
@@ -118,7 +123,7 @@ pub(super) fn to_forward(
 
     // The board's own box and pusher positions are the forward game's starting occupancy, which is
     // exactly what `pusher_path` walks through - and boxes stand still until the first push.
-    let Some(walk) = analysis.pusher_path(start, target) else {
+    let Some(walk) = PathUtilities::pusher_path(&analysis, start, target) else {
         return Err(SavedGameConversionError::new(
             SavedGameConversionErrorKind::PusherCannotReach {
                 from: start,
@@ -146,7 +151,7 @@ pub(super) fn to_forward(
     // The conversion leans on a geometric property of four separate coordinate systems, and this
     // crate's job is to keep saved games faithful. One more replay turns a wrong answer into an
     // error.
-    if !converted.is_solution(board, sokoban_plus) {
+    if !SavedGameUtilities::is_solution(&converted, board, sokoban_plus) {
         return Err(SavedGameConversionError::new(
             SavedGameConversionErrorKind::ResultIsNotASolution,
         ));
@@ -157,8 +162,9 @@ pub(super) fn to_forward(
 
 /// A forward [SavedGame] of `steps`, carrying `saved_game`'s metadata.
 ///
-/// `current_move_idx` is left at the `0` [SavedGame::from_steps()] assigns: it indexes steps that
-/// no longer exist.
+/// `current_move_idx` is left at the `0`
+/// [SavedGame::from_steps()](sokoban_elements::SavedGame::from_steps()) assigns: it indexes steps
+/// that no longer exist.
 fn converted_from(
     steps: &[Step], saved_game: &SavedGame,
 ) -> Result<SavedGame, SavedGameConversionError> {
@@ -183,9 +189,9 @@ mod tests {
     use std::error::Error;
 
     use const_format::concatcp;
+    use sokoban_elements::{Tessellation, TileKind};
 
     use super::*;
-    use crate::{Tessellation, TileKind};
 
     // Two boxes and two goals, solved by pushing the top box to its goal and then walking around to
     // push the bottom one to the other.
@@ -222,7 +228,7 @@ mod tests {
         let board = GameBoard::parsed(board, tessellation)?;
         let saved_game = SavedGame::parsed(steps, tessellation)?;
 
-        Ok(saved_game.converted_to_forward(&board, None))
+        Ok(SavedGameUtilities::converted_to_forward(&saved_game, &board, None))
     }
 
     /// Returns `Result` rather than the kind directly so a fixture that fails to parse can't pass
@@ -259,10 +265,10 @@ mod tests {
         ] {
             let board = GameBoard::parsed(board_text, Tessellation::Sokoban)?;
             let reverse = SavedGame::parsed(steps, Tessellation::Sokoban)?;
-            let converted = reverse.converted_to_forward(&board, None)?;
+            let converted = SavedGameUtilities::converted_to_forward(&reverse, &board, None)?;
 
             assert!(
-                converted.is_solution(&board, None),
+                SavedGameUtilities::is_solution(&converted, &board, None),
                 "{steps:?} converted does not solve"
             );
             assert_eq!(converted.solving_mode(), SolvingMode::Forward);
@@ -286,10 +292,10 @@ mod tests {
     fn it_preserves_pushes_and_box_metrics() -> Result<(), Box<dyn Error>> {
         let board = GameBoard::parsed(TWO_BOX_BOARD, Tessellation::Sokoban)?;
         let reverse = SavedGame::parsed(TWO_BOX_REVERSE_SOLUTION, Tessellation::Sokoban)?;
-        let converted = reverse.converted_to_forward(&board, None)?;
+        let converted = SavedGameUtilities::converted_to_forward(&reverse, &board, None)?;
 
-        let before = reverse.metrics(Some(&board));
-        let after = converted.metrics(Some(&board));
+        let before = SavedGameUtilities::metrics(&reverse, Some(&board));
+        let after = SavedGameUtilities::metrics(&converted, Some(&board));
 
         assert_eq!(after.pushes_count, before.pushes_count);
         assert_eq!(after.box_lines, before.box_lines);
@@ -329,14 +335,17 @@ mod tests {
 
             let reverse = SavedGame::parsed(steps, tessellation)?;
             assert!(
-                reverse.is_solution(&board, None),
+                SavedGameUtilities::is_solution(&reverse, &board, None),
                 "{tessellation:?} fixture is not a reverse solution"
             );
 
-            let converted = reverse.converted_to_forward(&board, None)?;
+            let converted = SavedGameUtilities::converted_to_forward(&reverse, &board, None)?;
 
             assert_eq!(converted.printed_steps(), expected, "{tessellation:?}");
-            assert!(converted.is_solution(&board, None), "{tessellation:?}");
+            assert!(
+                SavedGameUtilities::is_solution(&converted, &board, None),
+                "{tessellation:?}"
+            );
         }
 
         Ok(())
@@ -359,12 +368,15 @@ mod tests {
         let board = GameBoard::parsed(TWO_BOX_BOARD, Tessellation::Sokoban)?;
         let forward = SavedGame::parsed(TWO_BOX_SOLUTION, Tessellation::Sokoban)?;
 
-        assert_eq!(forward.converted_to_forward(&board, None)?, forward);
+        assert_eq!(
+            SavedGameUtilities::converted_to_forward(&forward, &board, None)?,
+            forward
+        );
 
         // ... and converting is therefore idempotent.
         let reverse = SavedGame::parsed(TWO_BOX_REVERSE_SOLUTION, Tessellation::Sokoban)?;
-        let once = reverse.converted_to_forward(&board, None)?;
-        assert_eq!(once.converted_to_forward(&board, None)?, once);
+        let once = SavedGameUtilities::converted_to_forward(&reverse, &board, None)?;
+        assert_eq!(SavedGameUtilities::converted_to_forward(&once, &board, None)?, once);
 
         Ok(())
     }
@@ -396,7 +408,7 @@ mod tests {
         reverse.notes = "some notes".into();
         reverse.current_move_idx = 2;
 
-        let converted = reverse.converted_to_forward(&board, None)?;
+        let converted = SavedGameUtilities::converted_to_forward(&reverse, &board, None)?;
 
         assert_eq!(converted.title, "a title");
         assert_eq!(converted.solved_by, "somebody");
@@ -424,10 +436,11 @@ mod tests {
         // `TWO_BOX_REVERSE_SOLUTION` with its middle walk replaced by a jump over the same cells.
         // Still a solution, but the jump now sits between the first and the last pull.
         let steps = "[rrrdd]LLL[urrru]LLL";
-        assert!(
-            SavedGame::parsed(steps, Tessellation::Sokoban)?
-                .is_solution(&GameBoard::parsed(TWO_BOX_BOARD, Tessellation::Sokoban)?, None)
-        );
+        assert!(SavedGameUtilities::is_solution(
+            &SavedGame::parsed(steps, Tessellation::Sokoban)?,
+            &GameBoard::parsed(TWO_BOX_BOARD, Tessellation::Sokoban)?,
+            None
+        ));
 
         assert_eq!(
             conversion_error(TWO_BOX_BOARD, steps)?,
@@ -453,10 +466,11 @@ mod tests {
     fn a_pusher_walled_off_from_the_boxes_has_no_forward_solution() -> Result<(), Box<dyn Error>> {
         let board = "#########|#@# $ . #|#########";
 
-        assert!(
-            SavedGame::parsed("[rrrr]LL", Tessellation::Sokoban)?
-                .is_solution(&GameBoard::parsed(board, Tessellation::Sokoban)?, None)
-        );
+        assert!(SavedGameUtilities::is_solution(
+            &SavedGame::parsed("[rrrr]LL", Tessellation::Sokoban)?,
+            &GameBoard::parsed(board, Tessellation::Sokoban)?,
+            None
+        ));
 
         assert_eq!(
             conversion_error(board, "[rrrr]LL")?,

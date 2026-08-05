@@ -5,13 +5,12 @@ use ahash::AHashMap;
 use fastrand::Rng;
 use indexmap::IndexSet;
 use itertools::Itertools;
-
-use crate::{
+use sokoban_elements::{
     Boxbox, PlusID, Point2D, Size2D, SokobanPlus, StaticBoardAnalysis, Tessellation, TileKind,
 };
 
 /// Implements [Zobrist hashing](https://en.wikipedia.org/wiki/Zobrist_hashing) for
-/// [GameBoard](crate::GameBoard).
+/// [GameBoard](sokoban_elements::GameBoard).
 ///
 /// # Zobrist hashing
 ///
@@ -40,7 +39,7 @@ use crate::{
 ///   hash to the same value, and moving a box onto a goal is just an ordinary box move.
 /// - **All pushers are equal.** Two pushers exchanging positions is not a change of position, so it
 ///   does not change the hash. This is the right notion for Multiban, but it differs from
-///   [SavedGame](crate::SavedGame) and its replay, where pusher identity does matter.
+///   [SavedGame](sokoban_elements::SavedGame) and its replay, where pusher identity does matter.
 /// - Boxes are equal too, unless Sokoban+ is in use - see below.
 ///
 /// # Comparing hashes
@@ -66,16 +65,17 @@ use crate::{
 /// # Sokoban+
 ///
 /// In a regular Sokoban game all boxes are interchangeable and a single set of box bitstrings is
-/// enough. Under [SokobanPlus](crate::SokobanPlus) boxes are only interchangeable within their
-/// Sokoban+ ID, so boxes are grouped by that ID and each group gets its own set of bitstrings.
+/// enough. Under [SokobanPlus](sokoban_elements::SokobanPlus) boxes are only interchangeable within
+/// their Sokoban+ ID, so boxes are grouped by that ID and each group gets its own set of
+/// bitstrings.
 ///
 /// Consequently, exchanging positions of two boxes carrying *different* Sokoban+ IDs changes the
 /// hash, while exchanging two boxes carrying the *same* ID (or two boxes of a board hashed without
 /// Sokoban+) does not.
 ///
-/// Grouping is all that matters: a [SokobanPlus](crate::SokobanPlus) that assigns no IDs at all, or
-/// one that assigns the same ID to every box, imposes no grouping and hashes a board exactly like
-/// no Sokoban+ would.
+/// Grouping is all that matters: a [SokobanPlus](sokoban_elements::SokobanPlus) that assigns no IDs
+/// at all, or one that assigns the same ID to every box, imposes no grouping and hashes a board
+/// exactly like no Sokoban+ would.
 ///
 /// # Limitations
 ///
@@ -116,6 +116,7 @@ use crate::{
 /// # Usage
 ///
 /// ```rust
+/// use manyban_engine::*;
 /// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), BoardSyntaxError> {
@@ -200,8 +201,8 @@ impl ZobristHasher {
     ///   ie. a box no pusher can ever reach
     ///
     /// The last two are not a full playability check - see
-    /// [GameBoard::is_playable()](crate::GameBoard::is_playable()) for that. They are the
-    /// preconditions this hasher itself needs.
+    /// [GameBoardUtilities::is_playable()](crate::GameBoardUtilities::is_playable()) for that. They
+    /// are the preconditions this hasher itself needs.
     pub fn new<I>(
         board: I, size: Size2D, tessellation: Tessellation, sokoban_plus: Option<&SokobanPlus>,
         seed: Option<NonZeroU64>, max_mem_bytes: Option<NonZeroUsize>,
@@ -280,10 +281,10 @@ impl ZobristHasher {
     pub fn hash(&self) -> u64 { self.hash }
 
     /// `true` if boxes are grouped by their Sokoban+ IDs, ie. if a
-    /// [SokobanPlus](crate::SokobanPlus) was given to [new()](Self::new()).
+    /// [SokobanPlus](sokoban_elements::SokobanPlus) was given to [new()](Self::new()).
     ///
     /// Note that this says nothing about that Sokoban+ assigning any IDs: an empty
-    /// [SokobanPlus](crate::SokobanPlus) is "enabled" yet groups nothing.
+    /// [SokobanPlus](sokoban_elements::SokobanPlus) is "enabled" yet groups nothing.
     pub fn is_sokoban_plus_enabled(&self) -> bool { self.is_sokoban_plus_enabled }
 
     /// Notifies hasher of game board update so it can calculate new [hash()](Self::hash()) value.
@@ -452,8 +453,9 @@ impl ZobristHasher {
 
 #[cfg(test)]
 mod tests {
+    use sokoban_elements::{BoardSyntaxError, GameBoard, SokobanPlusSyntaxError};
+
     use super::*;
-    use crate::{BoardSyntaxError, GameBoard};
 
     fn board_text() -> String {
         //   012345678
@@ -645,7 +647,7 @@ mod tests {
 
     #[test]
     fn boxes_with_different_sokoban_plus_ids_are_not_interchangeable()
-    -> Result<(), crate::SokobanPlusSyntaxError> {
+    -> Result<(), SokobanPlusSyntaxError> {
         let sokoban_plus = SokobanPlus::parsed("1 2", "2 1")?;
         let (moved_first, moved_second) =
             two_boxes_reaching_the_same_positions_by_moving_either_one(Some(&sokoban_plus));
@@ -657,7 +659,7 @@ mod tests {
 
     #[test]
     fn boxes_with_the_same_sokoban_plus_id_are_interchangeable()
-    -> Result<(), crate::SokobanPlusSyntaxError> {
+    -> Result<(), SokobanPlusSyntaxError> {
         let sokoban_plus = SokobanPlus::parsed("1 1", "1 1")?;
         let (moved_first, moved_second) =
             two_boxes_reaching_the_same_positions_by_moving_either_one(Some(&sokoban_plus));
@@ -668,7 +670,7 @@ mod tests {
     }
 
     #[test]
-    fn sparse_sokoban_plus_ids_are_grouped_densely() -> Result<(), crate::SokobanPlusSyntaxError> {
+    fn sparse_sokoban_plus_ids_are_grouped_densely() -> Result<(), SokobanPlusSyntaxError> {
         // Sokoban+ IDs are arbitrary non-zero integers and are used as bitstring group *keys*, not
         // as group indices. Nothing here may depend on them being small or contiguous.
         let sokoban_plus = SokobanPlus::parsed("42 7", "7 42")?;
@@ -682,7 +684,7 @@ mod tests {
 
     #[test]
     fn sokoban_plus_that_groups_nothing_hashes_like_no_sokoban_plus()
-    -> Result<(), crate::SokobanPlusSyntaxError> {
+    -> Result<(), SokobanPlusSyntaxError> {
         let text = ["#######", "#@$$..#", "#######"].join("\n");
 
         let plain = hash_of(&text, None);

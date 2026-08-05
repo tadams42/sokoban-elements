@@ -36,8 +36,8 @@ mod utilities;
 pub use board_area::{BoardArea, BoardAreaIntoIter, BoardAreaIter};
 pub use direction::{Direction, DirectionsSet, DirectionsSetIter};
 pub use game_board::{
-    BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIsPlayable, GameBoardIter,
-    HorizontalEdge, MirrorAxis, Rotation, VerticalEdge, ZobristHasher,
+    BoardSyntaxError, BoardSyntaxErrorKind, GameBoard, GameBoardIter, HorizontalEdge, MirrorAxis,
+    Rotation, VerticalEdge,
 };
 pub use io::{
     FileFormat, IoReadError, IoReadErrorKind, IoWriteError, ReaderSettings, WriterSettings,
@@ -48,13 +48,11 @@ pub use piece::{
 pub use point2d::Point2D;
 pub use puzzle::{Collection, Puzzle};
 pub use saved_game::{
-    SavedGame, SavedGameConversionError, SavedGameConversionErrorKind, SavedGameEditError,
-    SavedGameMetrics, SavedGameSyntaxError, SavedGameSyntaxErrorKind, SolvingMode, Step,
+    SavedGame, SavedGameEditError, SavedGameSyntaxError, SavedGameSyntaxErrorKind, SolvingMode,
+    Step,
 };
 pub use size2d::Size2D;
-pub use sokoban_plus::{
-    SokobanPlus, SokobanPlusIsPlayable, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind,
-};
+pub use sokoban_plus::{SokobanPlus, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind};
 pub use static_board_analysis::StaticBoardAnalysis;
 pub use tessellation::Tessellation;
 pub use tile::{TileKind, TileShape};

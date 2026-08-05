@@ -86,14 +86,14 @@ impl SokWriter {
         if !is_blank(&saved_game.title) {
             writeln!(dest, "{}", saved_game.title)?;
         } else {
-            // The title needs only moves and pushes, so the board metrics - and the replay they
-            // would cost - are not asked for.
-            let metrics = saved_game.metrics(None);
+            // The title needs only these two counts, both of which are facts about the step
+            // sequence - so no board is involved and nothing has to be replayed.
+            let pushes_count = saved_game.pushes_count();
             writeln!(
                 dest,
                 "Save game {}/{}",
-                metrics.moves_count + metrics.pushes_count,
-                metrics.pushes_count
+                saved_game.moves_count() + pushes_count,
+                pushes_count
             )?;
         }
 

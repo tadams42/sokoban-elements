@@ -496,7 +496,7 @@ boards` section; the detail behind it:
   piece.
 - **`SokobanPlus` is keyed to those IDs**, so it is silently invalidated. Nothing detects it.
 - **`SavedGame` moves are directional** and no longer describe the board.
-- **`ZobristHasher`** values are position-keyed and do not survive.
+- **`ZobristHasher`** values (`manyban-engine`) are position-keyed and do not survive.
 
 Nothing in the crate neither detects this nor prevents this invalidation. The transformation API is
 board-only and this is intentional.

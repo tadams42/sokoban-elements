@@ -38,7 +38,7 @@ There's a clean split hiding in this question:
 - **"What is reachable"** is game-engine knowledge — geometry, walls, boxes, and the rules variant in play.
 - **"Which cell of a region is the canonical one"** is a hashing convention, exactly like "which bitstring index does this position get".
 
-The hasher legitimately owns the second and should stay out of the first. That line also matches how the crate already treats this: `replay.rs` carries a note that it "is not an engine and must not grow into one" and reaches geometry only through `Point2D::neighbor()`. A hasher that flood-fills has crossed into engine territory.
+The hasher legitimately owns the second and should stay out of the first. That line also matches how `replay.rs` treats itself: it answers four fixed questions and reaches geometry only through `Point2D::neighbor()`, rather than growing a state type. (When this was written both it and the hasher lived in `sokoban-elements`, and the note said "is not an engine and must not grow into one" — the crate boundary has since moved, but the argument about *which component* owns reachability has not.)
 
 And the convention genuinely is worth centralizing, because it has to be *stable*. Two callers picking different canonical cells produce incomparable hashes with no symptom other than a solver that mysteriously re-expands states.
 

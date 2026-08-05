@@ -51,7 +51,7 @@ Comparison of two boards:
 - union of playable areas only: must use normalized board -> trim -> remove outer walls (or
   normalize them, fixing jagged edges)
 - normalize position of every pusher (canonical position of pusher inside of it's reachable area
-  mentioned in `./crates/sokoban-elements/doc/dev-notes/zobrist-hash-canonical-pusher-position.md`)
+  mentioned in `./crates/manyban-engine/doc/dev-notes/zobrist-hash-canonical-pusher-position.md`)
 - compare all combinations of rotated and mirrored boards between two boards
 - of course, comparison should work only for boards of the same tessellation
 

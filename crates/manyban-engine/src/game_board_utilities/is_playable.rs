@@ -6,17 +6,19 @@ use std::fmt::{Display, Formatter};
 /// nothing smaller than that can ever be played, whichever shape those tiles are in.
 pub(super) const MIN_PLAYABLE_TILES: usize = 3;
 
-/// Result of [validating](crate::GameBoard::is_playable()) a [crate::GameBoard].
+/// Report of [GameBoardUtilities::is_playable()](crate::GameBoardUtilities::is_playable()).
 ///
-/// Aggregates the ways a board can be unplayable into a single struct with a flag per cause.
-/// Converting to `bool` yields the summary: `true` when no flag is set.
+/// Aggregates the ways a [GameBoard](sokoban_elements::GameBoard) can be unplayable into a single
+/// struct with a flag per cause. Converting to `bool` yields the summary: `true` when no flag is
+/// set.
 ///
 /// `Sokoban+` rules are out of scope here - see
-/// [SokobanPlus::is_playable()](crate::SokobanPlus::is_playable()) for those.
+/// [SokobanPlusUtilities::is_playable()](crate::SokobanPlusUtilities::is_playable()) for those.
 ///
 /// # Examples
 ///
 /// ```rust
+/// use manyban_engine::*;
 /// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), BoardSyntaxError> {
@@ -29,7 +31,7 @@ pub(super) const MIN_PLAYABLE_TILES: usize = 3;
 /// .join("\n");
 ///
 /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
-/// let is_playable = board.is_playable();
+/// let is_playable = GameBoardUtilities::is_playable(&board);
 ///
 /// assert!(!bool::from(is_playable));
 /// assert!(is_playable.has_no_goal);
@@ -40,13 +42,13 @@ pub(super) const MIN_PLAYABLE_TILES: usize = 3;
 /// ```
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Hash)]
 pub struct GameBoardIsPlayable {
-    /// Board has no [crate::Pusher], so there is nobody to play it.
+    /// Board has no [Pusher](sokoban_elements::Pusher), so there is nobody to play it.
     pub has_no_pusher: bool,
 
-    /// Board has no [crate::Boxbox], so there is nothing to push.
+    /// Board has no [Boxbox](sokoban_elements::Boxbox), so there is nothing to push.
     pub has_no_box: bool,
 
-    /// Board has no [crate::Goal], so there is nowhere to push to.
+    /// Board has no [Goal](sokoban_elements::Goal), so there is nowhere to push to.
     pub has_no_goal: bool,
 
     /// Board has boxes and goals, but not the same number of them, so it can never be solved.
@@ -103,8 +105,10 @@ impl Display for GameBoardIsPlayable {
 mod tests {
     use std::error::Error;
 
+    use sokoban_elements::{BoardSyntaxError, GameBoard, Tessellation};
+
     use super::*;
-    use crate::{BoardSyntaxError, GameBoard, Tessellation};
+    use crate::GameBoardUtilities;
 
     fn board_text() -> String {
         [
@@ -131,11 +135,14 @@ mod tests {
     fn it_reports_a_playable_board() -> Result<(), Box<dyn Error>> {
         let b = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
 
-        assert_eq!(b.is_playable(), GameBoardIsPlayable::default());
-        assert_eq!(b.is_playable().to_string(), "playable");
+        assert_eq!(GameBoardUtilities::is_playable(&b), GameBoardIsPlayable::default());
+        assert_eq!(GameBoardUtilities::is_playable(&b).to_string(), "playable");
 
         // The crate's own bigger fixture, six boxes and six goals.
-        assert_eq!(board()?.is_playable(), GameBoardIsPlayable::default());
+        assert_eq!(
+            GameBoardUtilities::is_playable(&board()?),
+            GameBoardIsPlayable::default()
+        );
 
         Ok(())
     }
@@ -178,7 +185,11 @@ mod tests {
         for (printed_board, expected) in expectations {
             let board = GameBoard::parsed(printed_board, Tessellation::Sokoban)?;
 
-            assert_eq!(board.is_playable(), expected, "board {printed_board:?}");
+            assert_eq!(
+                GameBoardUtilities::is_playable(&board),
+                expected,
+                "board {printed_board:?}"
+            );
         }
 
         Ok(())
@@ -189,7 +200,7 @@ mod tests {
         let board = GameBoard::new(5, 5, Tessellation::Sokoban);
 
         assert_eq!(
-            board.is_playable(),
+            GameBoardUtilities::is_playable(&board),
             GameBoardIsPlayable {
                 has_no_pusher: true,
                 has_no_box: true,
@@ -198,7 +209,7 @@ mod tests {
             }
         );
         assert_eq!(
-            board.is_playable().to_string(),
+            GameBoardUtilities::is_playable(&board).to_string(),
             "board has no pusher; board has no box; board has no goal"
         );
     }
@@ -208,14 +219,20 @@ mod tests {
         for (width, height) in [(0, 0), (1, 1), (2, 1), (1, 2)] {
             let board = GameBoard::new(width, height, Tessellation::Sokoban);
 
-            assert!(board.is_playable().size_is_too_small, "{width}x{height}");
+            assert!(
+                GameBoardUtilities::is_playable(&board).size_is_too_small,
+                "{width}x{height}"
+            );
         }
 
         // A corridor is a real board, in either direction.
         for (width, height) in [(1, 3), (3, 1), (2, 2)] {
             let board = GameBoard::new(width, height, Tessellation::Sokoban);
 
-            assert!(!board.is_playable().size_is_too_small, "{width}x{height}");
+            assert!(
+                !GameBoardUtilities::is_playable(&board).size_is_too_small,
+                "{width}x{height}"
+            );
         }
     }
 
@@ -224,10 +241,10 @@ mod tests {
     #[test]
     fn it_converts_to_true_only_when_playable() -> Result<(), Box<dyn Error>> {
         let board = GameBoard::parsed("#####|#@$.#|#####", Tessellation::Sokoban)?;
-        assert!(bool::from(board.is_playable()));
+        assert!(bool::from(GameBoardUtilities::is_playable(&board)));
 
         let board = GameBoard::parsed("#####|# $.#|#####", Tessellation::Sokoban)?;
-        assert!(!bool::from(board.is_playable()));
+        assert!(!bool::from(GameBoardUtilities::is_playable(&board)));
 
         Ok(())
     }

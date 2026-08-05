@@ -1,22 +1,34 @@
-//! Replay of [SavedGame](crate::SavedGame) steps against a [GameBoard](crate::GameBoard).
+//! Replay of [SavedGame] steps against a [GameBoard].
 //!
 //! This answers the four questions about a saved game that its steps alone can't:
 //!
 //! - which box each push moved, for the [box_lines](crate::SavedGameMetrics::box_lines) and
 //!   [box_changes](crate::SavedGameMetrics::box_changes) metrics
-//! - how far the steps get on a board, for [SavedGame::is_replayable()]
-//! - whether they end in a solved position, for [SavedGame::is_solution()]
+//! - how far the steps get on a board, for
+//!   [SavedGameUtilities::is_replayable()](crate::SavedGameUtilities::is_replayable())
+//! - whether they end in a solved position, for
+//!   [SavedGameUtilities::is_solution()](crate::SavedGameUtilities::is_solution())
 //! - where the last box move left the pusher, for
-//!   [SavedGame::converted_to_forward()](crate::SavedGame::converted_to_forward())
+//!   [SavedGameUtilities::converted_to_forward()](crate::SavedGameUtilities::converted_to_forward())
 //!
-//! It is deliberately not a game engine - there is no undo, no public state type and no legality
-//! API. Any illegality ends the replay, and the caller reports that rather than numbers computed
-//! from a board the saved game never belonged to.
+//! **It answers those four questions and nothing else** - there is no undo, no public state type
+//! and no legality API. That restraint predates this crate: the note used to read "deliberately not
+//! a game engine", written when it lived in `sokoban-elements`. The crate around it *is* the engine
+//! now, so the boundary has moved, but this module is still not where playable state belongs. A
+//! mutable board, move legality and undo/redo want a type of their own, built beside this rather
+//! than by widening it.
+//!
+//! Any illegality ends the replay, and the caller reports that rather than numbers computed from a
+//! board the saved game never belonged to.
 
 use std::collections::HashMap;
 
-use super::{SavedGame, SolvingMode, Step};
-use crate::{BoardArea, Direction, GameBoard, PlusID, Point2D, Size2D, SokobanPlus, Tessellation};
+use sokoban_elements::{
+    BoardArea, Direction, GameBoard, PlusID, Point2D, SavedGame, Size2D, SokobanPlus, SolvingMode,
+    Step, Tessellation,
+};
+
+use crate::{GameBoardUtilities, SokobanPlusUtilities};
 
 /// Identity of a box within a single replay.
 ///
@@ -51,7 +63,8 @@ pub(super) fn replayed_steps(saved_game: &SavedGame, board: &GameBoard) -> Optio
 
 /// Tests if replaying `saved_game` on `board` ends in a solved position.
 ///
-/// See [SavedGame::is_solution()] for what is required, and why none of it is an error.
+/// See [SavedGameUtilities::is_solution()](crate::SavedGameUtilities::is_solution()) for what is
+/// required, and why none of it is an error.
 pub(super) fn is_solution(
     saved_game: &SavedGame, board: &GameBoard, sokoban_plus: Option<&SokobanPlus>,
 ) -> bool {
@@ -92,8 +105,10 @@ pub(super) fn is_solution(
 ///
 /// A board with no boxes would otherwise report itself solved by every game there is.
 fn is_playable(board: &GameBoard, sokoban_plus: Option<&SokobanPlus>) -> bool {
-    bool::from(board.is_playable())
-        && sokoban_plus.is_none_or(|plus| bool::from(plus.is_playable(board.boxes_count())))
+    bool::from(GameBoardUtilities::is_playable(board))
+        && sokoban_plus.is_none_or(|plus| {
+            bool::from(SokobanPlusUtilities::is_playable(plus, board.boxes_count()))
+        })
 }
 
 /// `Sokoban+ IDs` of the cells boxes start on and of the cells they must end on, keyed by position.
@@ -455,9 +470,9 @@ mod tests {
     use std::error::Error;
 
     use const_format::concatcp;
+    use sokoban_elements::TileKind;
 
     use super::*;
-    use crate::TileKind;
 
     fn metrics(board: &str, steps: &str, tessellation: Tessellation) -> Option<(usize, usize)> {
         let board = GameBoard::parsed(board, tessellation).ok()?;
@@ -956,7 +971,7 @@ mod tests {
 
         // Tags chosen so the forward game's cyclic pairing is the one `Sokoban+` demands.
         let sokoban_plus = SokobanPlus::parsed("1 2 3", "3 1 2")?;
-        assert!(bool::from(sokoban_plus.is_playable(3)));
+        assert!(bool::from(SokobanPlusUtilities::is_playable(&sokoban_plus, 3)));
 
         assert!(solves(CYCLE_BOARD, CYCLE_SOLUTION, Some(&sokoban_plus))?);
 
@@ -1034,7 +1049,11 @@ mod tests {
 
             for plus in [None, Some(&sokoban_plus)] {
                 let (starts, targets) = plus_ids(&board, plus, true).ok_or("no plus ids")?;
-                let (boxes, goals) = board.starting_boxes_and_goals(SolvingMode::Reverse, plus)?;
+                let (boxes, goals) = GameBoardUtilities::starting_boxes_and_goals(
+                    &board,
+                    SolvingMode::Reverse,
+                    plus,
+                )?;
 
                 let expected_starts: PlusIDs = boxes
                     .iter()

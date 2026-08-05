@@ -579,17 +579,17 @@ mod tests {
         }
     }
 
-    /// Load-bearing for
-    /// [SavedGame::converted_to_forward()](crate::SavedGame::converted_to_forward()): inverting a
-    /// reverse game's steps flips every direction with [Direction::opposite], which is sound only
-    /// if stepping back that way lands exactly where the step came from.
+    /// Load-bearing for `manyban-engine`'s `SavedGameUtilities::converted_to_forward()`: inverting
+    /// a reverse game's steps flips every direction with [Direction::opposite], which is sound only
+    /// if stepping back that way lands exactly where the step came from. Deleting or weakening this
+    /// test therefore breaks a guarantee the *other* crate depends on, silently.
     ///
     /// Nothing in the geometry modules enforces it. Each tessellation writes its own delta per
     /// direction, Hexoban's depend on row parity and Trioban's on tile shape, and Trioban's six
     /// direction names alias onto three real neighbors per triangle - so the property is pinned
-    /// here rather than assumed. `replay.rs`'s `apply_pull` deliberately does *not* rely on it and
-    /// finds the pulled box by invariant instead; that is a choice made before this test existed,
-    /// not evidence that the property is unchecked.
+    /// here rather than assumed. `manyban-engine`'s `replay.rs`'s `apply_pull` deliberately does
+    /// *not* rely on it and finds the pulled box by invariant instead; that is a choice made
+    /// before this test existed, not evidence that the property is unchecked.
     #[test]
     fn opposite_is_the_geometric_inverse_of_neighbor() {
         for (tessellation, _) in EXPECTATIONS {
