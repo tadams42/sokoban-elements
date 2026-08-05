@@ -18,25 +18,6 @@ completely irrelevant when editing boards (which is actually in scope of this cr
 
 Can we reconstruct game board by replaying that `SavedGame`?
 
-## Converting reverse `SavedGame` into forward one — done, with two limits
-
-`SavedGame::converted_to_forward()`. The replay was enough: no solver and no game engine, only
-pusher pathfinding (`StaticBoardAnalysis::pusher_path()`) to walk from the board's pusher cell to
-where the inverted sequence has to start. See `CLAUDE.md`, "Inverting a reverse solution".
-
-Two cases are rejected rather than converted, and **one design would lift both**: invert the sequence
-while re-simulating it forwards, so the box occupancy at each point is known.
-
-- **Multi-pusher boards** (`MultiplePushers`). Not intrinsically unconvertible: pushers are tracked
-  by position only, never by identity, so the real precondition is that the *set* of reverse-final
-  pusher positions equals the board's. With one pusher a prepended walk repairs the single
-  difference; with several it is multi-agent routing — they block each other, order matters, and it
-  can deadlock — plus every `{...}` section's endpoint has to be recomputed.
-- **A jump between the first and the last pull** (`JumpInsideSolution`). Such a game already broke the
-  reverse-mode rule that jumps precede the first pull. Note the reason it is rejected is *cost*, not
-  impossibility: a jump across open floor could be replaced by a walk, but finding one needs the box
-  occupancy at that moment, which is a second forward simulation with a BFS per jump.
-
 ## Static analysis - outer walls?
 
 - it is useful to distinguish between inner and outer walls

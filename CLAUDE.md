@@ -349,9 +349,25 @@ Four things that are load-bearing and easy to undo by accident:
 - **The result is re-checked with `is_solution()` before being returned.** One extra replay, and it
   converts "silently emits a wrong forward game" into `ResultIsNotASolution`.
 
-Single-pusher only (`MultiplePushers` otherwise), and a jump inside the window is `JumpInsideSolution`
-— both are recorded in `TODO.md` with the design that would lift them, and it is the same design for
-both.
+Single-pusher only (`MultiplePushers` otherwise), and a jump inside the window is `JumpInsideSolution`.
+**`doc/dev-notes/converting-reverse-solutions.md` is the reference for both**, and is where the design
+discussion lives rather than in `TODO.md`. The two things to know before touching either limit:
+
+- The jump rule is not a convention this crate could relax — jumping only before the first pull is what
+  makes reverse solving *sound*, since a mid-play jump would need a teleport in the forward game.
+  Rejecting one structurally is cheap and correct; deciding whether a given one is *repairable* needs a
+  full forward re-simulation, whose only other use is answering that same question.
+- Multiban is doable but needs two things the single-pusher case did not: a recorded trajectory, because
+  `{...}` runs must be recomputed rather than inverted (their paths are relative to whoever is active),
+  and a routing prologue when the pusher position *sets* differ. That second one is anonymous MAPF —
+  easier than the labeled NP-hard variant precisely because `Replay` tracks pushers by position only —
+  but it is a graph algorithm, and squarely engine territory.
+
+`is_solution()` can return `true` for a game `converted_to_forward()` rejects. That is deliberate and
+documented on all three of `is_solution()`, `is_replayable()` and `converted_to_forward()`: the replay
+answers questions about geometry and occupancy, never about the rules of the solving mode, so a
+rule-breaking snapshot still parses, replays, and round trips. The conversion is the only place that
+notices, and it reports rather than enforces.
 
 ### Text formats and generated PEG parsers
 

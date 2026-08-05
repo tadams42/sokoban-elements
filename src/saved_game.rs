@@ -86,6 +86,13 @@ use crate::{Direction, GameBoard, SokobanPlus, Tessellation};
 /// Neither reports an error: a game and a board that have nothing to do with each other are simply
 /// not a solution, and replay nothing.
 ///
+/// It also answers one question with a game rather than a fact:
+/// [converted_to_forward()](crate::SavedGame::converted_to_forward()) turns a
+/// [SolvingMode::Reverse] solution into the [SolvingMode::Forward] one it mirrors. That one *is*
+/// fallible, and is the only method here that takes note of a rule of the solving mode rather than
+/// of geometry alone - see its docs, and
+/// `doc/dev-notes/converting-reverse-solutions.md` for why the limits are where they are.
+///
 /// # Serde
 ///
 /// With the `serde` feature, `SavedGame` is a map whose steps are the same text a `.sok` file would
@@ -513,6 +520,22 @@ impl SavedGame {
     /// [SokobanPlus](crate::SokobanPlus), re-derives every ID from the new scan order - which is
     /// exactly it.
     ///
+    /// # This asks about boxes, not about the rules of the mode
+    ///
+    /// The question is geometry and occupancy only: replay the steps, and see whether every box
+    /// ends on a target cell. Rules of [SolvingMode::Reverse] that no part of this crate
+    /// enforces - jumping only before the first pull, say - are not checked here, exactly as
+    /// [is_replayable()](SavedGame::is_replayable()) documents for itself. A game breaking one of
+    /// them can be a solution.
+    ///
+    /// That is deliberate: this crate describes saved games faithfully, including ones written by
+    /// tools that allow what it would not, and a file has to round trip unchanged. The consequence
+    /// is worth knowing, though, because it looks like an inconsistency and is not: a game can
+    /// be a solution here and still be rejected by
+    /// [converted_to_forward()](SavedGame::converted_to_forward()), which is the one place in the
+    /// crate that notices the jump rule. Its docs explain why, and
+    /// `doc/dev-notes/converting-reverse-solutions.md` covers the whole argument.
+    ///
     /// Nothing here is an error. `false` is the answer for a game that isn't a solution, for a game
     /// that can't even be [replayed](SavedGame::is_replayable()) on `to`, and for a `to` that is
     /// not a playable puzzle in the first place - see
@@ -562,7 +585,11 @@ impl SavedGame {
     ///   part way therefore contributes **no** steps, and the count is the one from before it.
     /// - This is about geometry and occupancy only. [SolvingMode::Reverse] rules that no part of
     ///   this crate enforces - jumping only before the first pull, say - are not checked here
-    ///   either, so a game breaking one of them can still be replayable.
+    ///   either, so a game breaking one of them can still be replayable, and can still be a
+    ///   [solution](SavedGame::is_solution()). The one method that does notice such a rule is
+    ///   [converted_to_forward()](SavedGame::converted_to_forward()), because inverting a game is
+    ///   what the rule exists to make possible; it reports the violation rather than enforcing it
+    ///   here. See `doc/dev-notes/converting-reverse-solutions.md`.
     ///
     /// A board of another [Tessellation] replays nothing: `(false, 0)`.
     ///
@@ -645,10 +672,32 @@ impl SavedGame {
     ///   with a single pusher only.
     /// - [JumpInsideSolution](SavedGameConversionErrorKind::JumpInsideSolution) - a jump has no
     ///   forward counterpart. [SolvingMode::Reverse] allows jumping only before the first pull, and
-    ///   such games convert fine, so this only rejects a game that broke that rule.
+    ///   such games convert fine, so this only rejects a game that broke that rule. See below.
     /// - [PusherCannotReach](SavedGameConversionErrorKind::PusherCannotReach) - reverse solving
     ///   lets the pusher begin anywhere by jumping to it, so not every reverse solution has a
     ///   forward counterpart to be found.
+    ///
+    /// # A solution this cannot convert
+    ///
+    /// [is_solution()](SavedGame::is_solution()) can answer `true` for a game this method rejects
+    /// with [JumpInsideSolution](SavedGameConversionErrorKind::JumpInsideSolution). That is not an
+    /// inconsistency between the two, it is the difference between what each of them asks.
+    ///
+    /// `is_solution()` asks about geometry and occupancy: replay the steps, and see whether every
+    /// box ends up home. It does not adjudicate the rules of the solving mode, and neither does
+    /// [is_replayable()](SavedGame::is_replayable()) - the crate parses and describes saved games
+    /// faithfully, including ones that break a rule, because that is what makes a file round trip
+    /// unchanged.
+    ///
+    /// Jumping only before the first pull is such a rule, and it happens to be the one that makes
+    /// reverse solving *sound*: a jump mid-play would need a teleport in the forward game, and a
+    /// player may not teleport. So a game that jumps after its first pull is still a solution - it
+    /// really does bring every box home - but it has no forward expression for this method to
+    /// derive. This is the only place in the crate that notices that rule, and it reports
+    /// rather than enforces.
+    ///
+    /// `doc/dev-notes/converting-reverse-solutions.md` has the full reasoning, including why
+    /// repairing such a jump is not simply a matter of effort.
     ///
     /// # Examples
     ///
