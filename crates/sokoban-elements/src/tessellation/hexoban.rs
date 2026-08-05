@@ -1,3 +1,10 @@
+//! [Hexoban](crate::Tessellation::Hexoban) geometry: the raw coordinate maps that
+//! [Tessellation](crate::Tessellation) dispatches to, one `match self` arm per method.
+//!
+//! One of three modules named `hexoban.rs`. The other two are `src/game_board/hexoban.rs` (board
+//! text, and the only tessellation that overrides the parser defaults) and
+//! `src/saved_game/hexoban.rs` (move characters).
+
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
 use crate::game_board::BoardTransform;
 use crate::{Direction, TileShape};

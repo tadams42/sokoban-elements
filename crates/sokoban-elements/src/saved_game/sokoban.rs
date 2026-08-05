@@ -1,3 +1,12 @@
+//! [Sokoban](crate::Tessellation::Sokoban) move characters: `direction_to_char()` and
+//! `char_to_direction()`.
+//!
+//! No trait is involved here - `parser.rs` picks the implementor with an explicit
+//! `match tessellation`, unlike `src/game_board/`, which dispatches through trait defaults.
+//!
+//! One of three modules named `sokoban.rs`. The other two are `src/tessellation/sokoban.rs`
+//! (geometry) and `src/game_board/sokoban.rs` (board text).
+
 use super::parser::Parser;
 use crate::Direction;
 

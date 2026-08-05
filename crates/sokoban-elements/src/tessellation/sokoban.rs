@@ -1,3 +1,9 @@
+//! [Sokoban](crate::Tessellation::Sokoban) geometry: the raw coordinate maps that
+//! [Tessellation](crate::Tessellation) dispatches to, one `match self` arm per method.
+//!
+//! One of three modules named `sokoban.rs`. The other two are `src/game_board/sokoban.rs` (board
+//! text) and `src/saved_game/sokoban.rs` (move characters).
+
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
 use crate::game_board::BoardTransform;
 use crate::{Direction, TileShape};

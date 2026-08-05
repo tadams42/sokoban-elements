@@ -159,6 +159,10 @@ mod tests {
 
     use super::*;
 
+    // A fifth `Tessellation` variant is a compile error at every `match` on one, but not here: the
+    // length is annotated, so this array keeps compiling with four entries and every sweep using it
+    // silently stops covering the new variant. Two more copies of it exist, both in
+    // `sokoban-elements` - `grep -rn 'ALL_TESSELLATIONS: \[' crates/`.
     const ALL_TESSELLATIONS: [Tessellation; 4] = [
         Tessellation::Sokoban,
         Tessellation::Hexoban,

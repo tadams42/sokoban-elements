@@ -45,6 +45,11 @@ use crate::{Collection, Puzzle, Tessellation};
 ///   - with optional saved games
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+// Required by `Json` being `#[cfg(feature = "json")]`, and not removable while any variant is
+// feature-gated. Cargo features are additive across a build graph, so a crate that never enables
+// `json` can still be compiled with it on by an unrelated dependency - and an exhaustive `match`
+// over this enum in *that* crate would then stop compiling. Matches inside this crate keep their
+// exhaustiveness checking regardless.
 #[non_exhaustive]
 pub enum FileFormat {
     /// XML format associated with [Sokoban for Windows](https://www.sourcecode.se/sokoban/index.php).

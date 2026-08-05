@@ -64,6 +64,13 @@
 //! works directly on the dense odd-r coordinates. An odd batched row shift reindexes alternating
 //! source rows horizontally and may retain one padding column; it never applies the canonical
 //! printing rules above.
+//!
+//! # Which `hexoban.rs` this is
+//!
+//! One of three modules with that name, and the only one that overrides anything: the
+//! `BoardParser` / `BoardPrinter` / `BoardResizer` defaults in `parser.rs` fit the other three
+//! tessellations as they are. The other two modules are `src/tessellation/hexoban.rs` (geometry)
+//! and `src/saved_game/hexoban.rs` (move characters).
 
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 use super::parser::{

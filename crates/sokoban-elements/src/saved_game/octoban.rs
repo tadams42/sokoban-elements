@@ -1,3 +1,12 @@
+//! [Octoban](crate::Tessellation::Octoban) move characters: `direction_to_char()` and
+//! `char_to_direction()`.
+//!
+//! No trait is involved here - `parser.rs` picks the implementor with an explicit
+//! `match tessellation`, unlike `src/game_board/`, which dispatches through trait defaults.
+//!
+//! One of three modules named `octoban.rs`. The other two are `src/tessellation/octoban.rs`
+//! (geometry) and `src/game_board/octoban.rs` (board text).
+
 use super::parser::Parser;
 use crate::Direction;
 

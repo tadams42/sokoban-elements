@@ -179,6 +179,21 @@ cargo tests
 cargo nextests
 ```
 
+Two grammar files are generated and must not be edited by hand:
+`crates/sokoban-elements/src/rle/grammar.rs` and
+`crates/sokoban-elements/src/saved_game/grammar.rs`. Edit the `grammar.peg` beside them and
+regenerate; the commands, including the ones for the railroad diagram SVGs used in the docs, are
+recorded at the top of the matching `parser.rs`.
+
+This file and `crates/sokoban-elements/src/lib.rs.md` (the included crate documentation) share a
+prefix: everything from the title down to and including the `## Usage` heading is byte-identical in
+both, and they diverge deliberately below it. Nothing enforces that, so after editing either file
+above that heading, check that this prints nothing:
+
+```sh
+diff <(sed '/^## Usage/q' README.md) <(sed '/^## Usage/q' crates/sokoban-elements/src/lib.rs.md)
+```
+
 [SokobanYASC]: https://sourceforge.net/projects/sokobanyasc/
 [Wikipedia Sokoban rules]: https://en.wikipedia.org/wiki/Sokoban#Rules
 [Sokoban for Windows]: https://www.sourcecode.se/sokoban/

@@ -118,17 +118,17 @@ unifying them:
 - **`src/game_board/`** — traits with default method bodies (`BoardParser`, `BoardPrinter`,
   `BoardResizer`, all in `src/game_board/parser.rs`) plus four unit-struct implementors in
   `src/game_board/<tessellation>.rs`. `game_board/sokoban.rs`, `game_board/trioban.rs` and
-  `game_board/octoban.rs` are 12-line stubs: they inherit every default and declare nothing but
+  `game_board/octoban.rs` are stubs: they inherit every default and declare nothing but
   `BoardResizer`'s `const TESSELLATION`. Only `game_board/hexoban.rs` overrides (and is ~2000 lines,
   because hex boards are stored in a dense "internal" form and converted to/from the printed
   "external" form via `HexobanHelper::convert_to_internal` / `convert_to_external`). Shared
   behavior therefore belongs in a trait default in `parser.rs`; Hexoban usually needs a matching
-  override.
+  override. Each of the four files says this in its own `//!` header.
 
   **Always name the directory when naming one of these files.** Three modules are called
-  `hexoban.rs` — under `src/tessellation/` (the geometry), `src/game_board/` (parse/print/resize)
-  and `src/saved_game/` (the moves parser) — and so on for the other three. A bare
-  `hexoban.rs` is ambiguous, and `cargo test hexoban` matches all three.
+  `hexoban.rs` — under `src/tessellation/`, `src/game_board/` and `src/saved_game/` — and so on for
+  the other three. A bare `hexoban.rs` is ambiguous, `cargo test hexoban` matches all three, and
+  each file's `//!` header opens by naming which of the three it is.
 - **`src/saved_game/`** — plain structs with inherent associated functions
   (`<Tessellation>MovesParser::direction_to_char` / `char_to_direction`), dispatched by an explicit
   `match tessellation` in `src/saved_game/parser.rs`. No trait involved. `replay.rs` is tessellation-
@@ -143,7 +143,15 @@ unifying them:
   Trioban and Octoban take `(x, y)`.
 
 `GameBoard` and `SavedGame` themselves each `match self.tessellation` to pick an implementor, so
-adding a tessellation means touching every such match.
+adding a tessellation means touching every such match — but **those matches announce themselves**.
+`Tessellation` is a plain same-crate enum with no `#[non_exhaustive]`, and no `match` on it anywhere
+in either crate has a `_` arm, so a fifth variant is `error[E0004]` at every one of them and `cargo
+chk` prints the full list. Don't go hunting for them by hand. The two places the compiler stays silent
+each carry a `//` comment saying so: the three `ALL_TESSELLATIONS: [Tessellation; 4]` copies
+(`grep -rn 'ALL_TESSELLATIONS: \[' crates/`), and the `SokWriter::variant_name()` /
+`SokReader::parse_tessellation_str()` pair, where only the writer matches on the variant itself so
+the crate can end up writing a name it refuses to read back. The third silent one is miswiring, per
+the next paragraph — an arm compiles whichever module it points at.
 
 **The `Tessellation` match arms are easy to miswire.** All four arms of a block are the same shape,
 the module names echo the variant names, and getting two arms crossed compiles cleanly. "fix:
@@ -512,9 +520,8 @@ on `serde` and must still build under `--features serde` alone.
 `json` adds `FileFormat::Json` (`src/io/json_file_format.rs`), whose whole implementation is
 `serde_json::to_writer_pretty` / `from_str` over a `Collection`. Consequences worth knowing:
 
-- The variant is `#[cfg(feature = "json")]`, which is why `FileFormat` is `#[non_exhaustive]`:
-  cargo features are additive across a build graph, so without it an unrelated crate enabling `json`
-  would break a downstream exhaustive `match`. Internal matches keep their exhaustiveness checking.
+- The variant is `#[cfg(feature = "json")]`, which is why `FileFormat` is `#[non_exhaustive]` — the
+  reasoning is a `//` comment on the attribute itself.
 - `#[cfg]` is not legal on an `else if`, which is why `from_file_extension()` is a `match`. It still
   fails open — `it_maps_every_file_extension_to_its_format` is what catches a missing arm.
 - A board that fails to parse surfaces as `IoReadErrorKind::JsonSyntaxError`, not
@@ -557,11 +564,11 @@ invariants that only their constructors enforce, so each has a hand-written impl
 - The four ID newtypes get `serde(try_from = "u16", into = "u16")`, so their bounds are enforced on
   deserialize. A bare `derive` there would silently bypass `MAX_BOXES_COUNT` / `MAX_PUSHERS_COUNT`.
 
-`deny_unknown_fields` belongs on the three mirrors only — on `Puzzle`/`Collection`/settings it
-would break downstream `#[serde(flatten)]`. Because compact formats (bincode, MessagePack) write
-struct fields positionally, `skip_serializing`, `skip_serializing_if`, `skip_deserializing`,
-`flatten` and `untagged` are banned crate-wide; `#[serde(default)]` and `deny_unknown_fields` are
-safe.
+`skip_serializing`, `skip_serializing_if`, `skip_deserializing`, `flatten` and `untagged` are
+**banned crate-wide** — compact formats write struct fields positionally — while `#[serde(default)]`
+and `deny_unknown_fields` are safe, the latter on the three mirrors only and never on
+`Puzzle`/`Collection`/settings. Nothing enforces any of that; the rule and its reasoning are the
+comment block above the `mod` list in `src/lib.rs`, with the placement half in `src/puzzle.rs`.
 
 Board text is full of `#`, and edition 2024 reserves `"#` inside raw strings — JSON fixtures
 containing boards need `r##"..."##`, not `r#"..."#`.
@@ -662,8 +669,9 @@ Three traps in that split:
   vehicle for a `GameBoard`-level contract — `when_board_is_resized_rows_stay_width_normalized` is
   about `normalize_dimensions()`, not about squares. Move a test down only when its *subject* is the
   tessellation.
-- **`trioban.rs` and `octoban.rs` are 12-line stubs**, so a test placed there exercises `parser.rs`
-  or `src/tessellation/`, not that file. Both are near-empty on purpose; don't pad them.
+- **`trioban.rs` and `octoban.rs` are stubs** — a `//!` header and four lines of code — so a test
+  placed there exercises `parser.rs` or `src/tessellation/`, not that file. Both are near-empty on
+  purpose; don't pad them.
 - **A parsing test that merely *asserts* on a played quantity is still a parsing test.** Three tests
   in `saved_game.rs` asserted jump and move counts through `metrics()` while their subject was
   `parsed()` / `from_steps()`; they stayed put and now assert through `steps()`, `moves_count()` and
@@ -725,12 +733,8 @@ walkthrough and `## Feature flags`.
 
 Nothing enforces the shared prefix, and it *has* rotted before until they were re-synced. So an edit
 above `## Usage` must be made in both files, and `README.md` is the canonical side when they
-disagree — it is the file that gets edited in practice. The check, which stays correct however the
-shared part grows (each file has exactly one `## Usage`), must print nothing:
-
-```sh
-diff <(sed '/^## Usage/q' README.md) <(sed '/^## Usage/q' crates/sokoban-elements/src/lib.rs.md)
-```
+disagree — it is the file that gets edited in practice. `README.md`'s own `## Dev notes` carries the
+`diff <(sed …)` check to run afterwards.
 
 ### Board text in examples
 

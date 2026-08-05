@@ -11,6 +11,15 @@ use crate::{GameBoard, SavedGame, SokobanPlus};
 /// With the `serde` feature, every field except `board` may be omitted. See
 /// [GameBoard](crate::GameBoard), [SavedGame](crate::SavedGame) and
 /// [SokobanPlus](crate::SokobanPlus) for their wire formats.
+// `deny_unknown_fields` deliberately does *not* belong here, unlike on the three hand-written
+// wire-format mirrors (`GameBoardRepr`, `SavedGameRepr`, `SokobanPlusRepr`). `serde` documents it
+// as incompatible with `#[serde(flatten)]`, on the flattened field as much as on the outer struct:
+// a flattened value is handed every key its container did not claim, so a downstream wrapper adding
+// fields of its own beside a flattened `Puzzle` or `Collection` would fail to deserialize. Those
+// three mirrors are closed formats this crate fully owns; these two are extension points, as are
+// `ReaderSettings` and `WriterSettings` in `src/io/settings.rs`.
+//
+// Nor may these fields grow a `skip_serializing_if` - see the serde rules in `src/lib.rs`.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Puzzle {

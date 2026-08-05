@@ -467,6 +467,10 @@ impl SokNotesTags {
         mem::swap(&mut dest.notes, &mut remaining_lines);
     }
 
+    // The one place a new `Tessellation` variant slips through the compiler. Its counterpart,
+    // `SokWriter::variant_name()`, matches on the variant itself and so has to gain an arm - this
+    // matches on text and keeps compiling, which means the crate would write a tessellation name it
+    // then refuses to read back. Nothing fails until a round trip.
     fn parse_tessellation_str(ln_pos: usize, value: &str) -> Result<Tessellation, IoReadError> {
         match value.trim().to_lowercase().as_str() {
             "sokoban" => Ok(Tessellation::Sokoban),
