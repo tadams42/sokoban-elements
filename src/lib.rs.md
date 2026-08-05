@@ -97,6 +97,9 @@ Any combination of game rules and game grid can also be played in two different 
 
    Jumping after first pull can be optionally enabled if that helps searching for board solution.
 
+   A reverse solution is a forward solution played backwards, so it can be converted into the
+   forward solution of the same puzzle - `SavedGame::converted_to_forward()`.
+
 ## Usage
 
 ### Puzzles and collections of puzzles
@@ -227,6 +230,38 @@ println!("{:?}", &saved_game[3]);
 let reverse_saved_game: SavedGame = SavedGame::parsed("lurd[]", Tessellation::Sokoban)?;
 println!("{:?}", reverse_saved_game.solving_mode());
 // Reverse
+# Ok(())
+# }
+```
+
+A reverse solution can be converted into the forward solution of the same puzzle. This needs the
+puzzle's board, because a forward game has to start where the board puts its pusher:
+
+```rust
+# use sokoban_elements::*;
+#
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+#[rustfmt::skip]
+let board_text = [
+    "#######",
+    "#     #",
+    "# $ . #",
+    "#  @  #",
+    "#######",
+]
+.join("\n");
+
+let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
+
+// Jump beside the box standing on the goal, then pull it back twice.
+let reverse = SavedGame::parsed("[u]LL", Tessellation::Sokoban)?;
+assert!(reverse.is_solution(&board, None));
+
+let forward = reverse.converted_to_forward(&board, None)?;
+
+println!("{}", forward.printed_steps());
+// lluRR
+assert!(forward.is_solution(&board, None));
 # Ok(())
 # }
 ```

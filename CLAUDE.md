@@ -253,7 +253,7 @@ Note `TileShape` is *not* stored per tile — it is derived from position by
 
 ### The one place a board and a saved game meet
 
-Three public methods pair a `SavedGame` with a `GameBoard`, and all three are the same replay
+Four public methods pair a `SavedGame` with a `GameBoard`, and all four are the same replay
 (`src/saved_game/replay.rs`) asking a different question:
 
 - `metrics(board: Option<&GameBoard>)` — four of the six metrics come from the step sequence alone;
@@ -269,13 +269,20 @@ Three public methods pair a `SavedGame` with a `GameBoard`, and all three are th
   below. It also requires `to` to be playable, which is `GameBoard::is_playable()` plus
   `SokobanPlus::is_playable()` when tags are given (see the next section). Without that, a board with
   no boxes reports itself solved by every game.
+- `converted_to_forward(board, sokoban_plus) -> Result<SavedGame, SavedGameConversionError>` — the
+  odd one out: it *returns a game* rather than a fact about one, and it is the only one of the four
+  that is fallible. See `### Inverting a reverse solution` below.
 
 Things to know before touching `replay.rs`:
 
 - **It is not an engine and must not grow into one.** Private module, no public state type, no
-  legality API, no undo. Three `pub(super)` entry points (`box_metrics`, `replayed_steps`,
-  `is_solution`) over one private `played()` prologue; `run()` returns how many steps it applied, and
-  every `apply_*` leaves the state untouched when it fails, which is what makes that count meaningful.
+  legality API, no undo. Four `pub(super)` entry points (`box_metrics`, `replayed_steps`,
+  `is_solution`, `pusher_after_last_push_or_pull`) over one private `played_steps()` prologue;
+  `run()` returns how many steps it applied, and every `apply_*` leaves the state untouched when it
+  fails, which is what makes that count meaningful. The fourth entry point is deliberately shaped as
+  a *question about a replay* rather than as exposed state: there is no trajectory type and no
+  per-step API, and it takes no step count — a count could cut a `[...]` or `{...}` run in half,
+  whereas the `PushOrPull` it actually cuts at is always a single step.
 - **Any illegality returns `None`/`false`, never an error** — walking into a wall, a push with no box,
   a pusher-change path ending nowhere. That is also how a mismatched board is detected, so loosening a
   check silently turns "wrong board" into believable-but-wrong numbers.
@@ -291,9 +298,18 @@ Things to know before touching `replay.rs`:
   moved by that switch, which is why boxes and pushers are tracked as separate collections rather
   than as tiles: in reverse a pusher can legitimately start on top of a box.
 - **Pulls find their box by the invariant `neighbor(box, direction) == pusher`**, not by stepping
-  back with `Direction::opposite()`. `opposite()` does happen to be the geometric inverse in all four
-  tessellations for legal directions, but nothing enforces that, and the invariant needs no such
-  assumption.
+  back with `Direction::opposite()` — the invariant needs no assumption about the geometry. That
+  `opposite()` *is* the geometric inverse in all four tessellations, for every legal direction, is a
+  separate fact, and since "test: pin `opposite()` as the geometric inverse of `neighbor()`" it is
+  pinned by `tessellation::tests::opposite_is_the_geometric_inverse_of_neighbor` rather than merely
+  true. `convert.rs` depends on it; `apply_pull` still doesn't, and the comment there says so.
+- **A pull may not start from a cell that holds a box.** The pulled box lands on the cell the pusher
+  vacates, and `Replay::boxes` is a `HashMap` keyed by position, so without the guard in `apply_pull`
+  the box underneath was *replaced* rather than the pull rejected — and `is_solution()`, which
+  iterates only live boxes, then reported a solution for a game that lost one. Reachable because a
+  `PusherOnGoal` cell seeds a box under the pusher and `apply_jump` allows landing on a box. Fixed by
+  "fix: a pull may not stack two boxes on one cell"; `SolvingMode::Reverse` requires stepping off the
+  box first, so no legal game is rejected.
 - **Jumps and pusher changes are consumed as runs, not single steps.** A jump is only complete once
   the pusher lands (nothing along the way is validated — it passes over walls); a `{...}` path names
   the next pusher and moves nobody, and nothing guarantees the path itself is walkable, so only its
@@ -302,6 +318,40 @@ Things to know before touching `replay.rs`:
   moves, jumps or pusher changes. `box_lines <= pushing_sessions` is therefore **not** an invariant
   (nor is the reverse); `src/saved_game/replay.rs`'s `a_box_change_needs_no_pause_in_pushing` and
   `a_box_line_survives_repositioning_of_the_pusher` pin both directions.
+
+### Inverting a reverse solution
+
+`SavedGame::converted_to_forward()` (`src/saved_game/convert.rs`, private module, thin public method
+on `SavedGame`) turns a reverse-mode solution into a forward-mode one. `TODO.md` asked whether that
+needs a solver or game engine; it does not. The whole of it is: reverse the step order and flip every
+direction with `opposite()`. Nothing else is possible only because `Step` stores push and pull as
+**one** variant (`PushOrPull`), disambiguated by the game's `SolvingMode` — so no step ever changes
+variant, and a converted sequence is the same steps read backwards.
+
+Four things that are load-bearing and easy to undo by accident:
+
+- **The input must be a solution**, checked with the public `is_solution()`. Not a nicety: a reverse
+  game's *final* box placement is the forward game's *starting* one, so a partial reverse game has no
+  forward expression at all. It also subsumes tessellation mismatch and non-replayability, which is
+  why `NotASolution` is the first thing tried and covers so much.
+- **Only the steps between the first and the last `PushOrPull` are kept.** The reason is not that the
+  rest is idle walking (though it is). In reverse mode the pusher may stand *on* a box and walk away;
+  inverted, that move would step *onto* a box, which `apply_move` refuses. Since a pull can't start
+  from a box-occupied cell (see the `apply_pull` bullet above), the pusher is provably box-free from
+  the first pull onward — the window is exactly the region where the one reverse-mode phenomenon with
+  no forward counterpart cannot occur. It is also what removes jumps, because a rule-conforming
+  reverse game keeps them all before the first pull.
+- **The walk is prepended, not inverted.** A forward game starts where the board puts its pusher,
+  which is generally not where the reverse game's last pull ended, so the gap is closed with
+  `StaticBoardAnalysis::pusher_path()` over the board's own occupancy. Consequence:
+  `pushes_count`/`box_lines`/`box_changes` survive the round trip, `moves_count`/`pusher_lines` do
+  not, and the result is not move-optimal.
+- **The result is re-checked with `is_solution()` before being returned.** One extra replay, and it
+  converts "silently emits a wrong forward game" into `ResultIsNotASolution`.
+
+Single-pusher only (`MultiplePushers` otherwise), and a jump inside the window is `JumpInsideSolution`
+— both are recorded in `TODO.md` with the design that would lift them, and it is the same design for
+both.
 
 ### Text formats and generated PEG parsers
 
