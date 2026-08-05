@@ -2,6 +2,26 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## What this repository is
+
+A `cargo` workspace with two members:
+
+| crate                     | role                                                                  |
+| ------------------------- | --------------------------------------------------------------------- |
+| `crates/sokoban-elements` | the library — parsing/writing boards, saved games and file formats     |
+| `crates/manyban-engine`   | `publish = false` game engine built on it; empty so far                |
+
+Everything below — every bare `src/…` and `doc/…` path — is relative to
+**`crates/sokoban-elements/`**, which is where all of the code currently described in this file
+lives. Commands are run from the **workspace root**, which is also where `Cargo.lock`, `target/`,
+`README.md`, `TODO.md`, `LICENSE` and every dotfile (`.cargo/`, `.rustfmt.toml`, `.clippy.toml`,
+`.rust-analyzer.toml`) sit. `/target` and `/scratchpad` in `.gitignore` are root-anchored.
+
+`crates/manyban-engine` is where a game engine goes — move legality, undo/redo, the rules of a
+solving mode. Several notes below (`### The one place a board and a saved game meet`,
+`### Inverting a reverse solution`) mark behavior deliberately kept *out* of `sokoban-elements`
+because it is engine territory; that is the crate they mean.
+
 ## Commands
 
 ```sh
@@ -41,7 +61,7 @@ belt-and-braces, and still the right habit outside this repo.
 did nothing: cargo reads `RUSTDOCFLAGS` from its own environment when it starts, whereas `[env]`
 only populates the environment of the processes cargo *then spawns* — so rustdoc lints never saw it,
 and `cargo docs` passed over a broken link for as long as the block existed. Both directions are
-tested. Publishing was never affected either way: `Cargo.toml`'s `[workspace.metadata.docs.rs]`
+tested. Publishing was never affected either way: the root `Cargo.toml`'s `[workspace.metadata.docs.rs]`
 passes `-D warnings` through `rustdoc-args`.
 
 Every serde test is `#[cfg(feature = "serde")]` (Cargo has no optional dev-dependencies), so plain
@@ -61,7 +81,7 @@ place for it to come back on a toolchain bump, so if `fmt` starts rewriting file
 --`) to keep a change focused, unless cleaning up formatting is the actual task. Either way, `git
 diff --stat` after formatting.
 
-After `cargo clean --doc` or deleting `target/doc` by hand, run `touch build.rs` — otherwise the
+After `cargo clean --doc` or deleting `target/doc` by hand, run `touch crates/sokoban-elements/build.rs` — otherwise the
 build script doesn't re-run and doc images vanish (see `build.rs`).
 
 ## Architecture
@@ -84,10 +104,10 @@ change** — which is why the file layout gets reorganized freely. Two groupings
 - `src/piece.rs` holds the four ID newtypes *and* the three piece structs `Pusher` / `Boxbox` /
   `Goal` — see `### ID newtypes and piece structs` below.
 
-This is a library-only package: the only targets are the lib and `build.rs`. There is deliberately
-no `src/main.rs` and no `src/bin/`, and `Cargo.toml` declares no `[[bin]]`. Cargo auto-discovers
-either path, so adding one silently adds a binary target to every build and test run — don't,
-unless a binary is genuinely wanted.
+Both crates in the workspace are library-only, and `sokoban-elements`' only targets are the lib and
+`build.rs`. There is deliberately no `src/main.rs` and no `src/bin/` in either, and neither
+`Cargo.toml` declares a `[[bin]]`. Cargo auto-discovers either path, so adding one silently adds a
+binary target to every build and test run — don't, unless a binary is genuinely wanted.
 
 ### Four game tessellations, three different dispatch patterns
 
@@ -517,7 +537,9 @@ used by any part of codebase and can be safely ignored by any codebase analysis.
 ### Lints shape the code
 
 `src/lib.rs` warns on `clippy::panic`, `unwrap_used`, `unwrap_in_result`, `expect_used`,
-`as_conversions`, `default_numeric_fallback`, `cast_*`, and more. Consequences in practice:
+`as_conversions`, `default_numeric_fallback`, `cast_*`, and more. Lint attributes are per-crate and
+do **not** propagate across the workspace, so `crates/manyban-engine/src/lib.rs` carries its own copy
+of the same block — a change to one has to be mirrored in the other. Consequences in practice:
 
 - No bare `panic!` / `.unwrap()` / `.expect()` in library code. Prefer `unwrap_or_else`, `ok_or`,
   `checked_*`. Where panicking is genuinely the contract (e.g. `Index` impls), annotate the method
@@ -588,7 +610,7 @@ helpers it uses, and shares nothing with a parent or sibling. Some duplication i
 `content_signature()` / `adjacency_signature()` are now in two. Do not hoist them into a shared
 module, tempting as it looks. The one thing to remember: `assert_invariant()` and `assert_empty()`
 encode the width-normalization and empty-board invariants, so a change to what those *mean* has to
-reach every copy — `grep -rn 'fn assert_invariant' src/`.
+reach every copy — `grep -rn 'fn assert_invariant' crates/sokoban-elements/src/`.
 
 **A submodule changes a test's path**, so `-- --exact` filters and any doc that names a test have to
 carry it: `game_board::tests::test_parsing::it_pads_short_rows_to_board_width`, not
@@ -628,8 +650,9 @@ tessellations), rules variants (Classic / Multiban / Sokoban+), and solving mode
 including jump rules) that the types in this crate model, then adds a `## Usage` walkthrough and a
 `## Feature flags` section. Its four doctests run as `src/./lib.rs.md - (line N)`.
 
-`README.md` is a separate, shorter file (`readme = "README.md"` in `Cargo.toml`, for crates.io and
-GitHub) — `src/lib.rs` does not include it. Commit "docs: split `README.md` and `lib.rs` included
+`README.md` is a separate, shorter file at the **workspace root** (`readme.workspace = true`, from
+the root `Cargo.toml`'s `readme = "README.md"`, for crates.io and GitHub) — `src/lib.rs` does not
+include it. Commit "docs: split `README.md` and `lib.rs` included
 docs." split the two, and **everything from the title through the `## Usage` heading is
 byte-identical** in both; that heading is the last shared line. Below it they diverge deliberately —
 `README.md` has one short example and a `## Dev notes` section, `src/lib.rs.md` has the full
@@ -641,7 +664,7 @@ disagree — it is the file that gets edited in practice. The check, which stays
 shared part grows (each file has exactly one `## Usage`), must print nothing:
 
 ```sh
-diff <(sed '/^## Usage/q' README.md) <(sed '/^## Usage/q' src/lib.rs.md)
+diff <(sed '/^## Usage/q' README.md) <(sed '/^## Usage/q' crates/sokoban-elements/src/lib.rs.md)
 ```
 
 ### Board text in examples

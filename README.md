@@ -131,6 +131,10 @@ fn main() -> Result<(), BoardSyntaxError> {
 
 ## Dev notes
 
+This repository is a `cargo` workspace. The library lives in `crates/sokoban-elements`;
+`crates/manyban-engine` is an unpublished game engine built on top of it. Every command below is run
+from the workspace root.
+
 Formatting the code of this crate requires `nightly`:
 
 ```sh
