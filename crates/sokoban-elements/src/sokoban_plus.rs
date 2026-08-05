@@ -146,8 +146,10 @@ impl SokobanPlus {
     /// For example, it will successfully parse `boxorder` and/or `goalorder` which define more
     /// `Sokoban+ IDs` than there are boxes on the board, or more IDs for boxes than IDs for goals.
     ///
-    /// To check validity of `SokobanPlus` at any time do it explicitly, using
-    /// `SokobanPlusUtilities::is_playable()` from `manyban-engine`.
+    /// The validity of `SokobanPlus` is relevant only when it is used to start puzzle solving
+    /// session. This crate doesn't implement puzzle solving, so it doesn't implement solving rules
+    /// either. And part of those rules are conditions on validity of `Sokoban+` data. Therefore,
+    /// this crate doesn't check validity of `SokobanPlus` at any time.
     ///
     /// # Grammar
     ///

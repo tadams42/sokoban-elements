@@ -119,7 +119,7 @@ use crate::{
 /// - [SavedGame](crate::SavedGame) moves are directional and no longer describe the transformed
 ///   board. In particular, Trioban direction changes depend on each triangle's orientation and
 ///   cannot be repaired by substituting direction characters.
-/// - `ZobristHasher` values (in `manyban-engine`) are position-keyed and do not survive editing.
+/// - Zobrist hashes of boards (game engine feature) are position-keyed and do not survive editing.
 ///
 /// Nothing in this crate detects or prevents these mismatches. Finish designing the physical
 /// board first, then attach Sokoban+ data and saved games.
@@ -1026,9 +1026,7 @@ impl GameBoard {
     /// no wall is invented around them. [enclose()](Self::enclose()) is the operation that makes
     /// room and walls them, and the two compose: `board.enclose()?; board.normalize()?;`.
     ///
-    /// A board with no [Pusher] has no play area to normalize around, and is left untouched. Ask
-    /// `GameBoardUtilities::is_playable()` (in `manyban-engine`) beforehand if that matters to the
-    /// caller.
+    /// A board with no [Pusher] has no play area to normalize around, and is left untouched.
     ///
     /// ![](../static.files/sokoban-elements/img/playable_area2.png)
     ///

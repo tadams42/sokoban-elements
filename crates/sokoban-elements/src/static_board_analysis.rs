@@ -277,8 +277,7 @@ impl StaticBoardAnalysis {
     /// The path-shaped counterpart of [flood_fill()](Self::flood_fill()), and deliberately the same
     /// shape: both take the obstacle predicate, the board size and the [Tessellation] as arguments
     /// rather than reading them off `self`, so a caller is free to define "obstacle" however its
-    /// rules require. `manyban-engine`'s pusher pathfinding is what asks for it; walls, boxes and
-    /// other pushers are its notion of an obstacle, not this crate's.
+    /// rules require.
     ///
     /// Returns [Some] empty path when `from == to`, and [None] when either endpoint is off-board or
     /// `to` cannot be reached.
@@ -354,11 +353,8 @@ impl StaticBoardAnalysis {
         retv
     }
 
-    /// Builds a [Boxbox] for the `maybe_id`-th box of a scan, tagged from `sokoban_plus`.
-    ///
-    /// `pub` for `manyban-engine`, which builds the reversed arrangement a
-    /// [SolvingMode::Reverse](crate::SolvingMode::Reverse) game starts from - boxes taken from the
-    /// goal tiles - and needs the same `BoxID` bound check this applies.
+    /// Helper for [GameBoard](crate::GameBoard) scanners. Builds a [Boxbox] for the `maybe_id`-th
+    /// box of a scan, tagged from `sokoban_plus`.
     pub fn build_box(
         maybe_id: usize, x: usize, y: usize, sokoban_plus: Option<&SokobanPlus>,
     ) -> Result<Boxbox, BoardSyntaxError> {
@@ -374,9 +370,8 @@ impl StaticBoardAnalysis {
         })
     }
 
-    /// Builds a [Goal] for the `maybe_id`-th goal of a scan, tagged from `sokoban_plus`.
-    ///
-    /// See [build_box()](Self::build_box()) for why it is `pub`.
+    /// Helper for [GameBoard](crate::GameBoard) scanners. Builds a [Goal] for the `maybe_id`-th
+    /// goal of a scan, tagged from `sokoban_plus`.
     pub fn build_goal(
         maybe_id: usize, x: usize, y: usize, sokoban_plus: Option<&SokobanPlus>,
     ) -> Result<Goal, BoardSyntaxError> {
@@ -392,10 +387,8 @@ impl StaticBoardAnalysis {
         })
     }
 
-    /// Builds a [Pusher] for the `maybe_id`-th pusher of a scan.
-    ///
-    /// `pub` for symmetry with [build_box()](Self::build_box()) and
-    /// [build_goal()](Self::build_goal()); nothing outside this crate needs it yet.
+    /// Helper for [GameBoard](crate::GameBoard) scanners. Builds a [Pusher] for the `maybe_id`-th
+    /// pusher of a scan.
     pub fn build_pusher(maybe_id: usize, x: usize, y: usize) -> Result<Pusher, BoardSyntaxError> {
         let pusher_id = PusherID::try_from(maybe_id).map_err(|e| {
             BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::TooManyPushers, Some(e))

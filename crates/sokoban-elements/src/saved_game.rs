@@ -58,23 +58,20 @@ use crate::Tessellation;
 /// # Step counts, and the metrics that are not here
 ///
 /// [moves_count()](SavedGame::moves_count()) and [pushes_count()](SavedGame::pushes_count()) are
-/// facts about the step sequence, so they live here - a `.sok` file writes both into a save game's
-/// default title.
+/// facts about the step sequence, so they live here.
 ///
 /// The rest of the standard metric set does not. Box lines and box changes need to know *which* box
 /// each push moved, and no saved game text format encodes box identity, so they can only be had by
-/// replaying the steps against a [GameBoard](crate::GameBoard) - and replaying a game is playing
-/// it. `SavedGameMetrics` and `SavedGameUtilities::metrics()` in the `manyban-engine` crate compute
-/// the whole set, that pair included.
+/// replaying the steps against a [GameBoard](crate::GameBoard). Replaying a game is playing it and
+/// that is out of scope for this crate.
 ///
 /// # Solutions
 ///
 /// Whether a `SavedGame` solves a board, how far it replays on one, and what its
 /// [SolvingMode::Reverse] solution looks like played forwards are all questions about playing
-/// rather than about what is recorded, and all three are answered by `SavedGameUtilities` in
-/// `manyban-engine`. Nothing here plays, validates or edits a game: game engines and solvers keep
-/// their own board state, and are expected to track these as they go rather than replay a
-/// `SavedGame` to recover them.
+/// rather than about what is recorded, so again - out of scope for this crate. Nothing here plays,
+/// validates or edits a game: game engines and solvers keep their own board state, and are expected
+/// to track these as they go rather than replay a `SavedGame` to recover them.
 ///
 /// # Serde
 ///
@@ -328,10 +325,6 @@ impl SavedGame {
     pub fn is_empty(&self) -> bool { self.steps.is_empty() }
 
     /// Total number of [Step::Move] steps in this [SavedGame].
-    ///
-    /// A fact about the step sequence alone: no board, and no replay. The `.sok` writer needs it
-    /// and `pushes_count()` for a save game's default title, which is why the pair lives here
-    /// rather than with the rest of the solution metrics in `manyban-engine`.
     pub fn moves_count(&self) -> usize {
         self.steps
             .iter()
@@ -340,8 +333,6 @@ impl SavedGame {
     }
 
     /// Total number of [Step::PushOrPull] steps in this [SavedGame].
-    ///
-    /// See [moves_count()](SavedGame::moves_count()), its counterpart.
     pub fn pushes_count(&self) -> usize {
         self.steps
             .iter()
@@ -435,8 +426,7 @@ mod tests {
 
     /// How many [Step::Jump] steps a game holds.
     ///
-    /// Not the count of jump *sequences* - that is `SavedGameMetrics::jumps_count` in
-    /// `manyban-engine`, and nothing here needs it.
+    /// Not the count of jump *sequences*.
     fn jump_steps(saved_game: &SavedGame) -> usize {
         saved_game
             .steps()
