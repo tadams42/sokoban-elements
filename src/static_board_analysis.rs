@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use crate::{
     BoardArea, BoardSyntaxError, BoardSyntaxErrorKind, BoxID, Boxbox, Direction, Goal, GoalID,
@@ -265,17 +265,159 @@ impl StaticBoardAnalysis {
             && bottom_right.y.saturating_add(1) < self.size.height
     }
 
+    /// What stops a walking pusher: walls, boxes and other pushers.
+    ///
+    /// Shared by [pusher_reachable_area()](Self::pusher_reachable_area()) and
+    /// [pusher_path()](Self::pusher_path()) so the two can't disagree about what is walkable.
+    fn is_pusher_obstacle(&self, position: Point2D) -> bool {
+        self.walls_positions.contains(position)
+            || self.boxes_positions.contains(position)
+            || self.pushers_positions.contains(position)
+    }
+
     /// If pusher was standing on `at`, return all board positions reachable by that pusher without
     /// pushing any boxes or moving "through" other pushers or walls.
     ///
     /// Returns `None` if `at` is off-board coordinate.
     pub fn pusher_reachable_area(&self, at: Point2D) -> Option<BoardArea> {
-        let is_obstacle = |pos: Point2D| -> bool {
-            self.walls_positions.contains(pos)
-                || self.boxes_positions.contains(pos)
-                || self.pushers_positions.contains(pos)
-        };
-        Self::flood_fill(at, is_obstacle, self.size, self.tessellation)
+        Self::flood_fill(
+            at,
+            |position| self.is_pusher_obstacle(position),
+            self.size,
+            self.tessellation,
+        )
+    }
+
+    /// Shortest walk from `from` to `to` for a pusher standing on `from`, as the [Direction]s to
+    /// step in.
+    ///
+    /// Same movement rules as [pusher_reachable_area()](Self::pusher_reachable_area()): no box is
+    /// pushed and nothing steps through a wall or another pusher. `to` is therefore reachable here
+    /// exactly when that area contains it.
+    ///
+    /// Returns `Some` empty path when `from == to`, and `None` when:
+    ///
+    /// - `from` or `to` is off-board
+    /// - `to` cannot be reached from `from`
+    /// - `to` holds a wall, a box or another pusher - all obstacles, so no pusher can stand there
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_elements::*;
+    ///
+    /// # fn main() -> Result<(), BoardSyntaxError> {
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#####",
+    ///     "#@  #",
+    ///     "#$ $#",
+    ///     "#. .#",
+    ///     "#####",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
+    /// let analysis = StaticBoardAnalysis::new(
+    ///     board.iter().map(|(_, tile)| tile),
+    ///     board.size(),
+    ///     board.tessellation(),
+    ///     None,
+    /// )?;
+    ///
+    /// // The box at (1, 2) blocks the direct way down, so the pusher walks around it.
+    /// assert_eq!(
+    ///     analysis.pusher_path(Point2D::new(1, 1), Point2D::new(1, 3)),
+    ///     Some(vec![
+    ///         Direction::Right,
+    ///         Direction::Down,
+    ///         Direction::Down,
+    ///         Direction::Left
+    ///     ])
+    /// );
+    ///
+    /// // Going nowhere takes no steps.
+    /// assert_eq!(
+    ///     analysis.pusher_path(Point2D::new(1, 1), Point2D::new(1, 1)),
+    ///     Some(vec![])
+    /// );
+    ///
+    /// // A box is an obstacle, so it is not a place a pusher can walk to.
+    /// assert_eq!(analysis.pusher_path(Point2D::new(1, 1), Point2D::new(1, 2)), None);
+    /// #     Ok(())
+    /// # }
+    /// ```
+    pub fn pusher_path(&self, from: Point2D, to: Point2D) -> Option<Vec<Direction>> {
+        Self::flood_path(
+            from,
+            to,
+            |position| self.is_pusher_obstacle(position),
+            self.size,
+            self.tessellation,
+        )
+    }
+
+    /// Breadth first search for the shortest path from `from` to `to`, with generic bordering
+    /// predicate.
+    ///
+    /// Kept private because [pusher_path()](Self::pusher_path()) is the only caller;
+    /// [flood_fill()](Self::flood_fill()) is the public shape to mirror if a second one appears.
+    ///
+    /// # Todo
+    ///
+    /// Make it `pub` once something other than a walking pusher needs a path.
+    fn flood_path<F>(
+        from: Point2D, to: Point2D, is_obstacle: F, size: Size2D, tessellation: Tessellation,
+    ) -> Option<Vec<Direction>>
+    where
+        F: Fn(Point2D) -> bool,
+    {
+        if !from.is_on_board(size) || !to.is_on_board(size) {
+            return None;
+        }
+
+        if from == to {
+            return Some(Vec::new());
+        }
+
+        // Unlike `flood_fill`, `from` is marked visited before the search rather than not at all.
+        // A predecessor map whose root can be overwritten by a later visit describes a cycle, and
+        // the unwind below would never reach `from`.
+        let mut visited = BoardArea::new(size);
+        visited.add_point(from);
+
+        let mut came_from: HashMap<Point2D, (Direction, Point2D)> = HashMap::new();
+        let mut to_inspect: VecDeque<Point2D> = VecDeque::new();
+        to_inspect.push_back(from);
+
+        while let Some(current_position) = to_inspect.pop_front() {
+            for (direction, neighbor) in current_position.neighbors(tessellation, size)? {
+                if visited.contains(neighbor) || is_obstacle(neighbor) {
+                    continue;
+                }
+
+                visited.add_point(neighbor);
+                came_from.insert(neighbor, (direction, current_position));
+
+                if neighbor == to {
+                    let mut path = Vec::new();
+                    let mut position = to;
+
+                    while position != from {
+                        let (direction, previous) = came_from.get(&position)?;
+                        path.push(*direction);
+                        position = *previous;
+                    }
+
+                    path.reverse();
+                    return Some(path);
+                }
+
+                to_inspect.push_back(neighbor);
+            }
+        }
+
+        None
     }
 
     /// Corners in playable area.
@@ -616,6 +758,192 @@ mod tests {
         );
 
         Ok(())
+    }
+
+    mod test_pusher_path {
+        use super::*;
+        use crate::{Direction, TileKind};
+
+        const ALL_TESSELLATIONS: [Tessellation; 4] = [
+            Tessellation::Sokoban,
+            Tessellation::Hexoban,
+            Tessellation::Trioban,
+            Tessellation::Octoban,
+        ];
+
+        /// Two rooms with no way between them, and a box sitting between the pusher at `(1, 1)` and
+        /// the goal at `(1, 3)` directly below it.
+        fn two_rooms() -> &'static str {
+            indoc! {"##########
+                     #@  ##  .#
+                     #$  ##   #
+                     #.  ##  $#
+                     ##########"}
+        }
+
+        fn analyzed(
+            src: &str, tessellation: Tessellation,
+        ) -> Result<(GameBoard, StaticBoardAnalysis), BoardSyntaxError> {
+            let board = GameBoard::parsed(src, tessellation)?;
+            let analysis = StaticBoardAnalysis::new(
+                board.iter().map(|(_, t)| t),
+                board.size(),
+                board.tessellation(),
+                None,
+            )?;
+
+            Ok((board, analysis))
+        }
+
+        /// Walks `path` from `from`, asserting every step stays on board and lands on a cell a
+        /// pusher may occupy, and returns where it ends up.
+        ///
+        /// Reaches for the private obstacle predicate deliberately: "a returned path is walkable"
+        /// is a claim about exactly that predicate.
+        fn walked(
+            analysis: &StaticBoardAnalysis, from: Point2D, path: &[Direction], size: Size2D,
+            tessellation: Tessellation,
+        ) -> Point2D {
+            let mut position = from;
+
+            for direction in path {
+                let next = position
+                    .neighbor(tessellation, *direction, size)
+                    .expect("every step of a path stays on the board");
+
+                assert!(
+                    !analysis.is_pusher_obstacle(next),
+                    "path from {} steps onto the obstacle at {}",
+                    from,
+                    next
+                );
+                position = next;
+            }
+
+            position
+        }
+
+        #[test]
+        fn it_walks_around_an_obstacle_by_the_shortest_way() -> Result<(), BoardSyntaxError> {
+            let (board, analysis) = analyzed(two_rooms(), Tessellation::Sokoban)?;
+            let from = Point2D::new(1, 1);
+            let to = Point2D::new(1, 3);
+
+            // Two cells apart, but the box at (1, 2) is in the way, so the shortest walk is four.
+            let path = analysis.pusher_path(from, to).expect("target is reachable");
+            assert_eq!(
+                path,
+                vec![
+                    Direction::Right,
+                    Direction::Down,
+                    Direction::Down,
+                    Direction::Left
+                ]
+            );
+            assert_eq!(
+                walked(&analysis, from, &path, board.size(), Tessellation::Sokoban),
+                to
+            );
+
+            Ok(())
+        }
+
+        #[test]
+        fn a_path_to_where_the_pusher_stands_is_empty() -> Result<(), BoardSyntaxError> {
+            let (_board, analysis) = analyzed(two_rooms(), Tessellation::Sokoban)?;
+            let at = Point2D::new(1, 1);
+
+            assert_eq!(analysis.pusher_path(at, at), Some(Vec::new()));
+
+            Ok(())
+        }
+
+        #[test]
+        fn there_is_no_path_to_an_obstacle_or_off_board() -> Result<(), BoardSyntaxError> {
+            let (board, analysis) = analyzed(two_rooms(), Tessellation::Sokoban)?;
+            let from = Point2D::new(1, 1);
+
+            // A box, a wall and a cell in the sealed off room.
+            assert_eq!(analysis.pusher_path(from, Point2D::new(1, 2)), None);
+            assert_eq!(analysis.pusher_path(from, Point2D::new(0, 0)), None);
+            assert_eq!(analysis.pusher_path(from, Point2D::new(7, 2)), None);
+
+            // Off board, in either argument.
+            let off_board = Point2D::new(board.width(), 0);
+            assert_eq!(analysis.pusher_path(from, off_board), None);
+            assert_eq!(analysis.pusher_path(off_board, from), None);
+
+            Ok(())
+        }
+
+        /// The two searches must answer the same question about reachability, which is what makes
+        /// `pusher_path` usable as "walk there if you can". They share
+        /// [StaticBoardAnalysis::is_pusher_obstacle], so this pins the searches themselves.
+        #[test]
+        fn a_path_exists_exactly_where_the_reachable_area_reaches() -> Result<(), BoardSyntaxError>
+        {
+            let (board, analysis) = analyzed(two_rooms(), Tessellation::Sokoban)?;
+            let size = board.size();
+            let from = Point2D::new(1, 1);
+            let reachable = analysis
+                .pusher_reachable_area(from)
+                .expect("pusher is on board");
+
+            for y in 0..size.height {
+                for x in 0..size.width {
+                    let to = Point2D::new(x, y);
+
+                    assert_eq!(
+                        analysis.pusher_path(from, to).is_some(),
+                        reachable.contains(to),
+                        "path and reachable area disagree about {}",
+                        to
+                    );
+                }
+            }
+
+            Ok(())
+        }
+
+        /// Every geometry, without hand-computing a single path: whatever the search returns has to
+        /// walk to the cell it was asked for. Built from an empty board rather than text, so no
+        /// tessellation needs its own fixture.
+        #[test]
+        fn every_reachable_cell_has_a_walkable_path_in_every_tessellation()
+        -> Result<(), BoardSyntaxError> {
+            for tessellation in ALL_TESSELLATIONS {
+                let mut board = GameBoard::new(5, 5, tessellation);
+                board[(1, 1)] = TileKind::Pusher;
+                board[(2, 2)] = TileKind::Wall;
+                board[(3, 1)] = TileKind::Box;
+
+                let (board, analysis) = analyzed(&board.printed(true), tessellation)?;
+                let size = board.size();
+                let from = Point2D::new(1, 1);
+                let reachable = analysis
+                    .pusher_reachable_area(from)
+                    .expect("pusher is on board");
+
+                // The obstacles are there to make this interesting, so a board where the pusher
+                // can go nowhere would pass vacuously.
+                assert!(reachable.len() > 1, "{:?} reachable area is trivial", tessellation);
+
+                for to in reachable.iter() {
+                    let path = analysis.pusher_path(from, to);
+                    assert!(path.is_some(), "{:?}: no path to reachable {}", tessellation, to);
+
+                    assert_eq!(
+                        walked(&analysis, from, &path.unwrap_or_default(), size, tessellation),
+                        to,
+                        "{:?}: path to {} walks somewhere else",
+                        tessellation,
+                        to
+                    );
+                }
+            }
+
+            Ok(())
+        }
     }
 
     #[test]
