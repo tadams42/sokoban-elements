@@ -667,9 +667,9 @@ impl GameBoard {
     /// two trade places: boxes stand on the cells that carry goals, and the cells the puzzle's own
     /// boxes started on are what they must return to.
     ///
-    /// Pushers are not part of this. A switch to reverse solving mode does not move them, so
-    /// [pushers()](GameBoard::pushers()) answers for either mode - and in reverse a pusher may
-    /// share a cell with a box, which is why boxes, goals and pushers are separate collections
+    /// Pushers are deliberately not part of this. A switch to reverse solving mode does not move
+    /// them, so [pushers()](GameBoard::pushers()) answers for either mode - and in reverse a pusher
+    /// may share a cell with a box, which is why boxes, goals and pushers are separate collections
     /// rather than tiles of one board.
     ///
     /// # `Sokoban+ IDs`
@@ -720,7 +720,8 @@ impl GameBoard {
     /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
     /// let sokoban_plus = SokobanPlus::parsed("42", "42")?;
     ///
-    /// let (boxes, goals) = board.pieces(SolvingMode::Reverse, Some(&sokoban_plus))?;
+    /// let (boxes, goals) =
+    ///     board.starting_boxes_and_goals(SolvingMode::Reverse, Some(&sokoban_plus))?;
     ///
     /// // The box starts on the goal at (3, 1), and is home on (2, 1) where the puzzle's box is.
     /// assert_eq!((boxes[0].x, boxes[0].y), (3, 1));
@@ -733,7 +734,7 @@ impl GameBoard {
     /// # Ok(())
     /// # }
     /// ```
-    pub fn pieces(
+    pub fn starting_boxes_and_goals(
         &self, solving_mode: SolvingMode, sokoban_plus: Option<&SokobanPlus>,
     ) -> Result<(Vec<Boxbox>, Vec<Goal>), BoardSyntaxError> {
         match solving_mode {
@@ -1731,7 +1732,7 @@ mod tests {
         }
 
         // Three goals against two boxes, so reversed `BoxID`s and `GoalID`s span different ranges -
-        // a board is allowed to be unplayable, and `pieces()` asks nothing of it.
+        // a board is allowed to be unplayable, and `starting_boxes_and_goals()` asks nothing of it.
         //
         // `PusherOnGoal` at `(1, 1)` is there on purpose: it is a goal, so a reverse game starts a
         // box on it, and it is the tile that makes a `$`/`.` swapped board impossible to
@@ -1748,12 +1749,12 @@ mod tests {
         }
 
         #[test]
-        fn forward_pieces_are_the_boxes_and_the_goals() -> Result<(), Box<dyn Error>> {
+        fn forward_mode_starts_boxes_and_goals_where_they_are() -> Result<(), Box<dyn Error>> {
             let board = GameBoard::parsed(&pieces_board(), Tessellation::Sokoban)?;
             let sokoban_plus = SokobanPlus::parsed("1 2", "2 1")?;
 
             for plus in [None, Some(&sokoban_plus)] {
-                let (boxes, goals) = board.pieces(SolvingMode::Forward, plus)?;
+                let (boxes, goals) = board.starting_boxes_and_goals(SolvingMode::Forward, plus)?;
 
                 assert_eq!(boxes, board.boxes(plus)?);
                 assert_eq!(goals, board.goals(plus)?);
@@ -1763,14 +1764,15 @@ mod tests {
         }
 
         #[test]
-        fn reverse_pieces_take_their_tags_from_the_cells_they_stand_on()
+        fn reversed_boxes_and_goals_take_their_tags_from_the_cells_they_stand_on()
         -> Result<(), Box<dyn Error>> {
             let board = GameBoard::parsed(&pieces_board(), Tessellation::Sokoban)?;
             let sokoban_plus = SokobanPlus::parsed("1 2", "2 1")?;
 
-            let (boxes, goals) = board.pieces(SolvingMode::Reverse, Some(&sokoban_plus))?;
+            let (boxes, goals) =
+                board.starting_boxes_and_goals(SolvingMode::Reverse, Some(&sokoban_plus))?;
             let (forward_boxes, forward_goals) =
-                board.pieces(SolvingMode::Forward, Some(&sokoban_plus))?;
+                board.starting_boxes_and_goals(SolvingMode::Forward, Some(&sokoban_plus))?;
 
             // A reversed box stands on the n-th goal and is tagged like it; a reversed goal stands
             // on the n-th box and is tagged like it. That is what
@@ -1815,7 +1817,7 @@ mod tests {
         -> Result<(), Box<dyn Error>> {
             let board = GameBoard::parsed(&pieces_board(), Tessellation::Sokoban)?;
 
-            let (boxes, _goals) = board.pieces(SolvingMode::Reverse, None)?;
+            let (boxes, _goals) = board.starting_boxes_and_goals(SolvingMode::Reverse, None)?;
             let pushers = board.pushers()?;
 
             // The reverse game starts with a box under the pusher at (1, 1). No `TileKind` can hold

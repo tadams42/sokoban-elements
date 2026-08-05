@@ -361,9 +361,11 @@ citing std's cross-crate considerations.
 `src/piece.rs` also holds the three piece structs, which are plain `pub` field bags: `Pusher`
 (`id`, `x`, `y`) plus `Boxbox` and `Goal` (the same three and `plus_id: Option<PlusID>`). `Boxbox`
 is spelled that way because `Box` is taken. They are produced by `StaticBoardAnalysis` and by
-`GameBoard::pushers()` / `boxes()` / `goals()` / `pieces()`, and `pieces()` is what applies
-`SolvingMode` — in `Reverse` it builds boxes from goal tiles and goals from box tiles, and tags them
-through `SokobanPlus::reversed()`.
+`GameBoard::pushers()` / `boxes()` / `goals()` / `starting_boxes_and_goals()`, and the last of those
+is what applies `SolvingMode` — in `Reverse` it builds boxes from goal tiles and goals from box
+tiles, and tags them through `SokobanPlus::reversed()`. It was called `pieces()` until commit
+"refact!: rename `GameBoard::pieces()` to `starting_boxes_and_goals()`"; the old name read as the
+aggregate of the other three and so implied pushers, which it has never returned.
 
 ### Optional `serde` and `json` features
 
@@ -494,7 +496,7 @@ method lives. The three places board behavior is tested, and what decides betwee
 - **`game_board.rs`** — `GameBoard`'s own contracts: that each of its 8 dispatching methods reaches
   the right implementor, that every `&mut self` method calls `normalize_dimensions()`, the
   empty-board invariant, cross-tessellation `ALL_TESSELLATIONS` sweeps, and the methods that do
-  *not* dispatch (`grow()`, `pieces()`, `normalize()`, `enclose()`, serde).
+  *not* dispatch (`grow()`, `starting_boxes_and_goals()`, `normalize()`, `enclose()`, serde).
 - **`game_board/parser.rs`** — the shared default `BoardParser` / `BoardPrinter` / `BoardResizer`
   bodies that `sokoban.rs`, `trioban.rs` and `octoban.rs` inherit verbatim. That includes the
   `[Trioban, Octoban]` parity-padding sweeps: both tessellations share one rule

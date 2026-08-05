@@ -874,10 +874,11 @@ mod tests {
         Ok(())
     }
 
-    /// [plus_ids()] and [GameBoard::pieces()] implement the same rule twice, so they are pinned to
-    /// each other here - neither can drift on its own.
+    /// [plus_ids()] and [GameBoard::starting_boxes_and_goals()] implement the same rule twice, so
+    /// they are pinned to each other here - neither can drift on its own.
     #[test]
-    fn reverse_plus_ids_agree_with_the_boards_reversed_pieces() -> Result<(), Box<dyn Error>> {
+    fn reverse_plus_ids_agree_with_the_boards_reversed_boxes_and_goals()
+    -> Result<(), Box<dyn Error>> {
         // The second board has a `PusherOnGoal`, so `has_goal()` and `has_box()` scan different
         // numbers of cells - which is where an off-by-one in either scan would hide.
         let boards = [CYCLE_BOARD, "######\n#+ $ #\n# .$.#\n######"];
@@ -888,7 +889,7 @@ mod tests {
 
             for plus in [None, Some(&sokoban_plus)] {
                 let (starts, targets) = plus_ids(&board, plus, true).ok_or("no plus ids")?;
-                let (boxes, goals) = board.pieces(SolvingMode::Reverse, plus)?;
+                let (boxes, goals) = board.starting_boxes_and_goals(SolvingMode::Reverse, plus)?;
 
                 let expected_starts: PlusIDs = boxes
                     .iter()

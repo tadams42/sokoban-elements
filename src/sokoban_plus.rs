@@ -366,7 +366,8 @@ impl SokobanPlus {
     ///
     /// See [SavedGame::is_solution()](crate::SavedGame::is_solution()) for the rule this
     /// implements and why it is the one worth having, and
-    /// [GameBoard::pieces()](crate::GameBoard::pieces()) for the board-side counterpart.
+    /// [GameBoard::starting_boxes_and_goals()](crate::GameBoard::starting_boxes_and_goals())
+    /// for the board-side counterpart.
     ///
     /// # Examples
     ///
