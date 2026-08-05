@@ -579,6 +579,74 @@ mod tests {
         }
     }
 
+    /// Load-bearing for
+    /// [SavedGame::converted_to_forward()](crate::SavedGame::converted_to_forward()): inverting a
+    /// reverse game's steps flips every direction with [Direction::opposite], which is sound only
+    /// if stepping back that way lands exactly where the step came from.
+    ///
+    /// Nothing in the geometry modules enforces it. Each tessellation writes its own delta per
+    /// direction, Hexoban's depend on row parity and Trioban's on tile shape, and Trioban's six
+    /// direction names alias onto three real neighbors per triangle - so the property is pinned
+    /// here rather than assumed. `replay.rs`'s `apply_pull` deliberately does *not* rely on it and
+    /// finds the pulled box by invariant instead; that is a choice made before this test existed,
+    /// not evidence that the property is unchecked.
+    #[test]
+    fn opposite_is_the_geometric_inverse_of_neighbor() {
+        for (tessellation, _) in EXPECTATIONS {
+            for y in 0..HEIGHT {
+                for x in 0..WIDTH {
+                    // Illegal directions yield `None` and are skipped, so this covers every
+                    // position/direction pair the tessellation actually admits.
+                    for direction in ALL_DIRECTIONS {
+                        let Some((neighbor_x, neighbor_y)) =
+                            tessellation.neighbor(x, y, direction, WIDTH, HEIGHT)
+                        else {
+                            continue;
+                        };
+
+                        assert_eq!(
+                            tessellation.neighbor(
+                                neighbor_x,
+                                neighbor_y,
+                                direction.opposite(),
+                                WIDTH,
+                                HEIGHT
+                            ),
+                            Some((x, y)),
+                            "{:?}: ({}, {}) to {} lands on ({}, {}), which does not step back to it",
+                            tessellation,
+                            x,
+                            y,
+                            direction,
+                            neighbor_x,
+                            neighbor_y
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// The other half of what inverting a step sequence needs: a flipped direction has to be one
+    /// the tessellation still accepts, or [SavedGame::from_steps()](crate::SavedGame::from_steps())
+    /// would reject the converted game.
+    #[test]
+    fn known_directions_are_closed_under_opposite() {
+        for (tessellation, _) in EXPECTATIONS {
+            for direction in tessellation.known_directions() {
+                assert!(
+                    tessellation
+                        .known_directions()
+                        .contains(&direction.opposite()),
+                    "{:?} knows {} but not its opposite {}",
+                    tessellation,
+                    direction,
+                    direction.opposite()
+                );
+            }
+        }
+    }
+
     #[test]
     fn it_has_no_neighbor_directions_off_board() {
         for (tessellation, _) in EXPECTATIONS {
