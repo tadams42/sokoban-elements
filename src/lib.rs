@@ -48,8 +48,8 @@ pub use piece::{
 pub use point2d::Point2D;
 pub use puzzle::{Collection, Puzzle};
 pub use saved_game::{
-    SavedGame, SavedGameEditError, SavedGameMetrics, SavedGameSyntaxError,
-    SavedGameSyntaxErrorKind, SolvingMode, Step,
+    SavedGame, SavedGameConversionError, SavedGameConversionErrorKind, SavedGameEditError,
+    SavedGameMetrics, SavedGameSyntaxError, SavedGameSyntaxErrorKind, SolvingMode, Step,
 };
 pub use size2d::Size2D;
 pub use sokoban_plus::{

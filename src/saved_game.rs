@@ -1,3 +1,4 @@
+mod convert;
 mod errors;
 mod hexoban;
 mod octoban;
@@ -13,7 +14,10 @@ mod grammar;
 
 use std::ops::Index;
 
-pub use errors::{SavedGameEditError, SavedGameSyntaxError, SavedGameSyntaxErrorKind};
+pub use errors::{
+    SavedGameConversionError, SavedGameConversionErrorKind, SavedGameEditError,
+    SavedGameSyntaxError, SavedGameSyntaxErrorKind,
+};
 use itertools::Itertools;
 use parser::Parser;
 pub use solving_mode::SolvingMode;
@@ -597,6 +601,99 @@ impl SavedGame {
             // it has nothing to do with.
             None => (false, 0),
         }
+    }
+
+    /// This solution of `board`, expressed as a [SolvingMode::Forward] game.
+    ///
+    /// A [SolvingMode::Reverse] game is played backwards: every pull becomes a push in the opposite
+    /// direction, every move a move in the opposite direction, and the sequence runs the other way.
+    /// A game that already is `Forward` is returned unchanged, so this is idempotent.
+    ///
+    /// `sokoban_plus` is passed straight through to [is_solution()](SavedGame::is_solution()), both
+    /// to check the input and to check the result.
+    ///
+    /// # `self` has to be a solution
+    ///
+    /// Not a stylistic requirement: a reverse game's *final* box placement is the forward game's
+    /// *starting* one, so only a solution ends where `board` says a forward game begins. A partial
+    /// reverse game has no forward expression at all, and comes back as
+    /// [NotASolution](SavedGameConversionErrorKind::NotASolution).
+    ///
+    /// # What is preserved, and what is not
+    ///
+    /// [pushes_count](SavedGameMetrics::pushes_count), [box_lines](SavedGameMetrics::box_lines) and
+    /// [box_changes](SavedGameMetrics::box_changes) come out unchanged - the pushes are the same
+    /// ones in the same order, and both box metrics count changes between neighboring pushes, which
+    /// mirroring the sequence leaves alone.
+    ///
+    /// [moves_count](SavedGameMetrics::moves_count) and
+    /// [pusher_lines](SavedGameMetrics::pusher_lines) are
+    /// **not** preserved, and the converted game is not move-optimal. Steps that move no box
+    /// are dropped from both ends of the sequence and replaced by a shortest walk from
+    /// `board`'s own pusher cell, because a forward game has to start there while the reverse
+    /// game ended wherever it ended.
+    ///
+    /// `title`, `solved_by` and `notes` are carried over. `current_move_idx` is reset to `0`, since
+    /// it indexed steps that no longer exist.
+    ///
+    /// # Errors
+    ///
+    /// Beyond [NotASolution](SavedGameConversionErrorKind::NotASolution), three limits are worth
+    /// knowing before reaching for this:
+    ///
+    /// - [MultiplePushers](SavedGameConversionErrorKind::MultiplePushers) - implemented for boards
+    ///   with a single pusher only.
+    /// - [JumpInsideSolution](SavedGameConversionErrorKind::JumpInsideSolution) - a jump has no
+    ///   forward counterpart. [SolvingMode::Reverse] allows jumping only before the first pull, and
+    ///   such games convert fine, so this only rejects a game that broke that rule.
+    /// - [PusherCannotReach](SavedGameConversionErrorKind::PusherCannotReach) - reverse solving
+    ///   lets the pusher begin anywhere by jumping to it, so not every reverse solution has a
+    ///   forward counterpart to be found.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_elements::*;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "#######",
+    ///     "#     #",
+    ///     "# $ . #",
+    ///     "#  @  #",
+    ///     "#######",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
+    ///
+    /// // Reverse: the box starts on the goal at (4, 2), and a jump puts the pusher beside it so it
+    /// // can be pulled back to (2, 2), where the puzzle's own box stands.
+    /// let reverse = SavedGame::parsed("[u]LL", Tessellation::Sokoban)?;
+    /// assert!(reverse.is_solution(&board, None));
+    ///
+    /// let forward = reverse.converted_to_forward(&board, None)?;
+    ///
+    /// assert_eq!(forward.solving_mode(), SolvingMode::Forward);
+    /// assert!(forward.is_solution(&board, None));
+    ///
+    /// // The two pulls become two pushes the other way. The jump is gone: a forward game starts
+    /// // where `board` puts the pusher, so it walks from there to where the pushing begins.
+    /// assert_eq!(forward.printed_steps(), "lluRR");
+    ///
+    /// // Pushes are the same ones in the same order; the walking is not.
+    /// assert_eq!(forward.metrics(None).pushes_count, reverse.metrics(None).pushes_count);
+    ///
+    /// // Already forward, so nothing to do.
+    /// assert_eq!(forward.converted_to_forward(&board, None)?, forward);
+    /// #     Ok(())
+    /// # }
+    /// ```
+    pub fn converted_to_forward(
+        &self, board: &GameBoard, sokoban_plus: Option<&SokobanPlus>,
+    ) -> Result<SavedGame, SavedGameConversionError> {
+        convert::to_forward(self, board, sokoban_plus)
     }
 
     /// Groups consecutive steps into pusher lines.

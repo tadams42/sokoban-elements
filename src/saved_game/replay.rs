@@ -1,11 +1,13 @@
 //! Replay of [SavedGame](crate::SavedGame) steps against a [GameBoard](crate::GameBoard).
 //!
-//! This answers the three questions about a saved game that its steps alone can't:
+//! This answers the four questions about a saved game that its steps alone can't:
 //!
 //! - which box each push moved, for the [box_lines](crate::SavedGameMetrics::box_lines) and
 //!   [box_changes](crate::SavedGameMetrics::box_changes) metrics
 //! - how far the steps get on a board, for [SavedGame::is_replayable()]
 //! - whether they end in a solved position, for [SavedGame::is_solution()]
+//! - where the last box move left the pusher, for
+//!   [SavedGame::converted_to_forward()](crate::SavedGame::converted_to_forward())
 //!
 //! It is deliberately not a game engine - there is no undo, no public state type and no legality
 //! API. Any illegality ends the replay, and the caller reports that rather than numbers computed
@@ -126,14 +128,49 @@ fn plus_ids(
 /// Returns `None` when the two are of different tessellations - the one mismatch that makes the
 /// replay meaningless rather than merely short.
 fn played(saved_game: &SavedGame, board: &GameBoard) -> Option<(Replay, usize)> {
+    played_steps(saved_game, board, saved_game.steps())
+}
+
+/// Replays `steps` of `saved_game` on `board`, returning the state it ended in and how many played.
+///
+/// `steps` is a prefix of `saved_game`'s own steps, which is what lets a caller stop short of the
+/// end. It still takes `saved_game`, because the solving mode decides the starting position.
+fn played_steps(
+    saved_game: &SavedGame, board: &GameBoard, steps: &[Step],
+) -> Option<(Replay, usize)> {
     if saved_game.tessellation() != board.tessellation() {
         return None;
     }
 
     let mut replay = Replay::new(board, saved_game.solving_mode());
-    let replayed = replay.run(saved_game.steps());
+    let replayed = replay.run(steps);
 
     Some((replay, replayed))
+}
+
+/// Cell the active pusher stands on immediately after the last [Step::PushOrPull] of `saved_game`.
+///
+/// This is where a game inverted into the other [SolvingMode] has to begin, since a box moves
+/// nowhere after that step. Returns `None` when `saved_game` has no such step, when it doesn't
+/// replay that far on `board`, or when the two are of different tessellations.
+pub(super) fn pusher_after_last_push_or_pull(
+    saved_game: &SavedGame, board: &GameBoard,
+) -> Option<Point2D> {
+    let steps = saved_game.steps();
+    let last = steps
+        .iter()
+        .rposition(|step| matches!(step, Step::PushOrPull(_)))?;
+
+    // Safe to cut the sequence here: [Step::PushOrPull] is always a single step, never part of a
+    // run that has to replay as a whole, so this can't truncate a `[...]` or `{...}` section.
+    let until_last = steps.get(..=last)?;
+    let (replay, replayed) = played_steps(saved_game, board, until_last)?;
+
+    if replayed != until_last.len() {
+        return None;
+    }
+
+    replay.active()
 }
 
 /// Board state as it changes while stepping through a saved game.
@@ -931,6 +968,55 @@ mod tests {
         assert!(solves(CYCLE_BOARD, CYCLE_REVERSE_SOLUTION, Some(&sokoban_plus))?);
 
         Ok(())
+    }
+
+    mod test_pusher_after_last_push_or_pull {
+        use super::*;
+
+        fn after_last(steps: &str, tessellation: Tessellation) -> Option<Point2D> {
+            let board = GameBoard::parsed(TWO_BOX_BOARD, Tessellation::Sokoban).ok()?;
+            let saved_game = SavedGame::parsed(steps, tessellation).ok()?;
+
+            pusher_after_last_push_or_pull(&saved_game, &board)
+        }
+
+        #[test]
+        fn it_is_where_the_last_pull_left_the_pusher() {
+            assert_eq!(
+                after_last(TWO_BOX_REVERSE_SOLUTION, Tessellation::Sokoban),
+                Some(Point2D::new(1, 1))
+            );
+        }
+
+        #[test]
+        fn steps_after_the_last_pull_do_not_move_it() {
+            // Same game with the pusher walked away afterwards. Everything past the last pull is
+            // irrelevant, which is the whole point of asking this instead of for the final state.
+            let with_tail = concatcp!(TWO_BOX_REVERSE_SOLUTION, "dd");
+
+            assert_eq!(
+                after_last(with_tail, Tessellation::Sokoban),
+                after_last(TWO_BOX_REVERSE_SOLUTION, Tessellation::Sokoban)
+            );
+        }
+
+        #[test]
+        fn a_game_that_moves_no_box_has_no_such_cell() {
+            assert_eq!(after_last("[]", Tessellation::Sokoban), None);
+            assert_eq!(after_last("dd", Tessellation::Sokoban), None);
+        }
+
+        #[test]
+        fn a_game_that_does_not_replay_that_far_has_no_such_cell() {
+            // Two pulls too many: the fourth walks the pusher into the left wall, so the fifth -
+            // the last `PushOrPull`, and the one being asked about - is never reached.
+            assert_eq!(after_last("[rrrdd]LLLLL", Tessellation::Sokoban), None);
+        }
+
+        #[test]
+        fn a_game_of_another_tessellation_has_no_such_cell() {
+            assert_eq!(after_last("[]LL", Tessellation::Hexoban), None);
+        }
     }
 
     /// [plus_ids()] and [GameBoard::starting_boxes_and_goals()] implement the same rule twice, so
