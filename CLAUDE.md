@@ -126,14 +126,15 @@ unifying them:
 adding a tessellation means touching every such match.
 
 **The `Tessellation` match arms are easy to miswire.** All four arms of a block are the same shape,
-the module names echo the variant names, and getting two arms crossed compiles cleanly. `1e3874d`
-fixed exactly that: `Sokoban` and `Hexoban` had been swapped in `tile_shape_from_pos()` and
-`neighbor()`, so a Sokoban board ran hexoban geometry and `Direction::Up` — absent from hexoban's
-`KNOWN_DIRECTIONS` — returned `None` from every position. Only two of the six possible pairwise
-swaps compile at all; the other four are caught by the arity difference above. Both compiling
-swaps (`Sokoban`/`Hexoban` and `Trioban`/`Octoban`) are now caught by `tessellation::tests`, which
-is also the only coverage of the dispatch itself — the tests in the four submodules call
-`neighbor_checked()` directly and never go through `Tessellation`.
+the module names echo the variant names, and getting two arms crossed compiles cleanly. "fix:
+`Tessellation` dispatched `Sokoban` and `Hexoban` to each other's module" fixed exactly that:
+`Sokoban` and `Hexoban` had been swapped in `tile_shape_from_pos()` and `neighbor()`, so a Sokoban
+board ran hexoban geometry and `Direction::Up` — absent from hexoban's `KNOWN_DIRECTIONS` — returned
+`None` from every position. Only two of the six possible pairwise swaps compile at all; the other
+four are caught by the arity difference above. Both compiling swaps (`Sokoban`/`Hexoban` and
+`Trioban`/`Octoban`) are now caught by `tessellation::tests`, which is also the only coverage of the
+dispatch itself — the tests in the four submodules call `neighbor_checked()` directly and never go
+through `Tessellation`.
 
 `BoardResizer::TESSELLATION` is a second arm of the same family: each implementor names its own
 variant in one line, and naming the wrong one compiles and silently applies another tiling's
@@ -204,11 +205,12 @@ sequencing is the caller's to choose. Three consequences worth knowing:
   axis: `add_rows(Top, 1)` on a Trioban or Octoban board also adds a left column, and
   `add_columns(Left, 1)` also adds a top row. Hexoban needs it on odd Top counts when the retained
   board spans both row parities. Even counts need nothing, so one batched call differs from N
-  single-line calls — that is deliberate. Bottom and Right never pad. `09ad411` introduced all of
-  this; `doc/dev-notes/board-geometry-and-transformations.md` §6 and §7 are the reference.
-- **An emptied board cannot be grown back one edge at a time.** Because `normalize_dimensions()`
-  runs at the end of *each* call, `add_rows` on an empty board produces zero-length rows that are
-  immediately collapsed away, and `add_columns` has no rows to add to.
+  single-line calls — that is deliberate. Bottom and Right never pad. Commit "feat!: add GameBoard
+  rotation and rigid mirroring" introduced all of this;
+  `doc/dev-notes/board-geometry-and-transformations.md` §6 and §7 are the reference. - **An emptied
+  board cannot be grown back one edge at a time.** Because `normalize_dimensions()` runs at the end
+  of *each* call, `add_rows` on an empty board produces zero-length rows that are immediately
+  collapsed away, and `add_columns` has no rows to add to.
 
 `grow(width: NonZeroU16, height: NonZeroU16)` is the way back from the empty board, and one of the
 two resizing methods that are not per-edge. It takes each axis to `max(current, wanted)`, so it never
@@ -256,9 +258,9 @@ Three public methods pair a `SavedGame` with a `GameBoard`, and all three are th
 
 - `metrics(board: Option<&GameBoard>)` — four of the six metrics come from the step sequence alone;
   `box_lines` and `box_changes` need to know *which box* each push moved, which no saved-game text
-  format encodes, so they are `Option<usize>`. `27b5ea0` had removed these four as `todo!()`, arguing
-  the set belongs in a game engine; `Point2D::neighbor()` is what made the replay small enough to keep
-  here.
+  format encodes, so they are `Option<usize>`. Commit "refact!: removed unimplemented `SavedGame`
+  solution metrics" had removed these four as `todo!()`, arguing the set belongs in a game engine;
+  `Point2D::neighbor()` is what made the replay small enough to keep here.
 - `is_replayable(on: &GameBoard) -> (bool, usize)` — the `usize` is the **count of steps that
   replayed**, not the index of the last one, so `(false, 0)` is "nothing replayed" and `(true, 0)` is
   "no steps". Since jump and pusher-change sections replay as whole units, a section failing part way
@@ -459,10 +461,7 @@ used by any part of codebase and can be safely ignored by any codebase analysis.
 
 Baseline is **zero** warnings, under every feature combination (verified for no-features,
 `--features serde`, `--features json` and `--all-features`, each with `--all-targets`). Treat any
-warning as yours. (`01f295b` and `d7e9191` cleaned up the ten or so that preceded them; the last two
-— `unwrap` in `#[cfg(test)]` code in `src/io/slc_file_format.rs` — went with a rewrite to
-`match … Err(_) => unreachable!()`. Note `.clippy.toml` permits `unwrap`/`expect` in tests, so those
-two were never obligated to go.)
+warning as yours. Note `.clippy.toml` permits `unwrap`/`expect` in tests.
 
 A warning in test code only appears with `--all-targets` — plain `cargo clippy --all-features`
 compiles no `#[cfg(test)]` code, so it stays silent no matter what the tests contain. Clippy also
@@ -562,17 +561,16 @@ including jump rules) that the types in this crate model, then adds a `## Usage`
 `## Feature flags` section. Its four doctests run as `src/./lib.rs.md - (line N)`.
 
 `README.md` is a separate, shorter file (`readme = "README.md"` in `Cargo.toml`, for crates.io and
-GitHub) — `src/lib.rs` does not include it. `46524f9` split the two, and **everything from the title
-through the `## Usage` heading is byte-identical** in both; that heading is the last shared line.
-Below it they diverge deliberately — `README.md` has one short example and a `## Dev notes` section,
-`src/lib.rs.md` has the full walkthrough and `## Feature flags`.
+GitHub) — `src/lib.rs` does not include it. Commit "docs: split `README.md` and `lib.rs` included
+docs." split the two, and **everything from the title through the `## Usage` heading is
+byte-identical** in both; that heading is the last shared line. Below it they diverge deliberately —
+`README.md` has one short example and a `## Dev notes` section, `src/lib.rs.md` has the full
+walkthrough and `## Feature flags`.
 
-Nothing enforces the shared prefix, and it *has* rotted before: `62010f1` rewrote the intro
-paragraph and bullets in `README.md` only, leaving `src/lib.rs.md` on the older wording (and on a
-narrower wrap) until they were re-synced. So an edit above `## Usage` must be made in both files,
-and `README.md` is the canonical side when they disagree — it is the file that gets edited in
-practice. The check, which stays correct however the shared part grows (each file has exactly one
-`## Usage`), must print nothing:
+Nothing enforces the shared prefix, and it *has* rotted before until they were re-synced. So an edit
+above `## Usage` must be made in both files, and `README.md` is the canonical side when they
+disagree — it is the file that gets edited in practice. The check, which stays correct however the
+shared part grows (each file has exactly one `## Usage`), must print nothing:
 
 ```sh
 diff <(sed '/^## Usage/q' README.md) <(sed '/^## Usage/q' src/lib.rs.md)
@@ -636,7 +634,7 @@ and rustfmt never reformats a string literal's contents.
 No version of this crate has ever been published, so there are no downstream users and no
 compatibility surface to protect. Breaking a public API needs no deprecation period, no migration
 shim and no `#[deprecated]` ceremony — rename it, change its signature, or delete it. Mark the commit
-subject (`feat!:` / `refactor!:`, as in `4300b9d` and `becde7f`) and move on.
+subject (`feat!:` / `refactor!:`) and move on.
 
 ### Git
 

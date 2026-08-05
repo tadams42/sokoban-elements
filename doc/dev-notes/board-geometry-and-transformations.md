@@ -773,7 +773,8 @@ normalization; and text and serde round trips after dimension-changing edits.
   has to. The exception is an early return that mutates nothing — `normalize()` and `enclose()` both
   bail out on a board with no play area, and there the invariant already holds.
 - **The `match self` arms in `src/tessellation.rs` are easy to miswire** — all four have the same
-  shape and the module names echo the variant names. Commit `1e3874d` fixed exactly that.
-  `tessellation::tests` is the only coverage of the dispatch itself.
+  shape and the module names echo the variant names. Commit "fix: `Tessellation` dispatched
+  `Sokoban` and `Hexoban` to each other's module" fixed exactly that. `tessellation::tests` is the
+  only coverage of the dispatch itself.
 - **A new public type must be added to the `pub use` list in `src/lib.rs`** or it is unnameable by
   callers.
