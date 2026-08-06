@@ -37,6 +37,9 @@ pub struct Puzzle {
     /// One thing that could've been done is to make `SavedGame` generic over the tessellation, but
     /// that would have made the code more complex and less ergonomic. Therefore, we document this
     /// and leave it to the user to ensure that the saved games match the board's tessellation.
+    ///
+    /// [SavedGame] and [GameBoard] are independent types and callers are responsible for
+    /// maintaining relationships between their instances.
     #[cfg_attr(feature = "serde", serde(default))]
     pub saved_games:  Vec<SavedGame>,
 }

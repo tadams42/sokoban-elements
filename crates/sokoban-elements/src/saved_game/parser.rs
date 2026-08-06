@@ -20,11 +20,10 @@ use itertools::Itertools;
 use peginator::PegParser;
 
 use super::grammar::{SavedGame as SavedGameGrammar, Section};
-use super::hexoban::HexobanMovesParser;
-use super::octoban::OctobanMovesParser;
-use super::sokoban::SokobanMovesParser;
-use super::trioban::TriobanMovesParser;
-use super::{SavedGameSyntaxError, SavedGameSyntaxErrorKind};
+use super::{
+    SavedGameSyntaxError, SavedGameSyntaxErrorKind, hexoban_move_characters,
+    octoban_move_characters, sokoban_move_characters, trioban_move_characters,
+};
 use crate::rle::Rle;
 use crate::{Direction, SolvingMode, Step, Tessellation};
 
@@ -218,16 +217,16 @@ impl Parser {
     ) -> Option<char> {
         match tessellation {
             Tessellation::Sokoban => {
-                SokobanMovesParser::direction_to_char(direction, is_box_pushed)
+                sokoban_move_characters::direction_to_char(direction, is_box_pushed)
             }
             Tessellation::Hexoban => {
-                HexobanMovesParser::direction_to_char(direction, is_box_pushed)
+                hexoban_move_characters::direction_to_char(direction, is_box_pushed)
             }
             Tessellation::Trioban => {
-                TriobanMovesParser::direction_to_char(direction, is_box_pushed)
+                trioban_move_characters::direction_to_char(direction, is_box_pushed)
             }
             Tessellation::Octoban => {
-                OctobanMovesParser::direction_to_char(direction, is_box_pushed)
+                octoban_move_characters::direction_to_char(direction, is_box_pushed)
             }
         }
     }
@@ -236,10 +235,10 @@ impl Parser {
         tessellation: Tessellation, move_char: char,
     ) -> Result<Direction, SavedGameSyntaxError> {
         match tessellation {
-            Tessellation::Sokoban => SokobanMovesParser::char_to_direction(move_char),
-            Tessellation::Hexoban => HexobanMovesParser::char_to_direction(move_char),
-            Tessellation::Trioban => TriobanMovesParser::char_to_direction(move_char),
-            Tessellation::Octoban => OctobanMovesParser::char_to_direction(move_char),
+            Tessellation::Sokoban => sokoban_move_characters::char_to_direction(move_char),
+            Tessellation::Hexoban => hexoban_move_characters::char_to_direction(move_char),
+            Tessellation::Trioban => trioban_move_characters::char_to_direction(move_char),
+            Tessellation::Octoban => octoban_move_characters::char_to_direction(move_char),
         }
         .ok_or(SavedGameSyntaxError::new(
             SavedGameSyntaxErrorKind::InvalidStepCharacter {

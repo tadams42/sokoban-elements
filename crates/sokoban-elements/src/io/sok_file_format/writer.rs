@@ -12,15 +12,15 @@ use crate::rle::Rle;
 use crate::utilities::is_blank;
 use crate::{Collection, Puzzle, Tessellation};
 
-static SOKOBAN_VARIANT: &str = "Sokoban";
-static HEXOBAN_VARIANT: &str = "Hexoban";
-static TRIOBAN_VARIANT: &str = "Trioban";
-static OCTOBAN_VARIANT: &str = "Octoban";
+const SOKOBAN_VARIANT: &str = "Sokoban";
+const HEXOBAN_VARIANT: &str = "Hexoban";
+const TRIOBAN_VARIANT: &str = "Trioban";
+const OCTOBAN_VARIANT: &str = "Octoban";
 
 // Exhaustive, so a new `Tessellation` variant has to be named here. Add it to
 // `SokReader::parse_tessellation_str()` in the same commit: that one matches on text and will keep
 // compiling without the new name, leaving the writer able to emit what the reader rejects.
-fn variant_name(tessellation: Tessellation) -> &'static str {
+const fn variant_name(tessellation: Tessellation) -> &'static str {
     match tessellation {
         Tessellation::Sokoban => SOKOBAN_VARIANT,
         Tessellation::Trioban => TRIOBAN_VARIANT,

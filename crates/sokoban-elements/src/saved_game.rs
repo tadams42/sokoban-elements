@@ -1,18 +1,18 @@
 mod errors;
-mod hexoban;
-mod octoban;
+mod hexoban_move_characters;
+mod octoban_move_characters;
 mod parser;
-mod sokoban;
+mod sokoban_move_characters;
 mod solving_mode;
 mod step;
-mod trioban;
+mod trioban_move_characters;
 
 #[allow(clippy::all)]
 mod grammar;
 
 use std::ops::Index;
 
-pub use errors::{SavedGameEditError, SavedGameSyntaxError, SavedGameSyntaxErrorKind};
+pub use errors::{SavedGameSyntaxError, SavedGameSyntaxErrorKind};
 use parser::Parser;
 pub use solving_mode::SolvingMode;
 pub use step::Step;
@@ -21,16 +21,17 @@ use crate::Tessellation;
 
 /// Sequence of pusher steps with accompanying metadata (ie. title, author, etc..).
 ///
-/// Besides movement direction, `SavedGame` also manages:
+/// Besides movement direction, `SavedGame` also represents:
 ///
 /// - forward or reverse [SolvingMode]
 /// - pusher jumps (in reverse solving mode)
 /// - pusher selection steps on boards with multiple pushers (`Multiban`)
 ///
 /// A saved game is tied to the physical board it was recorded against. Mirroring, rotating,
-/// resizing, or trimming that board can invalidate movement directions and piece positions; the
-/// mismatch is not detected automatically. Finish editing the board before recording saved games.
-/// See [GameBoard editing](crate::GameBoard#editing-game-boards).
+/// resizing, or trimming that board can invalidate movement directions and piece positions. The
+/// mismatch is not detected automatically and not enforced anywhere. [GameBoard](crate::GameBoard)
+/// and [SavedGame] are separate structures, and the client is expected to maintain the relationship
+/// between them.
 ///
 /// # Usage
 ///
@@ -49,11 +50,11 @@ use crate::Tessellation;
 ///
 /// # Editing
 ///
-/// `SavedGame` is not editable in a sense where `Step`s can be added, removed, inserted
-/// or modified. This is by design. This struct is meant for archival purposes, as an
-/// input of Sokoban data writers and as output of Sokoban data readers. Game engines
-/// and solvers will need to use their own structures to track movement history. At the
-/// end of solving session, they may use `SavedGame` to record progress of that session.
+/// `SavedGame` is not editable in a sense where `Step`s can be added, removed, inserted or
+/// modified. This is by design. This type is meant for archival purposes, as an input of Sokoban
+/// data to writers and as output of Sokoban data readers. Game engines and solvers will need to use
+/// their own structures to track movement history. At the end of solving session, they may use
+/// `SavedGame` to archive progress of that session.
 ///
 /// # Step counts, and the metrics that are not here
 ///
@@ -188,7 +189,7 @@ impl SavedGame {
     /// character but in wrong game tessellation context. Ie.
     /// [Sokoban](crate::Tessellation::Sokoban) will return error for character `'W'`.
     ///
-    /// Savegame strings mostly follow [SokobanYASC](https://sourceforge.net/projects/sokobanyasc/)
+    /// `SavedGame` strings mostly follow [SokobanYASC](https://sourceforge.net/projects/sokobanyasc/)
     /// specification:
     ///
     /// ```sok_file_format
@@ -257,7 +258,7 @@ impl SavedGame {
     /// use sokoban_elements::*;
     /// # use std::vec;
     ///
-    /// # fn main() -> Result<(), SavedGameEditError> {
+    /// # fn main() -> Result<(), SavedGameSyntaxError> {
     /// let moves = vec![
     ///     Step::Move(Direction::Down),
     ///     Step::PushOrPull(Direction::Down),
@@ -276,7 +277,7 @@ impl SavedGame {
     /// ```
     pub fn from_steps(
         data: &[Step], tessellation: Tessellation, solving_mode: Option<SolvingMode>,
-    ) -> Result<Self, SavedGameEditError> {
+    ) -> Result<Self, SavedGameSyntaxError> {
         let mut is_reverse = false;
 
         for (idx, step) in data.iter().enumerate() {
@@ -285,11 +286,13 @@ impl SavedGame {
             }
 
             if !tessellation.known_directions().contains(&step.direction()) {
-                return Err(SavedGameEditError::InvalidStepDirection {
-                    input: *step,
-                    tessellation,
-                    position: idx,
-                });
+                return Err(SavedGameSyntaxError::new(
+                    SavedGameSyntaxErrorKind::InvalidStepDirection {
+                        input: *step,
+                        tessellation,
+                        position: idx,
+                    },
+                ));
             }
         }
 
@@ -313,15 +316,19 @@ impl SavedGame {
         Parser::print(&self.steps, self.tessellation, self.solving_mode)
     }
 
+    /// [SolvingMode] this [SavedGame] was recorded in.
     pub fn solving_mode(&self) -> SolvingMode { self.solving_mode }
 
+    /// [Tessellation](crate::Tessellation) this [SavedGame] was recorded against.
     pub fn tessellation(&self) -> Tessellation { self.tessellation }
 
+    /// Slice of [Step]s in this [SavedGame].
     pub fn steps(&self) -> &[Step] { &self.steps }
 
     /// Total number of steps in this [SavedGame].
     pub fn len(&self) -> usize { self.steps.len() }
 
+    /// True if this [SavedGame] has no steps.
     pub fn is_empty(&self) -> bool { self.steps.is_empty() }
 
     /// Total number of [Step::Move] steps in this [SavedGame].
@@ -471,7 +478,7 @@ mod tests {
     }
 
     #[test]
-    fn it_can_be_constructed_from_steps() -> Result<(), SavedGameEditError> {
+    fn it_can_be_constructed_from_steps() -> Result<(), SavedGameSyntaxError> {
         let moves = vec![
             Step::PushOrPull(Direction::Left),
             Step::Move(Direction::Up),
@@ -489,7 +496,7 @@ mod tests {
     }
 
     #[test]
-    fn when_constructed_from_steps_may_use_default_solving_mode() -> Result<(), SavedGameEditError>
+    fn when_constructed_from_steps_may_use_default_solving_mode() -> Result<(), SavedGameSyntaxError>
     {
         let moves = vec![
             Step::PushOrPull(Direction::Left),
@@ -504,8 +511,8 @@ mod tests {
     }
 
     #[test]
-    fn when_constructed_from_steps_may_use_solving_mode_argument() -> Result<(), SavedGameEditError>
-    {
+    fn when_constructed_from_steps_may_use_solving_mode_argument()
+    -> Result<(), SavedGameSyntaxError> {
         let moves = vec![
             Step::PushOrPull(Direction::Left),
             Step::Move(Direction::Up),
@@ -521,7 +528,7 @@ mod tests {
 
     #[test]
     fn when_constructed_from_steps_may_ignore_solving_mode_argument()
-    -> Result<(), SavedGameEditError> {
+    -> Result<(), SavedGameSyntaxError> {
         let moves = vec![
             Step::PushOrPull(Direction::Left),
             Step::Move(Direction::Up),
@@ -555,7 +562,7 @@ mod tests {
 
     #[test]
     fn when_converting_steps_to_string_ensures_start_jump_for_reverse_mode_saved_games()
-    -> Result<(), SavedGameEditError> {
+    -> Result<(), SavedGameSyntaxError> {
         let moves = vec![
             Step::PushOrPull(Direction::Left),
             Step::Move(Direction::Up),

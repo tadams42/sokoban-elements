@@ -17,16 +17,14 @@ use crate::{
 /// - ...
 ///
 /// This kind of analysis only makes sense when applied to finalized board designs, ie. a
-/// [GameBoard](crate::GameBoard) that is no longer being edited or to a playable game board at
-/// beginning of solving session.
+/// [GameBoard](crate::GameBoard) that is no longer being edited.
 ///
 /// # Todo
 ///
 /// - construct and test more pathological cases for Trioban / Hexoban / Octoban (play area,
 ///   significant walls, corners, ...)
 /// - wall surrounded by walls in play area?
-///   - in Sokoban this wall should not be marked as playable, neither should floors in same
-///     position
+/// - in Sokoban this wall should not be marked as playable, neither should floors in same position
 pub struct StaticBoardAnalysis {
     tessellation: Tessellation,
     size:         Size2D,
@@ -42,6 +40,9 @@ pub struct StaticBoardAnalysis {
 }
 
 impl StaticBoardAnalysis {
+    /// Builds a new [StaticBoardAnalysis] from a board scan.
+    ///
+    /// That way it is decoupled from [GameBoard](crate::GameBoard), with no loss of functionality.
     pub fn new<I>(
         board: I, size: Size2D, tessellation: Tessellation, sokoban_plus: Option<&SokobanPlus>,
     ) -> Result<Self, BoardSyntaxError>
@@ -149,9 +150,16 @@ impl StaticBoardAnalysis {
     /// [Tessellation] of the board this analysis was built from.
     pub fn tessellation(&self) -> Tessellation { self.tessellation }
 
+    /// Positions of walls on the board this analysis was built from.
     pub fn walls_positions(&self) -> &BoardArea { &self.walls_positions }
+
+    /// Positions of boxes on the board this analysis was built from.
     pub fn boxes_positions(&self) -> &BoardArea { &self.boxes_positions }
+
+    /// Positions of goals on the board this analysis was built from.
     pub fn goals_positions(&self) -> &BoardArea { &self.goals_positions }
+
+    /// Positions of pushers on the board this analysis was built from.
     pub fn pushers_positions(&self) -> &BoardArea { &self.pushers_positions }
 
     /// See also: [GameBoard::boxes()](crate::GameBoard::boxes())
@@ -163,6 +171,7 @@ impl StaticBoardAnalysis {
     /// See also: [GameBoard::pushers()](crate::GameBoard::pushers())
     pub fn pushers(&self) -> &[Pusher] { &self.pushers }
 
+    /// All board positions that are not part of playable area and are not significant walls.
     pub fn outer_area(&self) -> BoardArea {
         let play_area = self.playable_area();
         let significant_walls = self.significant_walls();
@@ -400,6 +409,8 @@ impl StaticBoardAnalysis {
         })
     }
 
+    /// Is the given position a corner, ie. is it adjacent to walls in such a way that a box placed
+    /// there would be stuck?
     fn is_corner(&self, at: Point2D) -> bool {
         let is_wall =
             |p: Option<Point2D>| -> bool { p.is_some_and(|pp| self.walls_positions.contains(pp)) };
@@ -525,6 +536,7 @@ impl StaticBoardAnalysis {
         retv
     }
 
+    /// Additional significant walls for Trioban tessellation.
     fn additional_sig_walls_triangles(
         &self, found_so_far: &BoardArea, to_check: &BoardArea,
     ) -> BoardArea {
@@ -543,6 +555,7 @@ impl StaticBoardAnalysis {
         retv
     }
 
+    /// Additional significant walls for Sokoban tessellation.
     fn additional_sig_walls_squares(
         &self, found_so_far: &BoardArea, to_check: &BoardArea,
     ) -> BoardArea {

@@ -6,6 +6,8 @@ use crate::rle::Rle;
 use crate::utilities::is_blank;
 use crate::{Tessellation, TileKind};
 
+/// row-major: outer `Vec` is rows (`y`), inner is columns (`x`). Origin `(0, 0)` is top-left, `y`
+/// grows downward.
 pub(super) type ParsedBoard = Vec<Vec<TileKind>>;
 
 pub struct ParserCommon;
@@ -97,7 +99,7 @@ pub(crate) fn is_board_line(line: &str) -> bool {
 ///
 /// Board editing primitives rely on it and are only ever reachable through
 /// [GameBoard](crate::GameBoard), which upholds it.
-pub(crate) fn assert_width_normalized(body: &ParsedBoard) {
+pub(super) fn assert_width_normalized(body: &ParsedBoard) {
     assert!(
         body.iter().map(|row| row.len()).all_equal(),
         "expects width-normalized board data"
@@ -112,7 +114,7 @@ pub(crate) fn assert_width_normalized(body: &ParsedBoard) {
 /// `GameBoard` docs.
 ///
 /// Board data is width-normalized, so testing the first row is enough.
-pub(crate) fn normalize_dimensions(body: &mut ParsedBoard) {
+pub(super) fn normalize_dimensions(body: &mut ParsedBoard) {
     assert_width_normalized(body);
 
     if body.first().is_some_and(Vec::is_empty) {
@@ -130,7 +132,7 @@ pub(crate) fn normalize_dimensions(body: &mut ParsedBoard) {
 /// This needs no [BoardResizer] and no [Tessellation] dispatch. Only the Top and Left edges shift
 /// existing content, so only they can break tile geometry; growing right and down is
 /// dimension-local in every tessellation and never needs a perpendicular padding line.
-pub(crate) fn grown(body: &mut ParsedBoard, width: usize, height: usize) {
+pub(super) fn grown(body: &mut ParsedBoard, width: usize, height: usize) {
     assert_width_normalized(body);
 
     for row in body.iter_mut() {
@@ -141,7 +143,7 @@ pub(crate) fn grown(body: &mut ParsedBoard, width: usize, height: usize) {
     body.extend(std::iter::repeat_n(vec![TileKind::Floor; width], missing_rows));
 }
 
-pub trait BoardParser {
+pub(super) trait BoardParser {
     fn parse(board: &str) -> Result<ParsedBoard, BoardSyntaxError> {
         if is_blank(board) {
             return Ok(ParsedBoard::new());
@@ -221,7 +223,7 @@ pub trait BoardParser {
     }
 }
 
-pub trait BoardPrinter {
+pub(super) trait BoardPrinter {
     /// # Todo
     ///
     /// If there are empty rows or empty columns in the board, they should always be printed using
@@ -332,7 +334,7 @@ fn best_crop_offset(tessellation: Tessellation, source: BoardRect) -> (usize, us
 }
 
 /// Resizes boards in one batch while preserving the tessellation's tile geometry.
-pub trait BoardResizer {
+pub(super) trait BoardResizer {
     const TESSELLATION: Tessellation;
 
     fn width(body: &ParsedBoard) -> usize {
@@ -525,17 +527,6 @@ mod tests {
 
     use super::*;
     use crate::{GameBoard, Size2D};
-
-    // A fifth `Tessellation` variant is a compile error at every `match` on one, but not here: the
-    // length is annotated, so this array keeps compiling with four entries and every sweep using it
-    // silently stops covering the new variant. Two more copies of it exist, in `game_board.rs` and
-    // in `manyban-engine`'s `path_utilities.rs` - `grep -rn 'ALL_TESSELLATIONS: \[' crates/`.
-    const ALL_TESSELLATIONS: [Tessellation; 4] = [
-        Tessellation::Sokoban,
-        Tessellation::Hexoban,
-        Tessellation::Trioban,
-        Tessellation::Octoban,
-    ];
 
     /// Board data invariant: all rows have exactly `width()` tiles and a board with no columns is
     /// the empty board.
@@ -738,7 +729,7 @@ mod tests {
 
         #[test]
         fn top_and_left_resizing_applies_the_exact_count() {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 let mut rows = GameBoard::new(5, 5, tessellation);
                 assert_eq!(rows.remove_rows(HorizontalEdge::Top, 1), 1, "{tessellation:?}");
 
@@ -758,7 +749,7 @@ mod tests {
 
         #[test]
         fn saturated_removal_does_not_pad_an_empty_result() {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 let mut rows = GameBoard::new(3, 2, tessellation);
                 assert_eq!(rows.remove_rows(HorizontalEdge::Top, 42), 2);
                 assert_empty(&rows);

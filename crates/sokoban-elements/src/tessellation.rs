@@ -1,11 +1,13 @@
+mod errors;
 mod hexoban;
 mod octoban;
 mod sokoban;
 mod trioban;
 
-use std::error::Error;
-use std::fmt::{Debug, Display};
+use std::fmt::Debug;
 use std::hash::Hash;
+
+use errors::{TessellationError, validate_and_apply_delta};
 
 use crate::game_board::BoardTransform;
 use crate::{Direction, DirectionsSet, Size2D, TileShape};
@@ -124,6 +126,17 @@ pub enum Tessellation {
 }
 
 impl Tessellation {
+    /// Number of all possible [Tessellation]s.
+    pub const COUNT: usize = 4;
+
+    /// All possible [Tessellation]s in order of their discriminant values.
+    pub const ALL: [Tessellation; Tessellation::COUNT] = [
+        Tessellation::Sokoban,
+        Tessellation::Hexoban,
+        Tessellation::Trioban,
+        Tessellation::Octoban,
+    ];
+
     /// Angle of one call to [GameBoard::rotate](crate::GameBoard::rotate), in degrees.
     pub fn rotation_step_degrees(&self) -> u16 {
         match self {
@@ -147,6 +160,7 @@ impl Tessellation {
         }
     }
 
+    /// `true` if translation by `(dx, dy)` preserves the tiling.
     pub(crate) fn is_rigid_translation(&self, dx: i64, dy: i64) -> bool {
         match self {
             Tessellation::Sokoban => sokoban::is_rigid_translation(dx, dy),
@@ -156,6 +170,7 @@ impl Tessellation {
         }
     }
 
+    /// Result of applying `transform` to `(x, y)`.
     pub(crate) fn transformed_raw(&self, transform: BoardTransform, x: i64, y: i64) -> (i64, i64) {
         match self {
             Tessellation::Sokoban => sokoban::transformed_raw(transform, x, y),
@@ -165,6 +180,7 @@ impl Tessellation {
         }
     }
 
+    /// Slice of all directions that are supported by this tessellation.
     pub fn known_directions(&self) -> &'static [Direction] {
         match self {
             Tessellation::Sokoban => &sokoban::KNOWN_DIRECTIONS,
@@ -174,6 +190,7 @@ impl Tessellation {
         }
     }
 
+    /// Slice of all tile shapes that are supported by this tessellation.
     pub fn tile_shapes(&self) -> &'static [TileShape] {
         match self {
             Tessellation::Sokoban => &sokoban::TILE_SHAPES,
@@ -218,13 +235,6 @@ impl Tessellation {
         }
     }
 
-    // #[inline]
-    // fn direction_to_dx_dy(_direction: Direction) -> Option<(i8, i8)> { todo!() }
-
-    // #[inline]
-    // fn dx_dy_to_direction_to_dx_dy(_dx: i8, _dy: i8) -> Option<Direction> {
-    // todo!() }
-
     /// Calculates set of directions where all directions in output set lead to valid
     /// [Self::neighbor()] positions.
     ///
@@ -244,106 +254,6 @@ impl Tessellation {
     }
 }
 
-/// Private, internal errors for `tessellation` module.
-///
-/// `tessellation` APIs that are exported from this module return `Option<T>` where internally
-/// they'd produced `Result<T, TessellationError>`. This is by design which is motivated by:
-///
-/// - `Tessellation` methods usage in other places in this crate
-/// - wish to simplify and declutter `Tessellation` API`
-///
-/// For example, exported, public method [Tessellation::neighbor()] returns `Option<Point2D>`. This
-/// method also documents all possible causes for returning `None`. All these documented causes
-/// could arguably be `TessellationError` variants and method could return `Result<Point2D,
-/// TessellationError>`, but it we deliberately chose to return `Option` instead of `Result`:
-///
-/// - on call sites of this method, it is often already known what directions are or are not
-///   supported: having this method return error that describes conditions on requested `Direction`
-///   is redundant information
-/// - at the call sites it is also usually already known what positions are on or off board so
-///   having this method return errors describing these conditions is also redundant information
-///
-/// API is "cleaner" without cluttering it with unimportant error variants.
-///
-/// For more precise testing, internally, we still want to have these error variants.
-///
-/// In conclusion: `TessellationError` exists for internal, testing purposes, and remains private by
-/// design.
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum TessellationError {
-    CoordinateOverflow(usize, usize, Direction),
-    OffBoard(usize, usize, Direction),
-    IllegalDirection(Tessellation, Direction),
-    InvalidDirectionForTile(Tessellation, Direction, usize, usize),
-}
-
-impl Error for TessellationError {}
-
-impl Display for TessellationError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::CoordinateOverflow(x, y, d) => {
-                write!(f, "CoordinateOverflow x:{} y:{}, d:{:?}", x, y, d)
-            }
-            Self::IllegalDirection(v, d) => {
-                write!(f, "IllegalDirection {:?} {:?}", v, d)
-            }
-            Self::OffBoard(x, y, d) => {
-                write!(f, "OffBoard x:{} y:{}, d:{:?}", x, y, d)
-            }
-            Self::InvalidDirectionForTile(v, d, x, y) => {
-                write!(f, "InvalidDirectionForTile {:?} {:?} {} {}", v, d, x, y)
-            }
-        }
-    }
-}
-
-fn validate_and_apply_delta(
-    x: usize, y: usize, to: Direction, dx: i8, dy: i8, width: usize, height: usize,
-) -> Result<(usize, usize), TessellationError> {
-    if x >= width || y >= height {
-        return Err(TessellationError::OffBoard(x, y, to));
-    }
-
-    let mut new_x = x;
-    let mut new_y = y;
-
-    if dx == 1 {
-        if x == usize::MAX {
-            return Err(TessellationError::CoordinateOverflow(x, y, to));
-        } else if x >= width {
-            return Err(TessellationError::OffBoard(x, y, to));
-        }
-        new_x += 1;
-    } else if dx == -1 {
-        if x == 0 {
-            return Err(TessellationError::OffBoard(x, y, to));
-        }
-        new_x -= 1;
-    }
-
-    if dy == 1 {
-        if y == usize::MAX {
-            return Err(TessellationError::CoordinateOverflow(x, y, to));
-        } else if y >= height {
-            return Err(TessellationError::OffBoard(x, y, to));
-        }
-        new_y += 1;
-    } else if dy == -1 {
-        if y == 0 {
-            return Err(TessellationError::OffBoard(x, y, to));
-        }
-        new_y -= 1;
-    }
-
-    if new_x >= width || new_y >= height {
-        Err(TessellationError::OffBoard(x, y, to))
-    } else {
-        Ok((new_x, new_y))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,19 +266,7 @@ mod tests {
     const WIDTH: usize = 5;
     const HEIGHT: usize = 5;
 
-    /// Every [Direction], in the order the expectation rows below use.
-    const ALL_DIRECTIONS: [Direction; Direction::COUNT] = [
-        Direction::Up,
-        Direction::NorthEast,
-        Direction::Right,
-        Direction::SouthEast,
-        Direction::Down,
-        Direction::SouthWest,
-        Direction::Left,
-        Direction::NorthWest,
-    ];
-
-    /// `(x, y, tile shape, neighbor in each of [ALL_DIRECTIONS])`
+    /// `(x, y, tile shape, neighbor)` in each of [Direction::ALL]
     type PositionExpectation =
         (usize, usize, TileShape, [Option<(usize, usize)>; Direction::COUNT]);
 
@@ -415,7 +313,7 @@ mod tests {
                     y
                 );
 
-                for (direction, expected) in ALL_DIRECTIONS.into_iter().zip(neighbors) {
+                for (direction, expected) in Direction::ALL.into_iter().zip(neighbors) {
                     assert_eq!(
                         tessellation.neighbor(x, y, direction, WIDTH, HEIGHT),
                         expected,
@@ -470,7 +368,7 @@ mod tests {
         for (tessellation, positions) in EXPECTATIONS {
             for (x, y, _, neighbors) in positions {
                 let expected = DirectionsSet::from_iter(
-                    ALL_DIRECTIONS
+                    Direction::ALL
                         .into_iter()
                         .zip(neighbors)
                         .filter_map(|(direction, neighbor)| neighbor.map(|_| direction)),
@@ -563,7 +461,7 @@ mod tests {
                         y
                     );
 
-                    for direction in ALL_DIRECTIONS {
+                    for direction in Direction::ALL {
                         assert_eq!(
                             tessellation.neighbor(x, y, direction, WIDTH, HEIGHT),
                             (module.neighbor_checked)(x, y, direction, WIDTH, HEIGHT).ok(),
@@ -597,7 +495,7 @@ mod tests {
                 for x in 0..WIDTH {
                     // Illegal directions yield `None` and are skipped, so this covers every
                     // position/direction pair the tessellation actually admits.
-                    for direction in ALL_DIRECTIONS {
+                    for direction in Direction::ALL {
                         let Some((neighbor_x, neighbor_y)) =
                             tessellation.neighbor(x, y, direction, WIDTH, HEIGHT)
                         else {
@@ -661,7 +559,7 @@ mod tests {
                     .is_none()
             );
 
-            for direction in ALL_DIRECTIONS {
+            for direction in Direction::ALL {
                 assert!(
                     tessellation
                         .neighbor(WIDTH, 0, direction, WIDTH, HEIGHT)

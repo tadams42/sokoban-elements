@@ -6,38 +6,6 @@ use peginator::ParseError;
 use super::Step;
 use crate::Tessellation;
 
-/// [`std::Error`](std::error::Error) when editing [SavedGame](crate::SavedGame).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SavedGameEditError {
-    InvalidStepDirection {
-        input:        Step,
-        tessellation: Tessellation,
-        position:     usize,
-    },
-}
-
-impl Display for SavedGameEditError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::InvalidStepDirection {
-                input,
-                tessellation,
-                position,
-            } => {
-                write!(
-                    f,
-                    "pusher Step at {} with direction {:?} is invalid in context of {:?} game tessellation",
-                    position,
-                    input.direction(),
-                    tessellation
-                )
-            }
-        }
-    }
-}
-
-impl Error for SavedGameEditError {}
-
 /// Variants of [SavedGameSyntaxError].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum SavedGameSyntaxErrorKind {
@@ -46,6 +14,11 @@ pub enum SavedGameSyntaxErrorKind {
     InvalidStepCharacter {
         input:        char,
         tessellation: Tessellation,
+    },
+    InvalidStepDirection {
+        input:        Step,
+        tessellation: Tessellation,
+        position:     usize,
     },
 }
 
@@ -126,6 +99,20 @@ impl Display for SavedGameSyntaxError {
                     f,
                     "{:?} tessellation doesn't recognize '{}' as valid SavedGame step character",
                     tessellation, input
+                )
+            }
+
+            SavedGameSyntaxErrorKind::InvalidStepDirection {
+                input,
+                tessellation,
+                position,
+            } => {
+                write!(
+                    f,
+                    "pusher Step at {} with direction {:?} is invalid in context of {:?} game tessellation",
+                    position,
+                    input.direction(),
+                    tessellation
                 )
             }
         }

@@ -1,8 +1,5 @@
 //! [Octoban](crate::Tessellation::Octoban) geometry: the raw coordinate maps that
-//! [Tessellation](crate::Tessellation) dispatches to, one `match self` arm per method.
-//!
-//! One of three modules named `octoban.rs`. The other two are `src/game_board/octoban.rs` (board
-//! text) and `src/saved_game/octoban.rs` (move characters).
+//! [Tessellation](crate::Tessellation) dispatches to
 
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
 use crate::game_board::BoardTransform;

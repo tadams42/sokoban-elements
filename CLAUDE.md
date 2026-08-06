@@ -87,123 +87,97 @@ vanish (see `build.rs`).
 
 ## Architecture
 
-### Flat public API over private modules
+Both crates in the workspace are library-only. There is deliberately no `src/main.rs` and no
+`src/bin/` in either, and neither `Cargo.toml` declares a `[[bin]]`. Cargo auto-discovers either
+path, so adding one silently adds a binary target to every build and test run — don't, unless a
+binary is genuinely wanted.
+
+Crates organize code into private modules with flat public API.
 
 Every module in `src/lib.rs` is private; the public surface is a flat set of re-exports. Inside the
-crate, refer to types as `crate::TileKind`, never by module path. Doc examples use `use
-sokoban_elements::*;`. A new public type must be added to the `pub use` list in `src/lib.rs` or it
-is unnameable by callers.
+crate, refer to types as `crate::TileKind`, never by module path. Doc examples use
+`use sokoban_elements::*;`. A new public type must be added to the `pub use` list in `src/lib.rs` or
+it is unnameable by callers.
 
-Because that list is the entire public surface, **moving a type between modules is not a public API
-change** — which is why the file layout gets reorganized freely. Two groupings are worth knowing:
+Because that list is the entire public surface,
+**moving a type between modules is not a public API change** - which is why the file layout gets
+reorganized freely.
 
-- `GameBoard` itself is in `src/game_board.rs`, but a good part of its impl is in siblings:
-  `index.rs` (the `Index`/`IndexMut` impls), `iterator.rs` (`GameBoardIter` and `IntoIterator for
-  &GameBoard`), plus `edges.rs`, `errors.rs`, `transform.rs` and the parser family described below.
-  Neither of the first two varies by tessellation.
-- `src/piece.rs` holds the four ID newtypes *and* the three piece structs `Pusher` / `Boxbox` /
-  `Goal` — see `### ID newtypes and piece structs` below.
+Submodules usually group around single "main" type. For example, module `game_board` declares
+type `GameBoard` and uses many sub-modules in `game_board/` as helpers to implement "main" type
+`GameBoard`. Similarly:
 
-Both crates in the workspace are library-only, and `sokoban-elements`' only targets are the lib and
-`build.rs`. There is deliberately no `src/main.rs` and no `src/bin/` in either, and neither
-`Cargo.toml` declares a `[[bin]]`. Cargo auto-discovers either path, so adding one silently adds a
-binary target to every build and test run — don't, unless a binary is genuinely wanted.
+- module `saved_game` implements `SavedGame` with helpers in `saved_game/`
+- module `piece` implements types describing game pieces: `BoxID`, `GoalID`, `PusherID`, `Boxbox`,
+  `Goal` and `Pusher`
+- module `sokoban_plus` implements `SokobanPlus` and `PlusID`
+- etc...
 
-### Four game tessellations, three different dispatch patterns
+## Tessellation dispatch
 
-`Tessellation` is `Sokoban | Hexoban | Trioban | Octoban`, and nearly every text operation varies by
-tessellation. The three subsystems dispatch differently — match the local pattern rather than
-unifying them:
+Most behavior is specialized by context of game board tessellation. For simplicity and API
+ergonomics, no traits and no generics are used to implement this.
 
-- **`src/game_board/`** — traits with default method bodies (`BoardParser`, `BoardPrinter`,
-  `BoardResizer`, all in `src/game_board/parser.rs`) plus four unit-struct implementors in
-  `src/game_board/<tessellation>.rs`. `game_board/sokoban.rs`, `game_board/trioban.rs` and
-  `game_board/octoban.rs` are stubs: they inherit every default and declare nothing but
-  `BoardResizer`'s `const TESSELLATION`. Only `game_board/hexoban.rs` overrides (and is ~2000 lines,
-  because hex boards are stored in a dense "internal" form and converted to/from the printed
-  "external" form via `HexobanHelper::convert_to_internal` / `convert_to_external`). Shared
-  behavior therefore belongs in a trait default in `parser.rs`; Hexoban usually needs a matching
-  override. Each of the four files says this in its own `//!` header.
+Instead, behavior is dispatched by `match self.tessellation` from parent type into one of
+submodules that implement tessellation specific behavior. For example, `Tessellation` and
+`SavedGame` do this.
 
-  **Always name the directory when naming one of these files.** Three modules are called
-  `hexoban.rs` — under `src/tessellation/`, `src/game_board/` and `src/saved_game/` — and so on for
-  the other three. A bare `hexoban.rs` is ambiguous, `cargo test hexoban` matches all three, and
-  each file's `//!` header opens by naming which of the three it is.
-- **`src/saved_game/`** — plain structs with inherent associated functions
-  (`<Tessellation>MovesParser::direction_to_char` / `char_to_direction`), dispatched by an explicit
-  `match tessellation` in `src/saved_game/parser.rs`. No trait involved. `replay.rs` is tessellation-
-  agnostic instead: it reaches geometry only through `Point2D::neighbor()`, so it needs no arm per
-  tessellation.
-- **`src/tessellation/`** — the geometry itself, in four private sibling modules
-  (`sokoban.rs`, `hexoban.rs`, `trioban.rs`, `octoban.rs`), each exposing the same four items:
-  `KNOWN_DIRECTIONS`, `TILE_SHAPES`, `tile_shape_from_pos()` and `neighbor_checked()`.
-  `Tessellation` reaches them via four separate `match self` blocks in its own inherent methods
-  (`known_directions`, `tile_shapes`, `tile_shape_from_pos`, `neighbor`). Note the two
-  `tile_shape_from_pos()` arities: Sokoban and Hexoban take no arguments (one shape everywhere),
-  Trioban and Octoban take `(x, y)`.
+`GameBoard` requires more complex implementation, and some of that behavior is shared between
+tessellations. The parent type (`GameBoard`) stil dispatches by `match self.tessellation`, but into
+separate types that actually implement some internal traits (`BoardParser`, `BoardPrinter`,
+`BoardResizer`) in `parser.rs`. `Hexoban` needs a lot of overrides but other tessellations just use
+default implementation from traits in `parser.rs`.
 
-`GameBoard` and `SavedGame` themselves each `match self.tessellation` to pick an implementor, so
-adding a tessellation means touching every such match — but **those matches announce themselves**.
-`Tessellation` is a plain same-crate enum with no `#[non_exhaustive]`, and no `match` on it anywhere
-in either crate has a `_` arm, so a fifth variant is `error[E0004]` at every one of them and `cargo
-chk` prints the full list. Don't go hunting for them by hand. The two places the compiler stays silent
-each carry a `//` comment saying so: the three `ALL_TESSELLATIONS: [Tessellation; 4]` copies
-(`grep -rn 'ALL_TESSELLATIONS: \[' crates/`), and the `SokWriter::variant_name()` /
-`SokReader::parse_tessellation_str()` pair, where only the writer matches on the variant itself so
-the crate can end up writing a name it refuses to read back. The third silent one is miswiring, per
-the next paragraph — an arm compiles whichever module it points at.
+Don't try unifying these different dispatch systems - match the local pattern.
 
-**The `Tessellation` match arms are easy to miswire.** All four arms of a block are the same shape,
-the module names echo the variant names, and getting two arms crossed compiles cleanly. "fix:
-`Tessellation` dispatched `Sokoban` and `Hexoban` to each other's module" fixed exactly that:
-`Sokoban` and `Hexoban` had been swapped in `tile_shape_from_pos()` and `neighbor()`, so a Sokoban
-board ran hexoban geometry and `Direction::Up` — absent from hexoban's `KNOWN_DIRECTIONS` — returned
-`None` from every position. Only two of the six possible pairwise swaps compile at all; the other
-four are caught by the arity difference above. Both compiling swaps (`Sokoban`/`Hexoban` and
-`Trioban`/`Octoban`) are now caught by `tessellation::tests`, which is also the only coverage of the
-dispatch itself — the tests in the four submodules call `neighbor_checked()` directly and never go
-through `Tessellation`.
+If new `Tessellation` is ever added, all these matches will become visible at compile time. That's
+why `Tessellation` is a plain same-crate enum with no `#[non_exhaustive]`. Be careful not to add `_`
+arm to any such match by `Tessellation` so that we remain (compile time) safe in this regard.
 
-`BoardResizer::TESSELLATION` is a second arm of the same family: each implementor names its own
-variant in one line, and naming the wrong one compiles and silently applies another tiling's
-padding rule. All four are pinned by
-`game_board::tests::test_resizing::resizer_implementors_identify_their_tessellation`.
+The one problematic spot that **WILL NOT** announce itself at compile time is
+`SokWriter::variant_name()` / `SokReader::parse_tessellation_str()` pair. Writer matches by the
+`Tessellation` variant, so any new one will have to be added there and this will be visible at
+compile time. Reader on the other hand, matches the text and returns an error if that text can't be
+assigned to one of `Tessellation` variants. When new variant is added, writer might emit the string
+that reader doesn't recognize. This will become visible only at runtime - as an error returned by
+reader claiming it doesn't recognize tessellation that had just been added as supported one.
 
-### GameBoard data model and its invariant
+Another silent danger is miswiring. `match self.tessellation` arm will compile even if we resolve it
+with wrong implementor. In example below, implementors for `Sokoban` and `Hexoban` had been
+switched.
 
-`ParsedBoard = Vec<Vec<TileKind>>`, row-major: outer `Vec` is rows (y), inner is columns (x). Origin
-`(0, 0)` is top-left, Y grows downward.
+```rust
+match self.tessellation {
+    Tessellation::Sokoban => &hexoban_board::do_something(),
+    Tessellation::Trioban => &trioban_board::do_something(),
+    Tessellation::Octoban => &octoban_board::do_something(),
+    Tessellation::Hexoban => &sokoban_board::do_something(),
+}
+```
 
-**Rows are always width-normalized** — every row has exactly `width()` tiles, with short parsed rows
-padded using `TileKind::Floor`. This is load-bearing, not incidental:
+That example compiles just fine, but it produces incorrect behavior. At least some tests should
+fail, but nothing at compile time will announce this.
 
-- `BoardResizer` methods call `assert_width_normalized(body)` (`src/game_board/parser.rs`), and they
-  are reachable from the public resizing methods (`add_rows()` / `remove_columns()` / `trim()` and
-  friends). Rigid mirroring and rotation instead go through `src/game_board/transform.rs`.
-- `Index<usize>` (linear `y * width + x`) relies on it *silently*: `pos % width` is always in range,
-  so on ragged data the only bounds check is the row lookup, and an out-of-range column returns the
-  **wrong tile** instead of panicking.
+## GameBoard
 
-**A board with no columns is the empty board** — `width() == 0` if and only if `height() == 0`.
-Width-normalization alone does not give this: N rows of length 0 *are* all equal length, so the
-`assert_width_normalized` checks hold vacuously while every `Index` access panics and `iter()`
-yields nothing. Both clauses together are what make indexing and iteration well defined.
+1. board data is always width-normalized
+2. board with no columns and or no rows is empty
 
-Enforcement is a funnel at the `GameBoard` boundary, not in the resizer primitives: private
-`GameBoard::normalize_dimensions()` (wrapping `normalize_dimensions` in `parser.rs`) is called by
+Enforcement is in `GameBoard`, not in the submodule helpers. Private
+`GameBoard::normalize_dimensions()` (wrapping `normalize_dimensions()` in `parser.rs`) is called by
 `parsed()`, `parsed_from_tiles()` and by every mutator — `grow()`, `add_rows()`, `remove_rows()`,
-`add_columns()`, `remove_columns()`, `trim()`, `mirror()`, `rotate()`, `enclose()`. **A new
-`&mut self` method must call it**; that is the one way this leaks, and it leaks silently. The
-primitives themselves are left free to produce zero-length rows in intermediate states, since
+`add_columns()`, `remove_columns()`, `trim()`, `mirror()`, `rotate()`, `enclose()`. **A new `&mut
+self` method must call it**; that is the one way this leaks, and it leaks silently. The primitives
+themselves are left free to produce zero-length rows in intermediate states, since
 `normalize_dimensions()` cleans up after the whole call. (`new()` is the one constructor that does
 not call it — it hand-rolls the same collapse, returning empty data whenever either dimension is
 zero.)
 
-Do not confuse it with public `GameBoard::normalize()`, which is a different and *destructive*
-operation: it runs a `StaticBoardAnalysis`, replaces every non-playable tile with floor,
-reconstructs missing walls around the play area, and crops to the bounding box of what it kept —
-playable area **union** significant walls. That one is a board-content rewrite a caller asks for, not
-an invariant fixup.
+Do not confuse `normalize_dimensions()` with public `GameBoard::normalize()`, which is a different
+and *destructive* operation: it runs a `StaticBoardAnalysis`, replaces every non-playable tile with
+floor, reconstructs missing walls around the play area, and crops to the bounding box of what it
+kept — playable area **union** significant walls. That one is a board-content rewrite a caller asks
+for, not an invariant fixup.
 
 The union is load-bearing, and getting it wrong was a real bug: the flooring loop retains
 `playable_area ∪ significant_walls` while the crop used `bounds(significant_walls)` alone, so a
@@ -217,48 +191,18 @@ wall — was deleted four lines after being retained. Two consequences to keep i
   returns early and leaves the board alone. Before the fix, the flooring loop wiped every tile and
   the crop's `min_x().unwrap_or(0)` fallback collapsed the result to a 1x1 floor board.
 
-### Editing is one edge at a time
+`GameBoard` supports resizing, mirroring and rotation. Detailed resizing behavior is documented in
+documents for `GameBoard` type (`crates/sokoban-elements/src/game_board.rs.md`). Implementation
+details and theory for mirroring and rotation are in
+`crates/sokoban-elements/doc/dev-notes/board-geometry-and-transformations.md`.
 
-There is deliberately no `resize(cols_left, cols_right, rows_top, rows_bottom)`. It existed and was
-removed: with four edges changing in one call, the result depended on the order the four loops
-happened to run in, and some orders collapsed the board to empty while others didn't. The four
-`add_*`/`remove_*` methods take a `HorizontalEdge` (`Top`/`Bottom`, for rows) or a `VerticalEdge`
-(`Left`/`Right`, for columns) plus a `usize` count and return the `usize` they actually applied, so
-sequencing is the caller's to choose. Three consequences worth knowing:
-
-- **Removals saturate.** `remove_rows(Top, 42)` on a 11-row board removes 11, it is not an error.
-  Removing every column removes the rows with it, per the invariant above.
-- **A Top or Left edit can change the *perpendicular* dimension.** Only Top and Left shift existing
-  content, so only they can break tile geometry, and the fix is one padding line across the other
-  axis: `add_rows(Top, 1)` on a Trioban or Octoban board also adds a left column, and
-  `add_columns(Left, 1)` also adds a top row. Hexoban needs it on odd Top counts when the retained
-  board spans both row parities. Even counts need nothing, so one batched call differs from N
-  single-line calls — that is deliberate. Bottom and Right never pad. Commit "feat!: add GameBoard
-  rotation and rigid mirroring" introduced all of this;
-  `doc/dev-notes/board-geometry-and-transformations.md` §6 and §7 are the reference. - **An emptied
-  board cannot be grown back one edge at a time.** Because `normalize_dimensions()` runs at the end
-  of *each* call, `add_rows` on an empty board produces zero-length rows that are immediately
-  collapsed away, and `add_columns` has no rows to add to.
-
-`grow(width: NonZeroU16, height: NonZeroU16)` is the way back from the empty board, and one of the
-two resizing methods that are not per-edge. It takes each axis to `max(current, wanted)`, so it never
-shrinks and a call asking for less than the current size on both axes is a no-op. Because it only
-ever extends Bottom and Right — dimension-local in every tessellation, per
-`doc/dev-notes/board-geometry-and-transformations.md` §6 — it needs no `match self.tessellation`
-and adds no perpendicular padding line, so existing tiles keep their `(x, y)`. Its primitive is the
-free `grown()` in `parser.rs`, next to `normalize_dimensions()`, not a `BoardResizer` method: a
-four-arm match for a tessellation-independent operation is exactly the miswire surface `mirror()`
-and `rotate()` avoid. The `usize::MAX` saturation the arguments suggest is unreachable —
-`NonZeroU16` caps a request at 65535 and `usize: From<u16>` is guaranteed — so the only saturation
-in play is the one `Size2D::size()` already does on `width * height`.
-
-`enclose()` is the other non-per-edge one, and it is where "is this board closed?" is answered.
-`StaticBoardAnalysis::flood_fill()` stops at walls **and at the board edge**, so the play area is
-always confined by the two together; a board is closed exactly when the edge is doing none of that
-work, which is what the new `StaticBoardAnalysis::is_playable_area_confined()` reports. So enclosing
-needs no inward wall reconstruction — every on-board position beside the play area and not in it is
-already a wall, because that is why the flood stopped there. `enclose()` therefore only has to make
-room: grow one line on each edge the play area's bounding box touches, then turn every
+`grow()` and `enclose()` are the non-per-edge edits. `enclose()` is where "is this board closed?" is
+answered. `StaticBoardAnalysis::flood_fill()` stops at walls **and at the board edge**, so the play
+area is always confined by the two together; a board is closed exactly when the edge is doing none
+of that work, which is what the new `StaticBoardAnalysis::is_playable_area_confined()` reports. So
+enclosing needs no inward wall reconstruction — every on-board position beside the play area and not
+in it is already a wall, because that is why the flood stopped there. `enclose()` therefore only has
+to make room: grow one line on each edge the play area's bounding box touches, then turn every
 `is_empty_floor()` tile on the resulting outer edge into a wall. Three things that are deliberate:
 
 - **The growth order is fixed: Bottom, Right, Top, Left.** Only Top and Left shift content and may
@@ -272,14 +216,7 @@ room: grow one line on each edge the play area's bounding box touches, then turn
   is outside the play area so the puzzle is unchanged, and an already-closed board returns early, so
   `enclose()` is idempotent.
 
-`GameBoard` supports `Index`/`IndexMut` for `(x, y)`, for `Point2D` and for linear `usize` — all six
-impls in `src/game_board/index.rs` — and `iter()` / `for .. in &board` yielding row-major
-`((x, y), TileKind)` pairs. Tiles are returned by copy (`TileKind` is `Copy`).
-
-Note `TileShape` is *not* stored per tile — it is derived from position by
-`Tessellation::tile_shape_from_pos(x, y)`.
-
-### The manyban-engine crate
+## The manyban-engine crate
 
 **Paths in this subsection and the two that follow it are relative to `crates/manyban-engine/`.**
 
@@ -287,13 +224,13 @@ The engine holds everything that asks a question about *playing* a board rather 
 written on one. Its public surface is a flat `pub use` list over private modules, exactly like
 `sokoban-elements`, and it consists of five things:
 
-| type | module | what it owns |
-| ---- | ------ | ------------ |
-| `SavedGameUtilities` | `src/saved_game_utilities.rs` | `metrics`, `is_solution`, `is_replayable`, `converted_to_forward`, plus `SavedGameMetrics` and the `SavedGameConversionError` family |
-| `GameBoardUtilities` | `src/game_board_utilities.rs` | `is_playable`, `starting_boxes_and_goals`, plus `GameBoardIsPlayable` |
-| `SokobanPlusUtilities` | `src/sokoban_plus_utilities.rs` | `reversed`, `is_playable`, plus `SokobanPlusIsPlayable` |
-| `PathUtilities` | `src/path_utilities.rs` | `pusher_path`, `pusher_reachable_area`, and the private `is_pusher_obstacle` they share |
-| `ZobristHasher` | `src/zobrist_hasher.rs` | incremental game-state hashing |
+| type                   | module                          | what it owns                                                                                                                         |
+| ---------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `SavedGameUtilities`   | `src/saved_game_utilities.rs`   | `metrics`, `is_solution`, `is_replayable`, `converted_to_forward`, plus `SavedGameMetrics` and the `SavedGameConversionError` family |
+| `GameBoardUtilities`   | `src/game_board_utilities.rs`   | `is_playable`, `starting_boxes_and_goals`, plus `GameBoardIsPlayable`                                                                |
+| `SokobanPlusUtilities` | `src/sokoban_plus_utilities.rs` | `reversed`, `is_playable`, plus `SokobanPlusIsPlayable`                                                                              |
+| `PathUtilities`        | `src/path_utilities.rs`         | `pusher_path`, `pusher_reachable_area`, and the private `is_pusher_obstacle` they share                                              |
+| `ZobristHasher`        | `src/zobrist_hasher.rs`         | incremental game-state hashing                                                                                                       |
 
 The four `*Utilities` types are **namespaces, not values** — unit structs holding associated
 functions, because a cross-crate inherent `impl` on `SavedGame` is `E0116`. Each takes what it acts
@@ -302,15 +239,17 @@ or a constructor to one; an extension trait is the alternative if method syntax 
 the trade. `ZobristHasher` is not one of them — it is an ordinary stateful type that happens to live
 here, so don't fold it into `GameBoardUtilities`.
 
-What the engine needed from `sokoban-elements` to be possible at all, all of it additive:
+Engine relies on `sokoban-elements` and it's static board analysis capabilities:
 `SavedGame::moves_count()`/`pushes_count()`, `SokobanPlus::box_plus_ids()`/`goal_plus_ids()`,
 `StaticBoardAnalysis::size()`/`tessellation()`, and `flood_path()` plus
-`build_box()`/`build_goal()`/`build_pusher()` promoted to `pub`. Adding another such accessor is the
-normal way to unblock engine work — the thing that is *not* available is calling the engine from
+`build_box()`/`build_goal()`/`build_pusher()`. Adding another such accessor is the normal way to
+unblock engine work — the thing that is *not* available is calling the engine from
 `sokoban-elements`.
 
-`StaticBoardAnalysis` itself stays in `sokoban-elements`: `GameBoard::normalize()`, `enclose()`,
-`pushers()`, `boxes()` and `goals()` all depend on it. Only the pusher-walking half left.
+`StaticBoardAnalysis` itself stays in `sokoban-elements` and it fits perfectly into scope of that
+crate: it doesn't deal with pusher movement. Even searching for pusher paths is "static" in a sense
+that it searches through single "static" board state (simple BFS) and not through series of many
+board states like a game engine should.
 
 ### The one place a board and a saved game meet
 
@@ -440,23 +379,6 @@ answers questions about geometry and occupancy, never about the rules of the sol
 rule-breaking snapshot still parses, replays, and round trips. The conversion is the only place that
 notices, and it reports rather than enforces.
 
-### Text formats and generated PEG parsers
-
-Run-length encoding (`Rle`) is a preprocessing step shared by board and saved-game parsing. Both RLE
-and saved-game syntax are PEG grammars parsed with `peginator`.
-
-`src/rle/grammar.rs` and `src/saved_game/grammar.rs` are **generated — never edit them by hand**.
-Edit the corresponding `grammar.peg` and regenerate; the exact commands (including the railroad-
-diagram SVG for the docs) are recorded at the top of `src/rle/parser.rs` and
-`src/saved_game/parser.rs`. They are run from the directory *above* the crate root.
-
-### Error type convention
-
-Each fallible subsystem pairs a public `XxxErrorKind` enum with a `XxxError(Box<ErrorPayload>)`
-newtype exposing `kind()`, a hand-written `Display`, and `Error::source`. The `Box` keeps the error
-small in `Result`. Follow this shape for new errors rather than deriving from a helper crate — there
-is no `thiserror`/`anyhow` dependency.
-
 ### Playability is a report, not an error
 
 Both live in `manyban-engine` now: `GameBoardUtilities::is_playable(&board) -> GameBoardIsPlayable`
@@ -485,7 +407,24 @@ Two traps:
 
 Neither struct is `#[non_exhaustive]`, so adding a flag is a breaking change.
 
-### ID newtypes and piece structs
+## Text formats and generated PEG parsers
+
+Run-length encoding (`Rle`) is a preprocessing step shared by board and saved-game parsing. Both RLE
+and saved-game syntax are PEG grammars parsed with `peginator`.
+
+`src/rle/grammar.rs` and `src/saved_game/grammar.rs` are **generated — never edit them by hand**.
+Edit the corresponding `grammar.peg` and regenerate; the exact commands (including the railroad-
+diagram SVG for the docs) are recorded at the top of `src/rle/parser.rs` and
+`src/saved_game/parser.rs`. They are run from the directory *above* the crate root.
+
+## Error type convention
+
+Each fallible subsystem pairs a public `XxxErrorKind` enum with a `XxxError(Box<ErrorPayload>)`
+newtype exposing `kind()`, a hand-written `Display`, and `Error::source`. The `Box` keeps the error
+small in `Result`. Follow this shape for new errors rather than deriving from a helper crate — there
+is no `thiserror`/`anyhow` dependency.
+
+## ID newtypes and piece structs
 
 `BoxID`, `GoalID`, `PusherID` and `PlusID` are bounded newtypes, all four in `src/piece.rs`. Their
 trait impls are generated by three local `macro_rules!` — `implement_piece_id_construct_from_int!`
@@ -510,7 +449,7 @@ engine has to apply to the reversed arrangement. It was called `pieces()` until 
 rename `GameBoard::pieces()` to `starting_boxes_and_goals()`"; the old name read as the aggregate of
 the other three and so implied pushers, which it has never returned.
 
-### Optional `serde` and `json` features
+## Optional `serde` and `json` features
 
 Both off by default: `serde = ["dep:serde"]` and `json = ["dep:serde_json", "serde"]`. They are
 separate so that `serde` alone drags in no JSON parser — it stays usable for the compact formats
@@ -573,7 +512,7 @@ comment block above the `mod` list in `src/lib.rs`, with the placement half in `
 Board text is full of `#`, and edition 2024 reserves `"#` inside raw strings — JSON fixtures
 containing boards need `r##"..."##`, not `r#"..."#`.
 
-### Doc assets via build.rs
+## Doc assets via build.rs
 
 `build.rs` copies `doc/img` and `doc/puzzles` into `<target>/doc/static.files/sokoban-elements/`, so doc
 comments can link them as `../static.files/sokoban-elements/img/foo.png`. The directory is the package
@@ -587,7 +526,7 @@ Neither `README.md` nor `src/lib.rs.md` references an image, so this applies onl
 Note `RUSTDOCFLAGS="-D warnings" cargo doc` does **not** catch a broken asset link — rustdoc checks
 intra-doc links, not image paths — so check new links by opening the page.
 
-### Ignored directories
+## Ignored directories
 
 `scratchpad/` is used for temporary scripts, notes, experiments and similar. It is not
 used by any part of codebase and can be safely ignored by any codebase analysis.
@@ -596,10 +535,11 @@ used by any part of codebase and can be safely ignored by any codebase analysis.
 
 ### Lints shape the code
 
-`src/lib.rs` warns on `clippy::panic`, `unwrap_used`, `unwrap_in_result`, `expect_used`,
-`as_conversions`, `default_numeric_fallback`, `cast_*`, and more. Lint attributes are per-crate and
-do **not** propagate across the workspace, so `crates/manyban-engine/src/lib.rs` carries its own copy
-of the same block — a change to one has to be mirrored in the other. Consequences in practice:
+Lints are configured in `Cargo.toml` for the whole workspace and each crate can decide to either use
+those rules or completely override them - in their own `Cargo.toml`. At this point in time, both
+crate use global, workspace-wide lints configuration which  warns on `clippy::panic`, `unwrap_used`,
+`unwrap_in_result`, `expect_used`, `as_conversions`, `default_numeric_fallback`, `cast_*`, and more.
+Consequences in practice:
 
 - No bare `panic!` / `.unwrap()` / `.expect()` in library code. Prefer `unwrap_or_else`, `ok_or`,
   `checked_*`. Where panicking is genuinely the contract (e.g. `Index` impls), annotate the method
@@ -607,7 +547,7 @@ of the same block — a change to one has to be mirrored in the other. Consequen
 - Bind numeric literals with an explicit type (`let position: usize = 4;`) instead of relying on
   integer fallback.
 - Use `usize::from` / `TryFrom` instead of `as`.
-- `.clippy.toml` permits `unwrap`/`expect` in tests, so tests need no ceremony.
+- `.clippy.toml` permits `unwrap`/`expect` in tests, so tests need no ceremony
 
 Baseline is **zero** warnings, under every feature combination (verified for no-features,
 `--features serde`, `--features json` and `--all-features`, each with `--all-targets`). Treat any

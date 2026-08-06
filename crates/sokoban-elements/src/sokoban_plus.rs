@@ -1,13 +1,16 @@
-use std::error::Error;
-use std::fmt::{Display, Formatter};
-use std::num::ParseIntError;
+mod errors;
+mod plus_id;
+
 use std::str::FromStr;
 
 use ahash::AHashMap;
+use errors::SokobanPlusInputKind;
+pub use errors::{SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind};
 use itertools::Itertools;
+pub use plus_id::PlusID;
 use regex::Regex;
 
-use crate::{BoxID, GoalID, PlusID};
+use crate::{BoxID, GoalID};
 
 /// Data for `Sokoban+` variant of game rules.
 ///
@@ -20,7 +23,7 @@ use crate::{BoxID, GoalID, PlusID};
 /// of "tag".
 ///
 /// Game objective then becomes the following: board is considered solved only when each box is
-/// paired with goal having "tag" equal to tag of that box.
+/// paired with goal and paired box and goal have the same `Sokoban+ ID`.
 ///
 /// For example, any goal tagged with `Sokoban+ ID` of `9` must be paired with any box also tagged
 /// as `9`.
@@ -52,13 +55,11 @@ use crate::{BoxID, GoalID, PlusID};
 /// - [parsing Sokoban+ IDs](SokobanPlus::parsed()) from strings
 /// - editing [PlusID](crate::PlusID) of individual game pieces directly
 /// - exporting `boxorder` and `goalorder` back into strings
-///
-/// Individual `Sokoban+ ID` is implemented by [PlusID].
+/// - exporting `boxorder` and `goalorder` as sequences of `Option<PlusID>`
 ///
 /// `SokobanPlus` assignments are keyed to [BoxID] and [GoalID], which are reassigned by scanning
 /// the board after editing. Mirroring, rotating, resizing, or trimming a board can therefore
-/// silently invalidate its Sokoban+ data. Finish editing the board before assigning tags. See
-/// [GameBoard editing](crate::GameBoard#editing-game-boards).
+/// silently invalidate its Sokoban+ data.
 ///
 /// # Examples
 ///
@@ -113,7 +114,7 @@ use crate::{BoxID, GoalID, PlusID};
 ///
 /// That is what a consumer in another language gets for free. Deserializing the array yields
 /// `Option<Sokoban+ ID>` per piece directly, while the text would leave every such client
-/// reimplementing this crate's marker rules - which is precisely where the bugs were.
+/// reimplementing this crate's marker rules - which is fragile.
 ///
 /// Both fields may be omitted, trailing `null`s are never written, and unknown fields are rejected.
 /// Deserialization goes through [set_box_plus_id()](SokobanPlus::set_box_plus_id()) /
@@ -274,22 +275,22 @@ impl SokobanPlus {
             for (idx, plus_id) in data.iter().enumerate() {
                 if input_kind == SokobanPlusInputKind::Boxorder {
                     let box_id = BoxID::try_from(idx).map_err(|_| {
-                        SokobanPlusSyntaxError(Box::new(ErrorPayload {
-                            kind: SokobanPlusSyntaxErrorKind::TooManyPlusIDs,
+                        SokobanPlusSyntaxError::new(
+                            0,
                             input_kind,
-                            pos: 0,
-                            source: None,
-                        }))
+                            SokobanPlusSyntaxErrorKind::TooManyPlusIDs,
+                            None,
+                        )
                     })?;
                     retv.set_box_plus_id(box_id, *plus_id);
                 } else {
                     let goal_id = GoalID::try_from(idx).map_err(|_| {
-                        SokobanPlusSyntaxError(Box::new(ErrorPayload {
-                            kind: SokobanPlusSyntaxErrorKind::TooManyPlusIDs,
+                        SokobanPlusSyntaxError::new(
+                            0,
                             input_kind,
-                            pos: 0,
-                            source: None,
-                        }))
+                            SokobanPlusSyntaxErrorKind::TooManyPlusIDs,
+                            None,
+                        )
                     })?;
                     retv.set_goal_plus_id(goal_id, *plus_id);
                 }
@@ -348,6 +349,7 @@ impl SokobanPlus {
         Self::print(&data)
     }
 
+    /// `true` if there are no `Sokoban+ IDs` assigned to any boxes or goals.
     pub fn is_empty(&self) -> bool { self.boxorder.is_empty() && self.goalorder.is_empty() }
 
     /// `Sokoban+ IDs` assigned to boxes, as one dense slot per box: [None] where a box has no ID.
@@ -388,18 +390,21 @@ impl SokobanPlus {
     /// documents the shape of both.
     pub fn goal_plus_ids(&self) -> Vec<Option<PlusID>> { Self::plus_ids(&self.goalorder) }
 
+    /// `Sokoban+ ID` assigned to a box, or [None] if it has none.
     pub fn get_box_plus_id(&self, box_id: BoxID) -> Option<PlusID> {
         self.boxorder
             .get(&box_id.into())
             .map(|val| PlusID::try_from(*val).ok())?
     }
 
+    /// `Sokoban+ ID` assigned to a goal, or [None] if it has none.
     pub fn get_goal_plus_id(&self, goal_id: GoalID) -> Option<PlusID> {
         self.goalorder
             .get(&goal_id.into())
             .map(|val| PlusID::try_from(*val).ok())?
     }
 
+    /// Sets `Sokoban+ ID` of a box, or clears it if [None] is given.
     pub fn set_box_plus_id(&mut self, box_id: BoxID, box_plus_id: Option<PlusID>) {
         if let Some(plus_id) = box_plus_id {
             self.boxorder.insert(box_id.into(), plus_id.into());
@@ -408,6 +413,7 @@ impl SokobanPlus {
         }
     }
 
+    /// Sets `Sokoban+ ID` of a goal, or clears it if [None] is given.
     pub fn set_goal_plus_id(&mut self, goal_id: GoalID, goal_plus_id: Option<PlusID>) {
         if let Some(plus_id) = goal_plus_id {
             self.goalorder.insert(goal_id.into(), plus_id.into());
@@ -471,6 +477,8 @@ impl SokobanPlus {
         }
     }
 
+    /// Parses a textual sequence of `Sokoban+ IDs` into a dense vector, one slot per piece, with
+    /// [None] where a piece has no ID.
     fn parse_ids(
         data: &str, kind: SokobanPlusInputKind, treat_99_as_plus_id: bool,
     ) -> Result<Vec<Option<PlusID>>, SokobanPlusSyntaxError> {
@@ -520,16 +528,18 @@ impl SokobanPlus {
         Ok(retv)
     }
 
+    /// Parses a single `Sokoban+ ID` from a string and normalizes it according to the rules of
+    /// `Sokoban+` parsing.
     fn parse_and_normalize_plus_id(
         data: &str, input_kind: SokobanPlusInputKind, treat_99_as_plus_id: bool, pos: usize,
     ) -> Result<Option<PlusID>, SokobanPlusSyntaxError> {
         let raw_plus_id: u16 = u16::from_str(data).map_err(|e| {
-            SokobanPlusSyntaxError(Box::new(ErrorPayload {
-                kind: SokobanPlusSyntaxErrorKind::ParseIntError,
+            SokobanPlusSyntaxError::new(
                 pos,
                 input_kind,
-                source: Some(e),
-            }))
+                SokobanPlusSyntaxErrorKind::ParseIntError,
+                Some(e),
+            )
         })?;
 
         let normalized_raw_plus_id =
@@ -550,76 +560,6 @@ impl SokobanPlus {
                     )
                 }
             }
-        }
-    }
-}
-
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-enum SokobanPlusInputKind {
-    Boxorder,
-    Goalorder,
-}
-
-/// Variants of input for [SokobanPlusSyntaxError]
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum SokobanPlusSyntaxErrorKind {
-    ParseIntError,
-    TooManyPlusIDs,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct ErrorPayload {
-    pos:        usize,
-    input_kind: SokobanPlusInputKind,
-    kind:       SokobanPlusSyntaxErrorKind,
-    source:     Option<ParseIntError>,
-}
-
-/// [`std::Error`](std::error::Error) when parsing [SokobanPlus].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SokobanPlusSyntaxError(Box<ErrorPayload>);
-
-impl SokobanPlusSyntaxError {
-    pub fn kind(&self) -> SokobanPlusSyntaxErrorKind { self.0.kind }
-}
-
-impl Display for SokobanPlusSyntaxError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        let input_kind_s = match self.0.input_kind {
-            SokobanPlusInputKind::Boxorder => "boxorder",
-            SokobanPlusInputKind::Goalorder => "goalorder",
-        };
-
-        match self.0.kind {
-            SokobanPlusSyntaxErrorKind::ParseIntError => {
-                write!(
-                    f,
-                    "failed parsing Sokoban+ IDs from {} at {}",
-                    input_kind_s, self.0.pos
-                )
-            }
-
-            SokobanPlusSyntaxErrorKind::TooManyPlusIDs => {
-                write!(
-                    f,
-                    "Sokoban+ {} can't assign more Sokoban+ IDs than maximum allowed number of {} ({})",
-                    input_kind_s,
-                    match self.0.input_kind {
-                        SokobanPlusInputKind::Boxorder => "boxes",
-                        SokobanPlusInputKind::Goalorder => "goals",
-                    },
-                    BoxID::MAX
-                )
-            }
-        }
-    }
-}
-
-impl Error for SokobanPlusSyntaxError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match &self.0.source {
-            Some(ref_box_dyn) => Some(ref_box_dyn),
-            None => None,
         }
     }
 }

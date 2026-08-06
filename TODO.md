@@ -6,8 +6,6 @@ They probably exist for a reason, but we are not currently checking them... On t
 reasoning may be needed only when game session starts (out of scope for this crate) and may be
 completely irrelevant when editing boards (which is actually in scope of this crate).
 
-- first non empty square in each row must be a wall or a box on goal — `TileKind::can_start_a_row()`
-  is that predicate, but nothing calls it yet
 - allow empty rows / cols
 
 ## Reconstructing the board from `SavedGame`?

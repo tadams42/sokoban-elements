@@ -1,21 +1,4 @@
 #![doc = include_str!("./lib.rs.md")]
-#![warn(
-    // clippy::arithmetic_side_effects,
-    clippy::as_conversions,
-    clippy::as_underscore,
-    clippy::cast_lossless,
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss,
-    clippy::default_numeric_fallback,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::redundant_type_annotations,
-    clippy::unseparated_literal_suffix,
-    clippy::unwrap_in_result,
-    clippy::unwrap_used,
-)]
 
 // Serde rules for this crate, because the `serde` feature is not JSON-only. Compact formats
 // (`bincode`, MessagePack, ...) write struct fields *positionally*, with no field names on the
@@ -66,17 +49,14 @@ pub use game_board::{
 pub use io::{
     FileFormat, IoReadError, IoReadErrorKind, IoWriteError, ReaderSettings, WriterSettings,
 };
-pub use piece::{
-    BoxID, Boxbox, Goal, GoalID, PieceIdError, PieceIdErrorKind, PlusID, Pusher, PusherID,
-};
+pub use piece::{BoxID, Boxbox, Goal, GoalID, PieceIdError, PieceIdErrorKind, Pusher, PusherID};
 pub use point2d::Point2D;
 pub use puzzle::{Collection, Puzzle};
 pub use saved_game::{
-    SavedGame, SavedGameEditError, SavedGameSyntaxError, SavedGameSyntaxErrorKind, SolvingMode,
-    Step,
+    SavedGame, SavedGameSyntaxError, SavedGameSyntaxErrorKind, SolvingMode, Step,
 };
 pub use size2d::Size2D;
-pub use sokoban_plus::{SokobanPlus, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind};
+pub use sokoban_plus::{PlusID, SokobanPlus, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind};
 pub use static_board_analysis::StaticBoardAnalysis;
 pub use tessellation::Tessellation;
 pub use tile::{TileKind, TileShape};

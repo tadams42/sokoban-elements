@@ -36,3 +36,12 @@ indoc = "2.0.4"
 tempfile = "3.8.1"
 serde_json = "1.0"
 const_format = "0.2.34"
+
+[lints]
+workspace = true
+
+# If you want to override a lint for this crate only, you must remove `[lints] workspace = true`
+# and write the whole `[lints.clippy]` section again, with specific lint settings for this crate.
+# [lints.clippy]
+# unwrap_used = "allow"
+# ...

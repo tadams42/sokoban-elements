@@ -31,7 +31,20 @@ pub enum Direction {
 }
 
 impl Direction {
+    /// Number of all possible [Direction]s.
     pub const COUNT: usize = 8;
+
+    /// All possible [Direction]s in clockwise order.
+    pub const ALL: [Direction; Direction::COUNT] = [
+        Direction::Up,
+        Direction::NorthEast,
+        Direction::Right,
+        Direction::SouthEast,
+        Direction::Down,
+        Direction::SouthWest,
+        Direction::Left,
+        Direction::NorthWest,
+    ];
 
     #[allow(clippy::as_conversions)]
     pub fn opposite(&self) -> Direction { OPPOSITES[usize::from(*self as u8)] }

@@ -87,7 +87,7 @@ mod tests {
         TileKind::Wall,
     ];
 
-    /// Every kind the predicate accepts, so each test pins a whole membership set rather than a
+    // Every kind the predicate accepts, so each test pins a whole membership set rather than a
     /// few hand-picked variants.
     fn matching(predicate: impl Fn(&TileKind) -> bool) -> Vec<TileKind> {
         ALL_KINDS

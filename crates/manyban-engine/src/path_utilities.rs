@@ -159,17 +159,6 @@ mod tests {
 
     use super::*;
 
-    // A fifth `Tessellation` variant is a compile error at every `match` on one, but not here: the
-    // length is annotated, so this array keeps compiling with four entries and every sweep using it
-    // silently stops covering the new variant. Two more copies of it exist, both in
-    // `sokoban-elements` - `grep -rn 'ALL_TESSELLATIONS: \[' crates/`.
-    const ALL_TESSELLATIONS: [Tessellation; 4] = [
-        Tessellation::Sokoban,
-        Tessellation::Hexoban,
-        Tessellation::Trioban,
-        Tessellation::Octoban,
-    ];
-
     /// Two rooms with no way between them, and a box sitting between the pusher at `(1, 1)` and
     /// the goal at `(1, 3)` directly below it.
     fn two_rooms() -> &'static str {
@@ -309,7 +298,7 @@ mod tests {
     #[test]
     fn every_reachable_cell_has_a_walkable_path_in_every_tessellation()
     -> Result<(), BoardSyntaxError> {
-        for tessellation in ALL_TESSELLATIONS {
+        for tessellation in Tessellation::ALL {
             let mut board = GameBoard::new(5, 5, tessellation);
             board[(1, 1)] = TileKind::Pusher;
             board[(2, 2)] = TileKind::Wall;

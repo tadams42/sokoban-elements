@@ -8,6 +8,8 @@
 //! Hexoban could sometimes save a padding column by reindexing odd and even rows independently.
 //! The shared engine deliberately uses integer translations only; the simpler rule is sufficient
 //! for every transform and keeps anchoring uniform across tessellations.
+//!
+//! See also: `board-geometry-and-transformations.md` in `doc/dev-notes/`.
 
 use super::parser::{ParsedBoard, assert_width_normalized};
 use crate::{Tessellation, TileKind};

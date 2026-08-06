@@ -1,29 +1,29 @@
 mod edges;
 mod errors;
-mod hexoban;
+mod hexoban_board;
 mod index;
 mod iterator;
-mod octoban;
+mod octoban_board;
 mod parser;
-mod sokoban;
+mod sokoban_board;
 mod transform;
-mod trioban;
+mod trioban_board;
 
 use std::num::NonZeroU16;
 
 pub use edges::{HorizontalEdge, VerticalEdge};
 pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
-use hexoban::HexobanBoardParser;
+use hexoban_board::HexobanBoardParser;
 pub use iterator::GameBoardIter;
-use octoban::OctobanBoardParser;
+use octoban_board::OctobanBoardParser;
 pub(crate) use parser::is_board_line;
 use parser::{
     BoardParser, BoardPrinter, BoardRect, BoardResizer, ParsedBoard, grown, normalize_dimensions,
 };
-use sokoban::SokobanBoardParser;
+use sokoban_board::SokobanBoardParser;
 pub(crate) use transform::BoardTransform;
 pub use transform::{MirrorAxis, Rotation};
-use trioban::TriobanBoardParser;
+use trioban_board::TriobanBoardParser;
 
 use crate::{
     Boxbox, Goal, Point2D, Pusher, Size2D, SokobanPlus, StaticBoardAnalysis, Tessellation, TileKind,
@@ -46,22 +46,22 @@ use crate::{
 /// and goals. When implementing game engines or game solvers, you'll want to validate parsed
 /// `GameBoard` against concrete engine or solver requirements.
 ///
-/// Board data is always width-normalized: all rows have exactly [width()](GameBoard::width())
-/// tiles. Rows shorter than board width are padded with [TileKind::Floor](crate::TileKind::Floor)
-/// when parsing. This is what makes indexing by linear board position well defined.
-///
-/// A board with no columns is the empty board: [width()](GameBoard::width()) is zero if and only
-/// if [height()](GameBoard::height()) is zero. Constructing or editing a board in a way that would
-/// leave it with rows of zero length silently produces the empty board instead. There is no error
-/// for this.
-///
 /// [BoxID](crate::BoxID), [GoalID](crate::GoalID), [PusherID](crate::PusherID) and
-/// [PlusID](crate::PlusID) restrict numeric IDs that they can
-/// represent. Having `GameBoard` with more pushers, boxes or goals than these can represent is
-/// possible, but you will not be able to represent ids of it's pieces. Again and by design, there
-/// is no mechanism in `GameBoard` to prevent this situation.
+/// [PlusID](crate::PlusID) ** do restrict** numeric IDs that they can represent. Having `GameBoard`
+/// with more pushers, boxes or goals than these can represent is possible, but you will not be able
+/// to represent ids of it's pieces. Again and by design, there is no mechanism in `GameBoard` to
+/// prevent this situation.
 ///
-/// # Usage
+/// `GameBoard` supports `Index` and `IndexMut` for `(x, y)`, `Point2D` and linear `usize`.
+///
+/// `GameBoard` supports `iter()` yielding row-major `((x, y), TileKind)` pairs.
+///
+/// Depending on [Tessellation], a board position has related [TileShape](crate::TileShape) that can
+/// be calculated via
+/// [Tessellation::tile_shape_from_pos(x, y)](Tessellation::tile_shape_from_pos) or via
+/// [Point2D::tile_shape(tessellation)](Point2D::tile_shape)
+///
+/// # Examples
 ///
 /// ```rust
 /// use sokoban_elements::*;
@@ -109,53 +109,91 @@ use crate::{
 /// # }
 /// ```
 ///
-/// # Editing game boards
+/// # Board size
 ///
-/// Assume that editing invalidates everything keyed to position:
+/// Board data is always width-normalized: all rows have exactly [width()](GameBoard::width())
+/// tiles. Rows shorter than board width are padded with [TileKind::Floor](crate::TileKind::Floor).
+/// Parsing, resizing, rotation and mirroring ensure that this always holds. `Index<(usize, usize)>`
+/// and `Index<Point2D>` would've panicked for perfectly valid board coordinates, if the rows were
+/// ragged. `Index<usize>` wouldn't even panic - in case of ragged rows it would silently return
+/// wrong board tile.
+///
+/// A board with no columns and or no rows is empty: [width()](GameBoard::width()) is zero if and
+/// only if [height()](GameBoard::height()) is zero. Constructing or editing a board in a way that
+/// would leave it with rows of zero length silently produces the empty board instead. There is no
+/// error for this.
+///
+/// These rules is what makes indexing board position well defined.
+///
+/// Resizing edits one edge at a time, so callers control operation order. Additions to a non-empty
+/// board apply `count` exactly, and methods return how many lines were applied.
+///
+/// **Removals saturate.** `remove_rows(Top, 42)` on a 11-row board removes 11, it is not an error.
+/// In that case we'd removed all the rows from the board, so there are no columns left either.
+///
+/// The result of chaining board edge edits depends on order of calls. Any individual step may
+/// collapse the board to size zero (because removals saturate).
+///
+/// Once edge editing empties a board, the one-edge-at-a-time methods cannot grow it back: there are
+/// no rows to add columns to, and rows added to a board with no columns are of zero length, which
+/// is the empty board again. Use [grow()](GameBoard::grow()) for that.
+///
+/// `Top` and `Left` resizing shifts existing content. To compensate what would otherwise be a break
+/// in tile geometry, `GameBoard` adds or removes one padding line in perpendicular axis. This means
+/// that `Top` and `Left` resizing may have side effect of changing **both** board dimensions. This
+/// depends on concrete `Tessellation`:
+///
+/// - `add_rows(Top, 1)` on a `Trioban` or `Octoban` board also adds a left column;
+///   `add_columns(Left,1)` also adds a top row.
+/// - `Hexoban` needs it on odd `Top` counts when the retained board spans both row parities. Even
+///   counts need nothing
+///
+/// `Bottom` and `Right` resizing never adds perpendicular padding.
+///
+/// Each resizing count is one batched shift. Adding two `Top` rows to `Trioban` adds no padding,
+/// while two separate one-row calls each add a column.
+///
+/// If you need to tighten the resulting board after this padding, call [trim()](GameBoard::trim())
+/// explicitly.
+///
+/// # Transformations
+///
+/// [rotate()](GameBoard::rotate()) applies one tessellation-specific step; see
+/// [Tessellation::rotation_step_degrees()]. A transform may add one row or column because its
+/// result must be re-anchored with a rigid motion of the tiling; integer translation periods are
+/// exposed by [Tessellation::translation_period()]. A full turn likewise takes four steps for
+/// Sokoban and Octoban, and six for Hexoban and Trioban. Rotation keeps its complete bounding box;
+/// call [trim()](GameBoard::trim()) separately when a tight board is wanted.
+///
+/// Mirroring twice restores the original content, but may retain padding added by re-anchoring.
+///
+/// # Normalization and enclosing
+///
+/// [grow()](GameBoard::grow()) and [enclose()](GameBoard::enclose()) are the two resizing methods
+/// that are not per-edge, because neither takes an edge to work on: `grow()` is told a size, and
+/// `enclose()` derives the edges it must grow from where the play area reaches.
+///
+/// [enclose()](GameBoard::enclose()) walls the play area in, so it is the operation that makes a
+/// board "closed".
+///
+/// [normalize()](GameBoard::normalize()) does **not** produce a closed board. A play area that
+/// reaches the board edge is confined by the edge, not by a wall, and no wall is invented for it.
+///
+/// # Edits invalidates emergent types and properties
+///
+/// Editing, resizing, mirroring and rotation invalidates everything keyed to position:
 ///
 /// - [BoxID](crate::BoxID), [GoalID](crate::GoalID), and [PusherID](crate::PusherID) are reassigned
-///   by scanning the edited board in row-major order.
+///   by scanning the edited board in row-major order
 /// - [SokobanPlus](crate::SokobanPlus) is keyed to those IDs and is silently invalidated.
 /// - [SavedGame](crate::SavedGame) moves are directional and no longer describe the transformed
 ///   board. In particular, Trioban direction changes depend on each triangle's orientation and
 ///   cannot be repaired by substituting direction characters.
 /// - Zobrist hashes of boards (game engine feature) are position-keyed and do not survive editing.
 ///
-/// Nothing in this crate detects or prevents these mismatches. Finish designing the physical
-/// board first, then attach Sokoban+ data and saved games.
-///
-/// [rotate()](GameBoard::rotate()) applies one tessellation-specific step; see
-/// [Tessellation::rotation_step_degrees()]. A transform may add one row or column because its
-/// result must be re-anchored with a rigid motion of the tiling; integer translation periods are
-/// exposed by [Tessellation::translation_period()]. Mirroring twice restores the original content,
-/// but may retain padding added by re-anchoring. A full turn likewise takes four steps for Sokoban
-/// and Octoban, and six for Hexoban and Trioban. Rotation keeps its complete bounding box; call
-/// [trim()](GameBoard::trim()) separately when a tight board is wanted.
-///
-/// Resizing edits one edge at a time, so callers control operation order. Additions to a non-empty
-/// board apply `count` exactly, removals saturate at the available size, and all four return how
-/// many lines were applied. Top resizing may add one left padding column: for every odd Trioban or
-/// Octoban count, and for an odd Hexoban count when the retained board spans both row parities. An
-/// odd Left resize adds one top padding row on Trioban and Octoban. A removal that empties the
-/// board adds no padding. Bottom and Right resizing never adds perpendicular padding.
-///
-/// Each count is one batched shift. Adding two Top rows to Trioban needs no padding, while two
-/// separate one-row calls each add a column. Resize bounding boxes include floor cells and are not
-/// tightened based on content; call [trim()](GameBoard::trim()) explicitly when wanted. Trimming
-/// and normalization crop all four edges together and choose the smallest rigid anchor; if adding
-/// a row or a column gives equal area, they add a column.
-///
-/// Once editing empties a board, the one-edge-at-a-time methods cannot grow it back: there are no
-/// rows to add columns to, and rows added to a board with no columns are of zero length, which is
-/// the empty board again. [grow()](GameBoard::grow()) is the way back. It grows each axis to the
-/// larger of its current and its wanted size, on the Bottom and Right edges only, so it shrinks
-/// nothing, moves no existing tile and adds no padding line.
-///
-/// [grow()](GameBoard::grow()) and [enclose()](GameBoard::enclose()) are the two resizing methods
-/// that are not per-edge, because neither takes an edge to work on: `grow()` is told a size, and
-/// `enclose()` derives the edges it must grow from where the play area reaches. `enclose()` walls
-/// the play area in, so it is the operation that makes a board "closed";
-/// [normalize()](GameBoard::normalize()) does not, and the two compose in that order.
+/// Invalidation is natural consequences of how all of above types are defined: they need a stable
+/// board configuration to make any sense. Important thing to have in mind when editing the board:
+/// finish the design before assigning ie. `Sokoban+` to it.
 ///
 /// # Serde
 ///
@@ -1173,18 +1211,6 @@ mod tests {
         GameBoard::parsed(&board_text(), Tessellation::Sokoban)
     }
 
-    // A fifth `Tessellation` variant is a compile error at every `match` on one, but not here: the
-    // length is annotated, so this array keeps compiling with four entries and every sweep using it
-    // silently stops covering the new variant. Two more copies of it exist, in
-    // `game_board/parser.rs` and in `manyban-engine`'s `path_utilities.rs` -
-    // `grep -rn 'ALL_TESSELLATIONS: \[' crates/`.
-    const ALL_TESSELLATIONS: [Tessellation; 4] = [
-        Tessellation::Sokoban,
-        Tessellation::Hexoban,
-        Tessellation::Trioban,
-        Tessellation::Octoban,
-    ];
-
     /// Board data invariant: all rows have exactly `width()` tiles and a board with no columns is
     /// the empty board.
     fn assert_invariant(board: &GameBoard) {
@@ -1251,7 +1277,7 @@ mod tests {
 
     #[test]
     fn when_board_is_constructed_with_zero_dimension_it_is_empty() {
-        for tessellation in ALL_TESSELLATIONS {
+        for tessellation in Tessellation::ALL {
             assert_empty(&GameBoard::new(0, 5, tessellation));
             assert_empty(&GameBoard::new(5, 0, tessellation));
             assert_empty(&GameBoard::new(0, 0, tessellation));
@@ -1260,7 +1286,7 @@ mod tests {
 
     #[test]
     fn when_board_is_empty_printing_round_trips() -> Result<(), BoardSyntaxError> {
-        for tessellation in ALL_TESSELLATIONS {
+        for tessellation in Tessellation::ALL {
             let board = GameBoard::new(0, 0, tessellation);
 
             assert_eq!(board.printed(true), "");
@@ -1273,7 +1299,7 @@ mod tests {
 
     #[test]
     fn when_board_is_empty_editing_preserves_the_invariant() {
-        for tessellation in ALL_TESSELLATIONS {
+        for tessellation in Tessellation::ALL {
             let mut board = GameBoard::new(0, 0, tessellation);
 
             board.trim();
@@ -1297,7 +1323,7 @@ mod tests {
 
     #[test]
     fn every_transform_preserves_piece_counts() -> Result<(), BoardSyntaxError> {
-        for tessellation in ALL_TESSELLATIONS {
+        for tessellation in Tessellation::ALL {
             let original = patterned_board(tessellation)?;
             let expected = (
                 original.boxes_count(),
@@ -1379,7 +1405,7 @@ mod tests {
         {
             // None of these are blank, but all of them RLE-decode to whitespace only.
             for text in ["|", "|||", "3|", "2(|)", "3 ", "|  ", "  |  "] {
-                for tessellation in ALL_TESSELLATIONS {
+                for tessellation in Tessellation::ALL {
                     let board = GameBoard::parsed(text, tessellation)?;
                     assert_empty(&board);
                 }
@@ -1396,7 +1422,7 @@ mod tests {
 
         #[test]
         fn when_tiles_slice_is_empty_it_constructs_empty_board() -> Result<(), BoardSyntaxError> {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 assert_empty(&GameBoard::parsed_from_tiles(&[], 0, 5, tessellation)?);
                 assert_empty(&GameBoard::parsed_from_tiles(&[], 5, 0, tessellation)?);
                 assert_empty(&GameBoard::parsed_from_tiles(&[], 0, 0, tessellation)?);
@@ -1511,7 +1537,7 @@ mod tests {
 
         #[test]
         fn when_board_is_empty_it_has_no_pieces() -> Result<(), BoardSyntaxError> {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 let board = GameBoard::new(0, 0, tessellation);
 
                 assert!(board.pushers()?.is_empty());
@@ -1579,7 +1605,7 @@ mod tests {
 
         #[test]
         fn mirror_and_rotation_round_trips_restore_content() -> Result<(), BoardSyntaxError> {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 let original = patterned_board(tessellation)?;
                 let expected = content_signature(&original);
 
@@ -1725,7 +1751,7 @@ mod tests {
         /// here while silently adding a perpendicular padding line and moving every tile.
         #[test]
         fn grow_adds_no_padding_and_moves_no_tile_in_any_tessellation() {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 let mut board = GameBoard::new(3, 3, tessellation);
                 board[(0, 0)] = TileKind::Wall;
                 board[(2, 1)] = TileKind::Box;
@@ -1908,7 +1934,7 @@ mod tests {
             board.normalize()?;
             assert_eq!(board.printed(true), "-$.-");
 
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 let mut board = GameBoard::new(0, 0, tessellation);
                 board.normalize()?;
                 assert_empty(&board);
@@ -2028,7 +2054,7 @@ mod tests {
 
         #[test]
         fn enclose_is_idempotent() -> Result<(), BoardSyntaxError> {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 let mut once = GameBoard::new(3, 3, tessellation);
                 once[(1, 1)] = TileKind::Pusher;
                 once[(2, 1)] = TileKind::Box;
@@ -2049,7 +2075,7 @@ mod tests {
             board.enclose()?;
             assert_eq!(board.printed(true), "-$.-");
 
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 let mut board = GameBoard::new(0, 0, tessellation);
                 board.enclose()?;
                 assert_empty(&board);
@@ -2061,7 +2087,7 @@ mod tests {
         #[test]
         fn enclose_confines_every_tessellation_without_losing_content()
         -> Result<(), BoardSyntaxError> {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 // All floor except the pieces, so the play area covers the board and leaks
                 // everywhere.
                 let mut board = GameBoard::new(3, 3, tessellation);
@@ -2249,7 +2275,7 @@ mod tests {
 
         #[test]
         fn when_board_is_all_floor_it_round_trips() -> Result<(), Box<dyn Error>> {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 assert_round_trips(&GameBoard::new(6, 3, tessellation))?;
             }
 
@@ -2258,7 +2284,7 @@ mod tests {
 
         #[test]
         fn when_board_is_single_row_it_round_trips() -> Result<(), Box<dyn Error>> {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 let mut board = GameBoard::new(5, 1, tessellation);
                 board[(0, 0)] = TileKind::Wall;
                 board[(2, 0)] = TileKind::Pusher;
@@ -2271,7 +2297,7 @@ mod tests {
 
         #[test]
         fn when_board_is_empty_it_round_trips() -> Result<(), Box<dyn Error>> {
-            for tessellation in ALL_TESSELLATIONS {
+            for tessellation in Tessellation::ALL {
                 assert_round_trips(&GameBoard::new(0, 5, tessellation))?;
                 assert_round_trips(&GameBoard::new(4, 0, tessellation))?;
             }

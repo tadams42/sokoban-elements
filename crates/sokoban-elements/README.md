@@ -178,6 +178,7 @@ cargo clp
 cargo docs
 cargo tests
 cargo nextests
+cargo self-clean
 ```
 
 Two grammar files are generated and must not be edited by hand:
