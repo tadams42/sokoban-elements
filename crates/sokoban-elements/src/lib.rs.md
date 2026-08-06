@@ -46,7 +46,8 @@ Along classic, square grid Sokoban, there exists few more variants having differ
 `tessellation`):
 
 1. `Sokoban` - game is played on grid of squares
-2. `Trioban` - game is played on grid of triangles where bottom left tile is triangle pointing up
+2. `Trioban` - game is played on grid of alternating triangles (▽ and △) where bottom left tile is
+   triangle pointing up (△)
 3. `Hexoban` - game is played on grid of hexagons
 4. `Octoban` - game is played on grid of alternating squares and octagons with bottom left tile
    being octagon

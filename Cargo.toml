@@ -9,7 +9,6 @@ edition = "2024"
 rust-version = "1.88"
 license = "GPL-2.0-only"
 authors = ["tadams42"]
-readme = "README.md"
 repository = "https://github.com/tadams42/sokoban-elements"
 keywords = ["sokoban", "hexoban", "trioban", "octoban", "multiban"]
 categories = ["games"]

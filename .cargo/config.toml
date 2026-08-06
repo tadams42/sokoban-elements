@@ -8,6 +8,14 @@ rustdocflags = ["-D", "warnings"]
 
 [alias]
 
+self-clean = [
+    "clean",
+    "--package",
+    "sokoban-elements",
+    "--package",
+    "manyban-engine",
+]
+
 # Linting requires `--all-targets` and `--all-features` so that it lints both, the code using
 # optional crate features and the code for tests
 chk = ["check", "--workspace", "--all-targets", "--all-features"]

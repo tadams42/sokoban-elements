@@ -15,6 +15,7 @@ completely irrelevant when editing boards (which is actually in scope of this cr
 - `SavedGame` should be full solution, and verifying this is not in the scope - we should just
   assume it is
 - we already have replay mechanism implemented
+- this functionality belongs in `manyban-engine`
 
 Can we reconstruct game board by replaying that `SavedGame`?
 

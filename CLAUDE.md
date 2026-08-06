@@ -1,15 +1,13 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## What this repository is
 
 A `cargo` workspace with two members:
 
-| crate                     | role                                                                  |
-| ------------------------- | --------------------------------------------------------------------- |
-| `crates/sokoban-elements` | the library — parsing/writing boards, saved games and file formats     |
-| `crates/manyban-engine`   | `publish = false` game engine built on it                             |
+| crate                     | role                                                               |
+| ------------------------- | ------------------------------------------------------------------ |
+| `crates/sokoban-elements` | the library — parsing/writing boards, saved games and file formats |
+| `crates/manyban-engine`   | `publish = false` game engine built on it                          |
 
 Everything below — every bare `src/…` and `doc/…` path — is relative to
 **`crates/sokoban-elements/`** unless the section says otherwise; `### The manyban-engine crate`
@@ -43,11 +41,12 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --open
 linted). Prefer them over retyping the long forms:
 
 ```sh
-cargo chk       # check   --workspace --all-targets --all-features
-cargo clp       # clippy  --no-deps --workspace --all-targets --all-features
-cargo tests     # test    --workspace --all-features   (`cargo tests --doc` for doctests only)
-cargo docs      # doc     --no-deps --workspace --all-features
-cargo nextests  # nextest run --workspace --all-features --show-progress only
+cargo chk        # check   --workspace --all-targets --all-features
+cargo clp        # clippy  --no-deps --workspace --all-targets --all-features
+cargo tests      # test    --workspace --all-features   (`cargo tests --doc` for doctests only)
+cargo docs       # doc     --no-deps --workspace --all-features
+cargo nextests   # nextest run --workspace --all-features --show-progress only
+cargo self-clean # cleans build artifacts only for crates in this workspace
 ```
 
 `cargo-nextest` is installed and much faster, but it **runs no doctests**, so `cargo nextests` has
@@ -60,10 +59,10 @@ belt-and-braces, and still the right habit outside this repo.
 
 **Do not "simplify" that key back to `[env] RUSTDOCFLAGS`.** It was written that way and it silently
 did nothing: cargo reads `RUSTDOCFLAGS` from its own environment when it starts, whereas `[env]`
-only populates the environment of the processes cargo *then spawns* — so rustdoc lints never saw it,
-and `cargo docs` passed over a broken link for as long as the block existed. Both directions are
-tested. Publishing was never affected either way: the root `Cargo.toml`'s `[workspace.metadata.docs.rs]`
-passes `-D warnings` through `rustdoc-args`.
+only populates the environment of the processes cargo *then spawns* — so `rustdoc` lints never saw
+it, and `cargo docs` passed over a broken link for as long as the block existed. Both directions are
+tested. Publishing was never affected either way: the root `Cargo.toml`'s
+`[workspace.metadata.docs.rs]` passes `-D warnings` through `rustdoc-args`.
 
 Every serde test is `#[cfg(feature = "serde")]` (Cargo has no optional dev-dependencies), so plain
 `cargo test` runs **none** of them. Use `cargo test --all-features` — or `cargo tests` — when
@@ -71,10 +70,10 @@ touching anything they cover.
 
 **Formatting requires nightly.** `.rustfmt.toml` relies on nightly-only options (`fn_single_line`,
 `group_imports`, `imports_granularity`, `struct_field_align_threshold`, `wrap_comments`,
-`format_code_in_doc_comments`, `reorder_impl_items`). Plain `cargo fmt` on stable prints a
-`can't set ...` warning per option and then **reformats anyway with them dropped**, mangling the
-whole repo while exiting 0. Always `cargo +nightly fmt`, then `git diff --stat` to confirm only
-intended files changed.
+`format_code_in_doc_comments`, `reorder_impl_items`). Plain `cargo fmt` on stable prints a `can't
+set ...` warning per option and then **reformats anyway with them dropped**, mangling the whole repo
+while exiting 0. Always `cargo +nightly fmt`, then `git diff --stat` to confirm only intended files
+changed.
 
 `cargo +nightly fmt --check` currently passes on a clean checkout. Generated files are the likely
 place for it to come back on a toolchain bump, so if `fmt` starts rewriting files you did not touch
@@ -82,16 +81,17 @@ place for it to come back on a toolchain bump, so if `fmt` starts rewriting file
 --`) to keep a change focused, unless cleaning up formatting is the actual task. Either way, `git
 diff --stat` after formatting.
 
-After `cargo clean --doc` or deleting `target/doc` by hand, run `touch crates/sokoban-elements/build.rs` — otherwise the
-build script doesn't re-run and doc images vanish (see `build.rs`).
+After `cargo clean --doc` or deleting `target/doc` by hand, run
+`touch crates/sokoban-elements/build.rs` — otherwise the build script doesn't re-run and doc images
+vanish (see `build.rs`).
 
 ## Architecture
 
 ### Flat public API over private modules
 
 Every module in `src/lib.rs` is private; the public surface is a flat set of re-exports. Inside the
-crate, refer to types as `crate::TileKind`, never by module path. Doc examples use
-`use sokoban_elements::*;`. A new public type must be added to the `pub use` list in `src/lib.rs` or it
+crate, refer to types as `crate::TileKind`, never by module path. Doc examples use `use
+sokoban_elements::*;`. A new public type must be added to the `pub use` list in `src/lib.rs` or it
 is unnameable by callers.
 
 Because that list is the entire public surface, **moving a type between modules is not a public API
