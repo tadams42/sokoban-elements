@@ -11,7 +11,7 @@ use crate::{Point2D, Size2D};
 /// member of any `BoardArea` and is silently ignored by [contains](BoardArea::contains),
 /// [add_point](BoardArea::add_point) and [remove_point](BoardArea::remove_point).
 ///
-/// # Usage
+/// # Examples
 ///
 /// ```rust
 /// use sokoban_elements::*;

@@ -179,7 +179,7 @@ use crate::{
 /// [normalize()](GameBoard::normalize()) does **not** produce a closed board. A play area that
 /// reaches the board edge is confined by the edge, not by a wall, and no wall is invented for it.
 ///
-/// # Edits invalidates emergent types and properties
+/// # Edits invalidate emergent types and properties
 ///
 /// Editing, resizing, mirroring and rotation invalidates everything keyed to position:
 ///

@@ -21,7 +21,7 @@ self-clean = [
 chk = ["check", "--workspace", "--all-targets", "--all-features"]
 clp = ["clippy", "--no-deps", "--workspace", "--all-targets", "--all-features"]
 
-docs = ["doc", "--no-deps", "--workspace", "--all-features"]
+docs = ["doc", "--no-deps", "--all-features", "--package", "sokoban-elements"]
 
 # Running tests requires `--all-features` so that tests using optional crate features are also ran
 tests = ["test", "--workspace", "--all-features"]

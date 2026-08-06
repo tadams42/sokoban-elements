@@ -145,7 +145,8 @@ cargo +nightly fmt
 It can be useful to build docs with warnings:
 
 ```sh
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --package sokoban-elements
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --package manyban-engine
 ```
 
 Linting requires `--all-targets` and `--all-features` so that it lints both, the code using optional

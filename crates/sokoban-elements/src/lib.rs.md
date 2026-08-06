@@ -101,7 +101,7 @@ Any combination of game rules and game grid can also be played in two different 
    A reverse solution is a forward solution played backwards, so it can be converted into the
    forward solution of the same puzzle - but this is out of scope for this crate.
 
-## Usage
+## Examples
 
 ### Puzzles and collections of puzzles
 

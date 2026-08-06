@@ -3,7 +3,7 @@
 ///
 /// Named after the orientation of the edge itself - the top of a board is a horizontal line.
 ///
-/// # Usage
+/// # Examples
 ///
 /// ```rust
 /// use sokoban_elements::*;
@@ -25,7 +25,7 @@ pub enum HorizontalEdge {
 ///
 /// Named after the orientation of the edge itself - the left side of a board is a vertical line.
 ///
-/// # Usage
+/// # Examples
 ///
 /// ```rust
 /// use sokoban_elements::*;

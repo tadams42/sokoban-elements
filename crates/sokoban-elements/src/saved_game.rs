@@ -33,7 +33,7 @@ use crate::Tessellation;
 /// and [SavedGame] are separate structures, and the client is expected to maintain the relationship
 /// between them.
 ///
-/// # Usage
+/// # Examples
 ///
 /// ```rust
 /// # use sokoban_elements::*;

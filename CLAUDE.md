@@ -33,7 +33,8 @@ cargo test game_board::tests::test_parsing::it_pads_short_rows_to_board_width --
 cargo test --doc                                # doctests only
 cargo test --all-features                       # the only way to run the serde tests
 cargo clippy --all-targets --all-features
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --open
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --package sokoban-elements
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --package manyban-engine
 ```
 
 `.cargo/config.toml` defines aliases that bundle the flags this crate wants everywhere
@@ -44,7 +45,7 @@ linted). Prefer them over retyping the long forms:
 cargo chk        # check   --workspace --all-targets --all-features
 cargo clp        # clippy  --no-deps --workspace --all-targets --all-features
 cargo tests      # test    --workspace --all-features   (`cargo tests --doc` for doctests only)
-cargo docs       # doc     --no-deps --workspace --all-features
+cargo docs       # doc     --no-deps --all-features --package sokoban-elements
 cargo nextests   # nextest run --workspace --all-features --show-progress only
 cargo self-clean # cleans build artifacts only for crates in this workspace
 ```
