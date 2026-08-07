@@ -286,8 +286,8 @@ mod tests {
         Ok(())
     }
 
-    /// [ReaderSettings::legacy_sokoban_plus](crate::ReaderSettings) has to reach
-    /// [SokobanPlus::parsed_legacy()](crate::SokobanPlus::parsed_legacy()) and nothing else. No
+    /// [`ReaderSettings::legacy_sokoban_plus`](crate::ReaderSettings) has to reach
+    /// [`SokobanPlus::parsed_legacy()`](crate::SokobanPlus::parsed_legacy()) and nothing else. No
     /// fixture carries a `99`, so without this the whole flag is unguarded.
     #[test]
     fn it_reads_99_as_a_plus_id_unless_legacy_sokoban_plus_is_set()

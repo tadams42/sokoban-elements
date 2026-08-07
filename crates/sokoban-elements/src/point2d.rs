@@ -5,10 +5,10 @@ use std::num::TryFromIntError;
 use crate::utilities::{index_x, index_y, saturating_index_1d};
 use crate::{Direction, DirectionsSet, DirectionsSetIter, Size2D, Tessellation, TileShape};
 
-/// 1D / 2D coordinate for [GameBoard](crate::GameBoard) positions.
+/// 1D / 2D coordinate for [`GameBoard`](crate::GameBoard) positions.
 ///
-/// It can calculate it's neighboring positions in context of underlying [Tessellation] and
-/// [Size2D]:
+/// It can calculate it's neighboring positions in context of underlying [`Tessellation`] and
+/// [`Size2D`]:
 ///
 /// ```rust
 /// # use sokoban_elements::*;
@@ -98,7 +98,7 @@ impl Point2D {
         saturating_index_1d(self.x, self.y, size.width)
     }
 
-    /// See [Tessellation::neighbor].
+    /// See [`Tessellation::neighbor()`].
     pub fn neighbor(
         &self, tessellation: Tessellation, to: Direction, size: Size2D,
     ) -> Option<Self> {
@@ -111,19 +111,19 @@ impl Point2D {
     ///
     /// Returns `None` if `self` is off-board coordinate.
     ///
-    /// See [Tessellation::neighbor].
+    /// See [`Tessellation::neighbor()`].
     pub fn neighbors(&self, tessellation: Tessellation, size: Size2D) -> Option<IterNeighbors> {
         IterNeighbors::new(tessellation, *self, size)
     }
 
-    /// See [Tessellation::neighbor_directions].
+    /// See [`Tessellation::neighbor_directions()`].
     pub fn neighbor_directions(
         &self, tessellation: Tessellation, size: Size2D,
     ) -> Option<DirectionsSet> {
         tessellation.neighbor_directions(self.x, self.y, size.width, size.height)
     }
 
-    /// See [Tessellation::tile_shape_from_pos].
+    /// See [`Tessellation::tile_shape_from_pos()`].
     pub fn tile_shape(&self, tessellation: Tessellation) -> TileShape {
         tessellation.tile_shape_from_pos(self.x, self.y)
     }
@@ -243,7 +243,7 @@ impl_point2d_from_2D!(i8);
 // Neighbors iterator
 // ----------------------------------------
 
-/// Iterator over [Point2D] neighboring tuples of `(Direction, Point2D)`.
+/// Iterator over [`Point2D`] neighboring tuples of `(Direction, Point2D)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IterNeighbors {
     tessellation:             Tessellation,

@@ -1,5 +1,5 @@
-//! [Hexoban](crate::Tessellation::Hexoban) geometry: the raw coordinate maps that
-//! [Tessellation](crate::Tessellation) dispatches to.
+//! [`Hexoban`](crate::Tessellation::Hexoban) geometry: the raw coordinate maps that
+//! [`Tessellation`](crate::Tessellation) dispatches to.
 
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
 use crate::game_board::BoardTransform;
@@ -97,7 +97,7 @@ mod tests {
     ///
     /// Every expectation here is derived from the formulas in that document and cross-checked
     /// against its own hand-worked examples, against the literals in `tessellation::tests`, and
-    /// against a float hexagon-centre embedding - not read back out of [transformed_raw].
+    /// against a float hexagon-centre embedding - not read back out of [`transformed_raw()`].
     ///
     /// Hexoban is odd-r offset, so `mirror_vertical` depends on the row parity and
     /// `rotate_clockwise` goes through cube coordinates. Note the plain `/ 2` in `rotate_clockwise`

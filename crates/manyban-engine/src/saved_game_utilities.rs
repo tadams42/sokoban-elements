@@ -7,14 +7,15 @@ use sokoban_elements::{Direction, GameBoard, SavedGame, SokobanPlus, Step};
 
 pub use self::errors::{SavedGameConversionError, SavedGameConversionErrorKind};
 
-/// Metrics for [SavedGame](sokoban_elements::SavedGame).
+/// Metrics for [`SavedGame`](sokoban_elements::SavedGame).
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct SavedGameMetrics {
-    /// Total number of [Step::Move] steps in this [SavedGame](sokoban_elements::SavedGame).
+    /// Total number of [`Step::Move`] steps in this [`SavedGame`](sokoban_elements::SavedGame).
     pub moves_count:  usize,
-    /// Total number of [Step::PushOrPull] steps in this [SavedGame](sokoban_elements::SavedGame).
+    /// Total number of [`Step::PushOrPull`] steps in this
+    /// [`SavedGame`](sokoban_elements::SavedGame).
     pub pushes_count: usize,
-    /// Total number of [Step::Jump] sequences.
+    /// Total number of [`Step::Jump`] sequences.
     ///
     /// <div class="warning">
     ///
@@ -28,8 +29,8 @@ pub struct SavedGameMetrics {
     /// Walking the pusher between two pushes of the same box in the same direction does not end a
     /// box line - only a change of direction or a push of another box does.
     ///
-    /// [None] when [metrics()](crate::SavedGameUtilities::metrics()) was given no board, or a
-    /// board this [SavedGame](sokoban_elements::SavedGame) can't be played on.
+    /// `None` when [`metrics()`](crate::SavedGameUtilities::metrics()) was given no board, or a
+    /// board this [`SavedGame`](sokoban_elements::SavedGame) can't be played on.
     pub box_lines: Option<usize>,
 
     /// Number of times pushing switched from one box to another.
@@ -37,48 +38,49 @@ pub struct SavedGameMetrics {
     /// The first push is not a switch. Coming back to a box that was pushed before counts, since
     /// pushing switched away from it in between.
     ///
-    /// [None] when [metrics()](crate::SavedGameUtilities::metrics()) was given no board, or a
-    /// board this [SavedGame](sokoban_elements::SavedGame) can't be played on.
+    /// `None` when [`metrics()`](crate::SavedGameUtilities::metrics()) was given no board, or a
+    /// board this [`SavedGame`](sokoban_elements::SavedGame) can't be played on.
     pub box_changes: Option<usize>,
 
-    /// Number of runs of consecutive [Step::PushOrPull] steps.
+    /// Number of runs of consecutive [`Step::PushOrPull`] steps.
     ///
     /// Any other kind of step ends a pushing session.
     pub pushing_sessions: usize,
 
-    /// Number of runs of [Step::Move] and [Step::PushOrPull] steps sharing a single direction.
+    /// Number of runs of [`Step::Move`] and [`Step::PushOrPull`] steps sharing a single direction.
     ///
-    /// A change of direction ends a pusher line, and so does a [Step::Jump] or a
-    /// [Step::PusherChange] - neither of which is a pusher line of its own.
+    /// A change of direction ends a pusher line, and so does a [`Step::Jump`] or a
+    /// [`Step::PusherChange`] - neither of which is a pusher line of its own.
     pub pusher_lines: usize,
 }
 
-/// A [SavedGame](sokoban_elements::SavedGame) replayed against the board it was recorded on.
+/// A [`SavedGame`](sokoban_elements::SavedGame) replayed against the board it was recorded on.
 ///
 /// All four functions here are the same replay asking a different question. That replay is private
 /// and stays that way: it is not a game engine either, it has no state type, no legality API and no
 /// undo - it exists so that these four questions can be answered about archived games.
 ///
-/// Any illegality answers [None] or `false` rather than reporting an error - walking into a wall, a
+/// Any illegality answers `None` or `false` rather than reporting an error - walking into a wall, a
 /// push with no box, a pusher-change path ending nowhere. That is also how a mismatched board is
 /// detected, so a game and a board that have nothing to do with each other are simply not a
 /// solution, and replay nothing.
 pub struct SavedGameUtilities;
 
 impl SavedGameUtilities {
-    /// Solution metrics for this [SavedGame](sokoban_elements::SavedGame).
+    /// Solution metrics for this [`SavedGame`](sokoban_elements::SavedGame).
     ///
     /// `board` is the board this game was played on, and is needed only for
-    /// [box_lines](SavedGameMetrics::box_lines) and [box_changes](SavedGameMetrics::box_changes):
-    /// which box a push moved follows from the board, not from the steps. Pass [None] when those
-    /// two are not wanted - the other four metrics are unaffected.
+    /// [`box_lines`](SavedGameMetrics::box_lines) and
+    /// [`box_changes`](SavedGameMetrics::box_changes): which box a push moved follows from the
+    /// board, not from the steps. Pass `None` when those two are not wanted - the other four
+    /// metrics are unaffected.
     ///
     /// A board this game can't be played on is not an error: the two box metrics come back as
-    /// [None]. That covers a board of another [Tessellation](sokoban_elements::Tessellation), a
+    /// `None`. That covers a board of another [`Tessellation`](sokoban_elements::Tessellation), a
     /// board whose boxes and pushers stand somewhere else, and a board from a different puzzle
     /// entirely.
     ///
-    /// A [SolvingMode::Reverse](sokoban_elements::SolvingMode::Reverse) game is replayed from the
+    /// A [`SolvingMode::Reverse`](sokoban_elements::SolvingMode::Reverse) game is replayed from the
     /// solved position, with box and goal positions switched, so `board` is the puzzle's board
     /// in both solving modes.
     ///
@@ -157,15 +159,15 @@ impl SavedGameUtilities {
 
     /// Tests if replaying `self` on `to` ends in a solved position.
     ///
-    /// `to` is the puzzle's board, in either [SolvingMode](sokoban_elements::SolvingMode) - a
-    /// [SolvingMode::Reverse](sokoban_elements::SolvingMode::Reverse) game is replayed from the
+    /// `to` is the puzzle's board, in either [`SolvingMode`](sokoban_elements::SolvingMode) - a
+    /// [`SolvingMode::Reverse`](sokoban_elements::SolvingMode::Reverse) game is replayed from the
     /// solved position, with box and goal positions switched, and is solved when every box is
     /// back where the puzzle's boxes started.
     ///
     /// `sokoban_plus` enables `Sokoban+` rules, under which a box may only be paired with a goal
-    /// carrying the same [PlusID](sokoban_elements::PlusID) - and a box without one only with a
-    /// goal without one. Pass [None] for classic rules. For a whole
-    /// [Puzzle](sokoban_elements::Puzzle) that is `puzzle.sokoban_plus.as_ref()`.
+    /// carrying the same [`PlusID`](sokoban_elements::PlusID) - and a box without one only with a
+    /// goal without one. Pass `None` for classic rules. For a whole
+    /// [`Puzzle`](sokoban_elements::Puzzle) that is `puzzle.sokoban_plus.as_ref()`.
     ///
     /// # `Sokoban+` in reverse mode
     ///
@@ -189,32 +191,32 @@ impl SavedGameUtilities {
     ///
     /// The rejected reading is easy to arrive at by accident. Rebuilding pieces from a board whose
     /// `$` and `.` have been swapped, and reading their tags back out of the same
-    /// [SokobanPlus](sokoban_elements::SokobanPlus), re-derives every ID from the new scan order -
-    /// which is exactly it.
+    /// [`SokobanPlus`](sokoban_elements::SokobanPlus), re-derives every ID from the new scan order
+    /// - which is exactly it.
     ///
     /// # This asks about boxes, not about the rules of the mode
     ///
     /// The question is geometry and occupancy only: replay the steps, and see whether every box
     /// ends on a target cell. Rules of
-    /// [SolvingMode::Reverse](sokoban_elements::SolvingMode::Reverse) that no part of this crate
+    /// [`SolvingMode::Reverse`](sokoban_elements::SolvingMode::Reverse) that no part of this crate
     /// enforces - jumping only before the first pull, say - are not checked here, exactly as
-    /// [is_replayable()](Self::is_replayable()) documents for itself. A game breaking one of
+    /// [`is_replayable()`](Self::is_replayable()) documents for itself. A game breaking one of
     /// them can be a solution.
     ///
     /// That is deliberate: this crate describes saved games faithfully, including ones written by
     /// tools that allow what it would not, and a file has to round trip unchanged. The consequence
     /// is worth knowing, though, because it looks like an inconsistency and is not: a game can
     /// be a solution here and still be rejected by
-    /// [converted_to_forward()](Self::converted_to_forward()), which is the one place in the
+    /// [`converted_to_forward()`](Self::converted_to_forward()), which is the one place in the
     /// crate that notices the jump rule. Its docs explain why, and
     /// `doc/dev-notes/converting-reverse-solutions.md` covers the whole argument.
     ///
     /// Nothing here is an error. `false` is the answer for a game that isn't a solution, for a game
-    /// that can't even be [replayed](Self::is_replayable()) on `to`, and for a `to` that is
+    /// that can't even be [`replayed`](Self::is_replayable()) on `to`, and for a `to` that is
     /// not a playable puzzle in the first place - see
-    /// [GameBoardUtilities::is_playable()](crate::GameBoardUtilities::is_playable()) and, with
+    /// [`GameBoardUtilities::is_playable()`](crate::GameBoardUtilities::is_playable()) and, with
     /// `Sokoban+` rules,
-    /// [SokobanPlusUtilities::is_playable()](crate::SokobanPlusUtilities::is_playable()). Without
+    /// [`SokobanPlusUtilities::is_playable()`](crate::SokobanPlusUtilities::is_playable()). Without
     /// that requirement a board with no boxes would report itself solved by any game at all.
     ///
     /// # Examples
@@ -273,16 +275,16 @@ impl SavedGameUtilities {
     ///   the pusher lands and a `{...}` path is only meaningful at its end. A section that fails
     ///   part way therefore contributes **no** steps, and the count is the one from before it.
     /// - This is about geometry and occupancy only.
-    ///   [SolvingMode::Reverse](sokoban_elements::SolvingMode::Reverse) rules that no part of this
-    ///   crate enforces - jumping only before the first pull, say - are not checked here either, so
-    ///   a game breaking one of them can still be replayable, and can still be a
+    ///   [`SolvingMode::Reverse`](sokoban_elements::SolvingMode::Reverse) rules that no part of
+    ///   this crate enforces - jumping only before the first pull, say - are not checked here
+    ///   either, so a game breaking one of them can still be replayable, and can still be a
     ///   [solution](Self::is_solution()). The one method that does notice such a rule is
-    ///   [converted_to_forward()](Self::converted_to_forward()), because inverting a game is what
+    ///   [`converted_to_forward()`](Self::converted_to_forward()), because inverting a game is what
     ///   the rule exists to make possible; it reports the violation rather than enforcing it here.
     ///   See `doc/dev-notes/converting-reverse-solutions.md`.
     ///
-    /// A board of another [Tessellation](sokoban_elements::Tessellation) replays nothing: `(false,
-    /// 0)`.
+    /// A board of another [`Tessellation`](sokoban_elements::Tessellation) replays nothing:
+    /// `(false, 0)`.
     ///
     /// # Examples
     ///
@@ -323,14 +325,14 @@ impl SavedGameUtilities {
     }
 
     /// This solution of `board`, expressed as a
-    /// [SolvingMode::Forward](sokoban_elements::SolvingMode::Forward) game.
+    /// [`SolvingMode::Forward`](sokoban_elements::SolvingMode::Forward) game.
     ///
-    /// A [SolvingMode::Reverse](sokoban_elements::SolvingMode::Reverse) game is played backwards:
+    /// A [`SolvingMode::Reverse`](sokoban_elements::SolvingMode::Reverse) game is played backwards:
     /// every pull becomes a push in the opposite direction, every move a move in the opposite
     /// direction, and the sequence runs the other way. A game that already is `Forward` is
     /// returned unchanged, so this is idempotent.
     ///
-    /// `sokoban_plus` is passed straight through to [is_solution()](Self::is_solution()), both
+    /// `sokoban_plus` is passed straight through to [`is_solution()`](Self::is_solution()), both
     /// to check the input and to check the result.
     ///
     /// # `self` has to be a solution
@@ -338,17 +340,17 @@ impl SavedGameUtilities {
     /// Not a stylistic requirement: a reverse game's *final* box placement is the forward game's
     /// *starting* one, so only a solution ends where `board` says a forward game begins. A partial
     /// reverse game has no forward expression at all, and comes back as
-    /// [NotASolution](SavedGameConversionErrorKind::NotASolution).
+    /// [`NotASolution`](SavedGameConversionErrorKind::NotASolution).
     ///
     /// # What is preserved, and what is not
     ///
-    /// [pushes_count](SavedGameMetrics::pushes_count), [box_lines](SavedGameMetrics::box_lines) and
-    /// [box_changes](SavedGameMetrics::box_changes) come out unchanged - the pushes are the same
-    /// ones in the same order, and both box metrics count changes between neighboring pushes, which
-    /// mirroring the sequence leaves alone.
+    /// [`pushes_count`](SavedGameMetrics::pushes_count), [`box_lines`](SavedGameMetrics::box_lines)
+    /// and [`box_changes`](SavedGameMetrics::box_changes) come out unchanged - the pushes are
+    /// the same ones in the same order, and both box metrics count changes between neighboring
+    /// pushes, which mirroring the sequence leaves alone.
     ///
-    /// [moves_count](SavedGameMetrics::moves_count) and
-    /// [pusher_lines](SavedGameMetrics::pusher_lines) are
+    /// [`moves_count`](SavedGameMetrics::moves_count) and
+    /// [`pusher_lines`](SavedGameMetrics::pusher_lines) are
     /// **not** preserved, and the converted game is not move-optimal. Steps that move no box
     /// are dropped from both ends of the sequence and replaced by a shortest walk from
     /// `board`'s own pusher cell, because a forward game has to start there while the reverse
@@ -359,28 +361,28 @@ impl SavedGameUtilities {
     ///
     /// # Errors
     ///
-    /// Beyond [NotASolution](SavedGameConversionErrorKind::NotASolution), three limits are worth
+    /// Beyond [`NotASolution`](SavedGameConversionErrorKind::NotASolution), three limits are worth
     /// knowing before reaching for this:
     ///
-    /// - [MultiplePushers](SavedGameConversionErrorKind::MultiplePushers) - implemented for boards
-    ///   with a single pusher only.
-    /// - [JumpInsideSolution](SavedGameConversionErrorKind::JumpInsideSolution) - a jump has no
-    ///   forward counterpart. [SolvingMode::Reverse](sokoban_elements::SolvingMode::Reverse) allows
-    ///   jumping only before the first pull, and such games convert fine, so this only rejects a
-    ///   game that broke that rule. See below.
-    /// - [PusherCannotReach](SavedGameConversionErrorKind::PusherCannotReach) - reverse solving
+    /// - [`MultiplePushers`](SavedGameConversionErrorKind::MultiplePushers) - implemented for
+    ///   boards with a single pusher only.
+    /// - [`JumpInsideSolution`](SavedGameConversionErrorKind::JumpInsideSolution) - a jump has no
+    ///   forward counterpart. [`SolvingMode::Reverse`](sokoban_elements::SolvingMode::Reverse)
+    ///   allows jumping only before the first pull, and such games convert fine, so this only
+    ///   rejects a game that broke that rule. See below.
+    /// - [`PusherCannotReach`](SavedGameConversionErrorKind::PusherCannotReach) - reverse solving
     ///   lets the pusher begin anywhere by jumping to it, so not every reverse solution has a
     ///   forward counterpart to be found.
     ///
     /// # A solution this cannot convert
     ///
-    /// [is_solution()](Self::is_solution()) can answer `true` for a game this method rejects
-    /// with [JumpInsideSolution](SavedGameConversionErrorKind::JumpInsideSolution). That is not an
-    /// inconsistency between the two, it is the difference between what each of them asks.
+    /// [`is_solution()`](Self::is_solution()) can answer `true` for a game this method rejects
+    /// with [`JumpInsideSolution`](SavedGameConversionErrorKind::JumpInsideSolution). That is not
+    /// an inconsistency between the two, it is the difference between what each of them asks.
     ///
     /// `is_solution()` asks about geometry and occupancy: replay the steps, and see whether every
     /// box ends up home. It does not adjudicate the rules of the solving mode, and neither does
-    /// [is_replayable()](Self::is_replayable()) - the crate parses and describes saved games
+    /// [`is_replayable()`](Self::is_replayable()) - the crate parses and describes saved games
     /// faithfully, including ones that break a rule, because that is what makes a file round trip
     /// unchanged.
     ///
@@ -450,7 +452,7 @@ impl SavedGameUtilities {
     /// Groups consecutive steps into pusher lines.
     ///
     /// Steps that move the pusher one cell key on their direction, so a run of them shares a key.
-    /// Jumps and pusher changes key on [None], which both keeps them out of the count and stops a
+    /// Jumps and pusher changes key on `None`, which both keeps them out of the count and stops a
     /// line from continuing across them.
     fn pusher_line_key(step: Step) -> Option<Direction> {
         match step {

@@ -1,4 +1,4 @@
-//! [Sokoban](crate::Tessellation::Sokoban) board text: parsing, printing and resizing.
+//! [`Sokoban`](crate::Tessellation::Sokoban) board text: parsing, printing and resizing.
 //!
 //! A stub by design, and it should stay one. Every method body comes from the `BoardParser` /
 //! `BoardPrinter` / `BoardResizer` defaults in `parser.rs`; all this module declares is which

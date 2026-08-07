@@ -5,13 +5,13 @@ use crate::{PieceIdError, PieceIdErrorKind};
 
 /// `Sokoban+` identifier for box and goal.
 ///
-/// See [BoxID](crate::BoxID), [GoalID](crate::GoalID) and
-/// [SokobanPlus](crate::SokobanPlus) for more details.
+/// See [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID) and
+/// [`SokobanPlus`](crate::SokobanPlus) for more details.
 ///
 /// # Serde
 ///
 /// With the `serde` feature, this serializes as a bare integer and deserializes through
-/// [TryFrom](std::convert::TryFrom), so `0` is rejected. See [BoxID](crate::BoxID).
+/// [`TryFrom`](std::convert::TryFrom), so `0` is rejected. See [`BoxID`](crate::BoxID).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "serde",

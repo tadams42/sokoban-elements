@@ -45,8 +45,8 @@ impl Rle {
     /// - `input`
     ///   - must contain at least one non-digit character
     ///   - must not end with digit
-    ///   - may contain recursive groups marked by [GROUP_START](Rle::GROUP_START) and
-    ///     [GROUP_END](Rle::GROUP_END)
+    ///   - may contain recursive groups marked by [`GROUP_START`](Rle::GROUP_START) and
+    ///     [`GROUP_END`](Rle::GROUP_END)
     ///   - whitespace is not skipped, it is treated as any other character
     /// - `drop_spaces`
     ///   - if true, filters decoded output dropping any ASCII whitespace

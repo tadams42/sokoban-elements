@@ -9,10 +9,10 @@ use super::{Direction, Tessellation};
 /// they'd produced `Result<T, TessellationError>`. This is by design which is motivated by:
 ///
 /// - `Tessellation` methods usage in other places in this crate
-/// - wish to simplify and declutter `Tessellation` API`
+/// - wish to simplify and declutter `Tessellation` API
 ///
-/// For example, exported, public method [Tessellation::neighbor()] returns `Option<Point2D>`. This
-/// method also documents all possible causes for returning `None`. All these documented causes
+/// For example, exported, public method [`Tessellation::neighbor()`] returns `Option<Point2D>`.
+/// This method also documents all possible causes for returning `None`. All these documented causes
 /// could arguably be `TessellationError` variants and method could return `Result<Point2D,
 /// TessellationError>`, but it we deliberately chose to return `Option` instead of `Result`:
 ///

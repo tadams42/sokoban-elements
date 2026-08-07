@@ -1,5 +1,5 @@
-//! [Sokoban](crate::Tessellation::Sokoban) geometry: the raw coordinate maps that
-//! [Tessellation](crate::Tessellation) dispatches to.
+//! [`Sokoban`](crate::Tessellation::Sokoban) geometry: the raw coordinate maps that
+//! [`Tessellation`](crate::Tessellation) dispatches to.
 
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
 use crate::game_board::BoardTransform;
@@ -67,12 +67,12 @@ mod tests {
     /// `doc/dev-notes/board-geometry-and-transformations.md`.
     ///
     /// Every expectation here is derived from the formulas in that document and cross-checked
-    /// against its own hand-worked examples - not read back out of [transformed_raw]. Sokoban's
+    /// against its own hand-worked examples - not read back out of [`transformed_raw()`]. Sokoban's
     /// map is `MH (x, -y)`, `MV (-x, y)`, `CW (-y, x)`, `CCW (y, -x)`, and `is_rigid_translation`
     /// is unconditionally `true` because the square lattice has period one on both axes.
     ///
-    /// `octoban.rs` has a byte-identical [transformed_raw]; the two differ *only* in
-    /// [is_rigid_translation], where Octoban imposes `(dx + dy)` even. Do not deduplicate them.
+    /// `octoban.rs` has a byte-identical [`transformed_raw()`]; the two differ *only* in
+    /// [`is_rigid_translation()`], where Octoban imposes `(dx + dy)` even. Do not deduplicate them.
     mod test_transforms {
         use super::*;
 

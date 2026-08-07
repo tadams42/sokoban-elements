@@ -96,7 +96,7 @@ impl Parser {
 
     /// Is character one of save game markers?
     ///
-    /// SavedGame markers are:
+    /// `SavedGame` markers are:
     ///
     /// - jump sequence begin and end marker
     /// - pusher selection sequence begin and end marker
@@ -170,7 +170,7 @@ impl Parser {
         }
     }
 
-    /// Returns [Step] sequence, is parsed savegame reverse and position of
+    /// Returns [`Step`] sequence, is parsed savegame reverse and position of
     /// current move marker.
     pub fn parse(
         input: &str, tessellation: Tessellation,

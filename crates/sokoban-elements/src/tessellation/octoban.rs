@@ -1,5 +1,5 @@
-//! [Octoban](crate::Tessellation::Octoban) geometry: the raw coordinate maps that
-//! [Tessellation](crate::Tessellation) dispatches to
+//! [`Octoban`](crate::Tessellation::Octoban) geometry: the raw coordinate maps that
+//! [`Tessellation`](crate::Tessellation) dispatches to
 
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
 use crate::game_board::BoardTransform;
@@ -107,10 +107,10 @@ mod tests {
     ///
     /// Every expectation here is derived from the formulas in that document and cross-checked
     /// against its own hand-worked examples, against the literals in `tessellation::tests`, and
-    /// against a float centre embedding - not read back out of [transformed_raw].
+    /// against a float centre embedding - not read back out of [`transformed_raw()`].
     ///
-    /// `sokoban.rs` has a byte-identical [transformed_raw]. The two differ *only* here, in
-    /// [is_rigid_translation]: an octagon may only land on an octagon, so `dx + dy` must be even.
+    /// `sokoban.rs` has a byte-identical [`transformed_raw()`]. The two differ *only* here, in
+    /// [`is_rigid_translation()`]: an octagon may only land on an octagon, so `dx + dy` must be even.
     /// Do not deduplicate them.
     mod test_transforms {
         use super::*;

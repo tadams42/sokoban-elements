@@ -3,14 +3,14 @@ use std::fmt::{Display, Formatter};
 
 use sokoban_elements::Point2D;
 
-/// Variants of [SavedGameConversionError].
+/// Variants of [`SavedGameConversionError`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum SavedGameConversionErrorKind {
     /// The game does not solve the board it was converted against.
     ///
     /// A reverse game's final box placement is the forward game's starting one, so only a solution
     /// ends where the board says a forward game begins. This also covers a game of another
-    /// [Tessellation](sokoban_elements::Tessellation), one that can't be fully replayed, and a
+    /// [`Tessellation`](sokoban_elements::Tessellation), one that can't be fully replayed, and a
     /// board that is not a playable puzzle.
     NotASolution,
 
@@ -20,10 +20,10 @@ pub enum SavedGameConversionErrorKind {
     /// board starts them where it says. Repairing that is a routing problem, and unimplemented.
     MultiplePushers { pushers_count: usize },
 
-    /// A [Step::Jump](sokoban_elements::Step::Jump) sits between the first and the last box move,
+    /// A [`Step::Jump`](sokoban_elements::Step::Jump) sits between the first and the last box move,
     /// at this step index.
     ///
-    /// Jumps have no forward counterpart. [SolvingMode](sokoban_elements::SolvingMode)`::Reverse`
+    /// Jumps have no forward counterpart. [`SolvingMode`](sokoban_elements::SolvingMode)`::Reverse`
     /// allows them only before the first pull, and those are converted fine - this is a game
     /// that broke that rule.
     JumpInsideSolution { position: usize },
@@ -34,13 +34,13 @@ pub enum SavedGameConversionErrorKind {
     /// a forward counterpart.
     PusherCannotReach { from: Point2D, to: Point2D },
 
-    /// The board could not be analyzed. See [Error::source](std::error::Error::source()).
+    /// The board could not be analyzed. See `Error::source`.
     BoardNotAnalyzable,
 
     /// The conversion produced a game that does not solve the board.
     ///
     /// Either the inverted steps were rejected outright, in which case
-    /// [Error::source](std::error::Error::source()) says why, or replaying them did not end in a
+    /// `Error::source` says why, or replaying them did not end in a
     /// solved position. Both mean a bug in the conversion or a broken assumption about the
     /// tessellation's geometry, not a problem with the game handed in.
     ResultIsNotASolution,
@@ -52,8 +52,8 @@ struct ConversionErrorPayload {
     source: Option<Box<dyn Error>>,
 }
 
-/// [`std::Error`](std::error::Error) when converting a [SavedGame](sokoban_elements::SavedGame)
-/// from one [SolvingMode](sokoban_elements::SolvingMode) to another.
+/// [`std::Error`](std::error::Error) when converting a [`SavedGame`](sokoban_elements::SavedGame)
+/// from one [`SolvingMode`](sokoban_elements::SolvingMode) to another.
 #[derive(Debug)]
 pub struct SavedGameConversionError(Box<ConversionErrorPayload>);
 

@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 
-/// Variants of [PieceIdError].
+/// Variants of [`PieceIdError`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum PieceIdErrorKind {
     InvalidBoxID,
@@ -10,8 +10,8 @@ pub enum PieceIdErrorKind {
     InvalidPlusID,
 }
 
-/// Errors when working with [BoxID](crate::BoxID), [GoalID](crate::GoalID) and
-/// [PusherID](crate::PusherID).
+/// Errors when working with [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID) and
+/// [`PusherID`](crate::PusherID).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PieceIdError {
     pub kind:  PieceIdErrorKind,

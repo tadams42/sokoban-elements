@@ -1,4 +1,4 @@
-//! [Octoban](crate::Tessellation::Octoban) board text: parsing, printing and resizing.
+//! [`Octoban`](crate::Tessellation::Octoban) board text: parsing, printing and resizing.
 //!
 //! A stub by design, and it should stay one. Every method body comes from the `BoardParser` /
 //! `BoardPrinter` / `BoardResizer` defaults in `parser.rs`; all this module declares is which

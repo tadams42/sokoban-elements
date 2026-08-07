@@ -1,4 +1,4 @@
-/// Horizontal edge of a [GameBoard](crate::GameBoard): the edge rows are added to and removed
+/// Horizontal edge of a [`GameBoard`](crate::GameBoard): the edge rows are added to and removed
 /// from.
 ///
 /// Named after the orientation of the edge itself - the top of a board is a horizontal line.
@@ -20,7 +20,7 @@ pub enum HorizontalEdge {
     Bottom,
 }
 
-/// Vertical edge of a [GameBoard](crate::GameBoard): the edge columns are added to and removed
+/// Vertical edge of a [`GameBoard`](crate::GameBoard): the edge columns are added to and removed
 /// from.
 ///
 /// Named after the orientation of the edge itself - the left side of a board is a vertical line.

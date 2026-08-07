@@ -13,28 +13,28 @@ use crate::{Collection, Puzzle, Tessellation};
 ///
 /// Depending on file format, following restrictions apply:
 ///
-/// | File extension | restrictions                                                                        |
-/// | -------------- | ----------------------------------------------------------------------------------- |
-/// | `.sok`         | Any [Tessellation] puzzles, allows mixing different [Tessellation] in the same file |
-/// | `.hsb`         | Only [Hexoban](Tessellation::Hexoban) puzzles                                       |
-/// | `.tsb`         | Only [Trioban](Tessellation::Trioban) puzzles                                       |
-/// | `.xsb`         | Only [Sokoban](Tessellation::Sokoban) puzzles                                       |
-/// | `.txt`         | Only [Sokoban](Tessellation::Sokoban) puzzles                                       |
-/// | `.slc`         | Only [Sokoban](Tessellation::Sokoban) puzzles                                       |
+/// | File extension | restrictions                                                                            |
+/// | -------------- | --------------------------------------------------------------------------------------- |
+/// | `.sok`         | Any [`Tessellation`] puzzles, allows mixing different [`Tessellation`] in the same file |
+/// | `.hsb`         | Only [`Hexoban`](Tessellation::Hexoban) puzzles                                         |
+/// | `.tsb`         | Only [`Trioban`](Tessellation::Trioban) puzzles                                         |
+/// | `.xsb`         | Only [`Sokoban`](Tessellation::Sokoban) puzzles                                         |
+/// | `.txt`         | Only [`Sokoban`](Tessellation::Sokoban) puzzles                                         |
+/// | `.slc`         | Only [`Sokoban`](Tessellation::Sokoban) puzzles                                         |
 #[cfg_attr(
     feature = "json",
-    doc = "| `.json`        | Any [Tessellation] puzzles, allows mixing different [Tessellation] in the same file |"
+    doc = "| `.json`        | Any [`Tessellation`] puzzles, allows mixing different [`Tessellation`] in the same file |"
 )]
 // An explicit empty doc line, because `cargo +nightly fmt` strips a bare `///` that follows an
 // attribute - and without the blank line the paragraph below is swallowed as a table row.
 #[doc = ""]
-/// If file format restricts [Tessellation] of [Puzzle](crate::Puzzle) in it, `sokoban_elements`
+/// If file format restricts [`Tessellation`] of [`Puzzle`](crate::Puzzle) in it, `sokoban_elements`
 /// will:
 ///
-/// - refuse to save [Puzzle](crate::Puzzle) of different [Tessellation] into these files
-/// - assume exact [Tessellation] for [Puzzle](crate::Puzzle) loaded from these files
+/// - refuse to save [`Puzzle`](crate::Puzzle) of different [`Tessellation`] into these files
+/// - assume exact [`Tessellation`] for [`Puzzle`](crate::Puzzle) loaded from these files
 ///
-/// If file format doesn't restrict [Tessellation] of [Puzzle](crate::Puzzle) in it,
+/// If file format doesn't restrict [`Tessellation`] of [`Puzzle`](crate::Puzzle) in it,
 /// `sokoban_elements` will allow and implement it too.
 ///
 /// # Todo
@@ -59,48 +59,48 @@ pub enum FileFormat {
     /// <div class="warning">
     ///
     /// This is lossy format:
-    /// - it doesn't support writing any tessellation except [Sokoban](Tessellation::Sokoban)
-    /// - it doesn't support writing [Sokoban+](crate::SokobanPlus), saved games, notes, etc...
-    /// - [Collection] writer reports error if trying to write [Puzzle](crate::Puzzle) that is not
-    ///   [Sokoban](Tessellation::Sokoban), but it silently skips writing unsupported data for
+    /// - it doesn't support writing any tessellation except [`Sokoban`](Tessellation::Sokoban)
+    /// - it doesn't support writing [`Sokoban+`](crate::SokobanPlus), saved games, notes, etc...
+    /// - [`Collection`] writer reports error if trying to write [`Puzzle`](crate::Puzzle) that is
+    ///   not [`Sokoban`](Tessellation::Sokoban), but it silently skips writing unsupported data for
     ///   supported tessellation.
     ///
     /// </div>
     SokobanSLC,
 
-    /// XSokoban file format.
+    /// `XSokoban` file format.
     ///
     /// Files typically end with `.xsb` extension.
     ///
     /// <div class="warning">
     ///
     /// This is lossy format:
-    /// - it doesn't support writing any tessellation except [Sokoban](Tessellation::Sokoban)
-    /// - it doesn't support writing [Sokoban+](crate::SokobanPlus), saved games, notes, etc...
-    /// - [Collection] writer reports error if trying to write [Puzzle](crate::Puzzle) that is not
-    ///   [Sokoban](Tessellation::Sokoban), but it silently skips writing unsupported data for
+    /// - it doesn't support writing any tessellation except [`Sokoban`](Tessellation::Sokoban)
+    /// - it doesn't support writing [`Sokoban+`](crate::SokobanPlus), saved games, notes, etc...
+    /// - [`Collection`] writer reports error if trying to write [`Puzzle`](crate::Puzzle) that is
+    ///   not [`Sokoban`](Tessellation::Sokoban), but it silently skips writing unsupported data for
     ///   supported tessellation!
     ///
     /// </div>
     Xsb,
 
-    /// Same as [FileFormat::Xsb], different file extension.
+    /// Same as [`FileFormat::Xsb`], different file extension.
     ///
     /// Files typically end with `.txt` extension.
     ///
     /// <div class="warning">
     ///
     /// This is lossy format:
-    /// - it doesn't support writing any tessellation except [Sokoban](Tessellation::Sokoban)
-    /// - it doesn't support writing [Sokoban+](crate::SokobanPlus), saved games, notes, etc...
-    /// - [Collection] writer reports error if trying to write [Puzzle](crate::Puzzle) that is not
-    ///   [Sokoban](Tessellation::Sokoban), but it silently skips writing unsupported data for
+    /// - it doesn't support writing any tessellation except [`Sokoban`](Tessellation::Sokoban)
+    /// - it doesn't support writing [`Sokoban+`](crate::SokobanPlus), saved games, notes, etc...
+    /// - [`Collection`] writer reports error if trying to write [`Puzzle`](crate::Puzzle) that is
+    ///   not [`Sokoban`](Tessellation::Sokoban), but it silently skips writing unsupported data for
     ///   supported tessellation!
     ///
     /// </div>
     Txt,
 
-    /// File format base on `Xsb` but for [Hexoban](Tessellation::Hexoban)
+    /// File format base on `Xsb` but for [`Hexoban`](Tessellation::Hexoban)
     /// puzzles.
     ///
     /// Files typically end with `.hsb`
@@ -108,16 +108,16 @@ pub enum FileFormat {
     /// <div class="warning">
     ///
     /// This is lossy format:
-    /// - it doesn't support writing any tessellation except [Hexoban](Tessellation::Hexoban)
-    /// - it doesn't support writing [Sokoban+](crate::SokobanPlus), saved games, notes, etc...
-    /// - [Collection] writer reports error if trying to write [Puzzle](crate::Puzzle) that is not
-    ///   [Hexoban](Tessellation::Hexoban), but it silently skips writing unsupported data for
+    /// - it doesn't support writing any tessellation except [`Hexoban`](Tessellation::Hexoban)
+    /// - it doesn't support writing [`Sokoban+`](crate::SokobanPlus), saved games, notes, etc...
+    /// - [`Collection`] writer reports error if trying to write [`Puzzle`](crate::Puzzle) that is
+    ///   not [`Hexoban`](Tessellation::Hexoban), but it silently skips writing unsupported data for
     ///   supported tessellation!
     ///
     /// </div>
     Hsb,
 
-    /// File format base on `Xsb` but for [Trioban](Tessellation::Trioban)
+    /// File format base on `Xsb` but for [`Trioban`](Tessellation::Trioban)
     /// puzzles.
     ///
     /// Files typically end with `.tsb`
@@ -125,10 +125,10 @@ pub enum FileFormat {
     /// <div class="warning">
     ///
     /// This is lossy format:
-    /// - it doesn't support writing any tessellation except [Trioban](Tessellation::Trioban)
-    /// - it doesn't support writing [Sokoban+](crate::SokobanPlus), saved games, notes, etc...
-    /// - [Collection] writer reports error if trying to write [Puzzle](crate::Puzzle) that is not
-    ///   [Trioban](Tessellation::Trioban), but it silently skips writing unsupported data for
+    /// - it doesn't support writing any tessellation except [`Trioban`](Tessellation::Trioban)
+    /// - it doesn't support writing [`Sokoban+`](crate::SokobanPlus), saved games, notes, etc...
+    /// - [`Collection`] writer reports error if trying to write [`Puzzle`](crate::Puzzle) that is
+    ///   not [`Trioban`](Tessellation::Trioban), but it silently skips writing unsupported data for
     ///   supported tessellation.
     ///
     /// </div>
@@ -138,9 +138,10 @@ pub enum FileFormat {
     ///
     /// Files typically end with `.sok` extension.
     ///
-    /// This is most versatile file format because it supports saving complete [Collection],
-    /// [Puzzle](crate::Puzzle) and [SavedGame](crate::SavedGame) info along with [Sokoban+](),
-    /// differing [Tessellation]s in the same file, author and similar metadata etc..
+    /// This is most versatile file format because it supports saving complete [`Collection`],
+    /// [`Puzzle`](crate::Puzzle) and [`SavedGame`](crate::SavedGame) info along with
+    /// [`Sokoban+`](crate::SokobanPlus), differing [`Tessellation`]s in the same file, author
+    /// and similar metadata etc..
     ///
     /// ```txt
     /// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -268,36 +269,36 @@ pub enum FileFormat {
     /// ```
     SokobanYASC,
 
-    /// JSON serialized [Collection], available with the `json` cargo feature.
+    /// JSON serialized [`Collection`], available with the `json` cargo feature.
     ///
     /// Files typically end with `.json` extension.
     ///
-    /// The document is exactly what `serde_json` produces for a [Collection] - there is no
+    /// The document is exactly what `serde_json` produces for a [`Collection`] - there is no
     /// envelope and no version field - written pretty printed. Like
-    /// [SokobanYASC](FileFormat::SokobanYASC) it is lossless and unrestricted: it stores complete
-    /// [Collection], [Puzzle](crate::Puzzle) and [SavedGame](crate::SavedGame) data along with
-    /// [Sokoban+](crate::SokobanPlus), and it allows mixing [Tessellation]s in one file. See the
-    /// `# Serde` sections of those types for the shape of each.
+    /// [`SokobanYASC`](FileFormat::SokobanYASC) it is lossless and unrestricted: it stores complete
+    /// [`Collection`], [`Puzzle`](crate::Puzzle) and [`SavedGame`](crate::SavedGame) data along
+    /// with [`Sokoban+`](crate::SokobanPlus), and it allows mixing [`Tessellation`]s in one
+    /// file. See the `# Serde` sections of those types for the shape of each.
     ///
     /// <div class="warning">
     ///
     /// Unlike the other formats, this one has no options:
     ///
-    /// - [WriterSettings::print_visible_floor], [WriterSettings::rle_encode] and
-    ///   [WriterSettings::wrap_savegame_lines_at] are ignored. `print_visible_floor` *has* to be:
+    /// - [`WriterSettings::print_visible_floor`], [`WriterSettings::rle_encode`] and
+    ///   [`WriterSettings::wrap_savegame_lines_at`] are ignored. `print_visible_floor` *has* to be:
     ///   boards are always serialized with visible floors, because trimming them loses board width.
-    /// - [ReaderSettings::legacy_sokoban_plus] is ignored. `Sokoban+` is stored as typed arrays
+    /// - [`ReaderSettings::legacy_sokoban_plus`] is ignored. `Sokoban+` is stored as typed arrays
     ///   rather than as text, so it has no `99` marker to reinterpret.
     ///
     /// Two reading quirks are worth knowing:
     ///
     /// - A board or saved game that fails to parse is reported as
-    ///   [JsonSyntaxError](crate::IoReadErrorKind::JsonSyntaxError), not as
-    ///   [BoardSyntaxError](crate::IoReadErrorKind::BoardSyntaxError), because `serde` flattens the
-    ///   underlying error into a message. To tell malformed JSON apart from JSON this crate's types
-    ///   rejected, downcast [Error::source](std::error::Error::source()) to `serde_json::Error` and
-    ///   inspect its `classify()`.
-    /// - Every field of [Collection] is optional, so any JSON object at all reads as a valid -
+    ///   [`JsonSyntaxError`](crate::IoReadErrorKind::JsonSyntaxError), not as
+    ///   [`BoardSyntaxError`](crate::IoReadErrorKind::BoardSyntaxError), because `serde` flattens
+    ///   the underlying error into a message. To tell malformed JSON apart from JSON this crate's
+    ///   types rejected, downcast `Error::source` to `serde_json::Error` and inspect its
+    ///   `classify()`.
+    /// - Every field of [`Collection`] is optional, so any JSON object at all reads as a valid -
     ///   possibly empty - collection. That is not specific to this format: a `.sok` file with no
     ///   board in it also reads as an empty collection.
     ///
@@ -330,7 +331,7 @@ impl FileFormat {
         }
     }
 
-    /// [Some] if file format restricts allowed [Tessellation], otherwise [None].
+    /// [`Some`] if file format restricts allowed [`Tessellation`], otherwise [`None`].
     pub fn restricted_to_tessellation(&self) -> Option<Tessellation> {
         match self {
             FileFormat::SokobanSLC => Some(Tessellation::Sokoban),
@@ -344,7 +345,8 @@ impl FileFormat {
         }
     }
 
-    /// [Some] if there exists a [FileFormat] for file extension from `path`, otherwise [None].
+    /// [`Some`] if there exists a [`FileFormat`] for file extension from `path`, otherwise
+    /// [`None`].
     pub fn from_file_extension(path: impl AsRef<Path>) -> Option<Self> {
         let ext = path.as_ref().extension()?.to_ascii_lowercase();
 
@@ -361,7 +363,7 @@ impl FileFormat {
         }
     }
 
-    /// Loads [Collection].
+    /// Loads [`Collection`].
     ///
     /// ⚠️ Expects source is UTF-8 encoded, but doesn't validate that expectation.
     ///
@@ -424,9 +426,10 @@ impl FileFormat {
         }
     }
 
-    /// Loads [Collection] from file.
+    /// Loads [`Collection`] from file.
     ///
-    /// ⚠️ [ReaderSettings::file_format] is ignored and is instead constructed from `src_file_path`.
+    /// ⚠️ [`ReaderSettings::file_format`] is ignored and is instead constructed from
+    /// `src_file_path`.
     pub fn read_from_path(
         src_file_path: impl AsRef<Path>, settings: Option<ReaderSettings>,
     ) -> Result<Collection, IoReadError> {
@@ -452,7 +455,7 @@ impl FileFormat {
         }
     }
 
-    /// Writes [Collection].
+    /// Writes [`Collection`].
     ///
     /// Assumes `dest` is not buffered.
     ///
@@ -542,9 +545,9 @@ impl FileFormat {
         dest.flush().map_err(|e| IoWriteError::new_io_error(e, 0))
     }
 
-    /// Writes [Collection] to file.
+    /// Writes [`Collection`] to file.
     ///
-    /// ⚠️ [WriterSettings::file_format] is ignored and is instead constructed from
+    /// ⚠️ [`WriterSettings::file_format`] is ignored and is instead constructed from
     /// `dest_file_path`.
     pub fn save_to_file(
         &self, collection: &Collection, dest_file_path: impl AsRef<Path>,
@@ -631,7 +634,7 @@ mod tests {
         retv
     }
 
-    /// The lossless formats, ie. the ones that can hold a whole [Collection].
+    /// The lossless formats, ie. the ones that can hold a whole [`Collection`].
     fn lossless_file_formats() -> Vec<FileFormat> {
         let mut retv = vec![FileFormat::SokobanYASC];
         retv.extend_from_slice(JSON_FORMATS);
@@ -645,9 +648,9 @@ mod tests {
         FileFormat::read_from_path(src_file_path, None)
     }
 
-    /// Guards against a new [FileFormat] gaining an extension that
-    /// [from_file_extension()](FileFormat::from_file_extension()) doesn't know: that lookup fails
-    /// open, returning [None] rather than failing to compile.
+    /// Guards against a new [`FileFormat`] gaining an extension that
+    /// [`from_file_extension()`](FileFormat::from_file_extension()) doesn't know: that lookup fails
+    /// open, returning [`None`] rather than failing to compile.
     #[test]
     fn it_maps_every_file_extension_to_its_format() {
         for file_format in all_file_formats() {
@@ -669,7 +672,7 @@ mod tests {
     }
 
     /// Fails every write, but only once something is actually handed to it - which, behind a
-    /// [BufWriter], is at flush time.
+    /// [`BufWriter`], is at flush time.
     struct FailingWriter;
 
     impl Write for FailingWriter {
@@ -680,7 +683,7 @@ mod tests {
         fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
     }
 
-    /// A collection small enough to fit inside [BufWriter]'s buffer, so that nothing reaches the
+    /// A collection small enough to fit inside [`BufWriter`]'s buffer, so that nothing reaches the
     /// destination until that buffer is emptied.
     fn tiny_collection() -> Result<Collection, crate::BoardSyntaxError> {
         let mut collection = Collection::new();

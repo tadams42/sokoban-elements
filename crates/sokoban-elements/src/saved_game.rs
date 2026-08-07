@@ -23,15 +23,15 @@ use crate::Tessellation;
 ///
 /// Besides movement direction, `SavedGame` also represents:
 ///
-/// - forward or reverse [SolvingMode]
+/// - forward or reverse [`SolvingMode`]
 /// - pusher jumps (in reverse solving mode)
 /// - pusher selection steps on boards with multiple pushers (`Multiban`)
 ///
 /// A saved game is tied to the physical board it was recorded against. Mirroring, rotating,
 /// resizing, or trimming that board can invalidate movement directions and piece positions. The
-/// mismatch is not detected automatically and not enforced anywhere. [GameBoard](crate::GameBoard)
-/// and [SavedGame] are separate structures, and the client is expected to maintain the relationship
-/// between them.
+/// mismatch is not detected automatically and not enforced anywhere.
+/// [`GameBoard`](crate::GameBoard) and [`SavedGame`] are separate structures, and the client is
+/// expected to maintain the relationship between them.
 ///
 /// # Examples
 ///
@@ -58,18 +58,18 @@ use crate::Tessellation;
 ///
 /// # Step counts, and the metrics that are not here
 ///
-/// [moves_count()](SavedGame::moves_count()) and [pushes_count()](SavedGame::pushes_count()) are
-/// facts about the step sequence, so they live here.
+/// [`moves_count()`](SavedGame::moves_count()) and [`pushes_count()`](SavedGame::pushes_count())
+/// are facts about the step sequence, so they live here.
 ///
 /// The rest of the standard metric set does not. Box lines and box changes need to know *which* box
 /// each push moved, and no saved game text format encodes box identity, so they can only be had by
-/// replaying the steps against a [GameBoard](crate::GameBoard). Replaying a game is playing it and
-/// that is out of scope for this crate.
+/// replaying the steps against a [`GameBoard`](crate::GameBoard). Replaying a game is playing it
+/// and that is out of scope for this crate.
 ///
 /// # Solutions
 ///
 /// Whether a `SavedGame` solves a board, how far it replays on one, and what its
-/// [SolvingMode::Reverse] solution looks like played forwards are all questions about playing
+/// [`SolvingMode::Reverse`] solution looks like played forwards are all questions about playing
 /// rather than about what is recorded, so again - out of scope for this crate. Nothing here plays,
 /// validates or edits a game: game engines and solvers keep their own board state, and are expected
 /// to track these as they go rather than replay a `SavedGame` to recover them.
@@ -90,7 +90,7 @@ use crate::Tessellation;
 /// }
 /// ```
 ///
-/// There is deliberately no `solving_mode` field. [SolvingMode::Reverse] is always encoded in the
+/// There is deliberately no `solving_mode` field. [`SolvingMode::Reverse`] is always encoded in the
 /// text itself as a leading jump section (`[]` when the game does not open with a jump), so the
 /// moves are the single source of truth and no document can declare a mode contradicting its own
 /// steps. A `solving_mode` key is rejected rather than silently ignored, as are all other unknown
@@ -99,7 +99,7 @@ use crate::Tessellation;
 /// Everything except `tessellation` and `moves` may be omitted. `current_move_idx` is special: the
 /// parser reads it from a `*` marker inside the moves text, so omitting the field keeps whatever
 /// the text says, while providing it overrides that. An empty `moves` string is the empty
-/// [SolvingMode::Forward] game (an empty reverse game prints as `"[]"`).
+/// [`SolvingMode::Forward`] game (an empty reverse game prints as `"[]"`).
 ///
 /// ```rust
 /// use sokoban_elements::*;
@@ -124,11 +124,11 @@ pub struct SavedGame {
     pub solved_by: String,
     pub notes:     String,
 
-    /// Index of currently played move from [steps()](Self::steps()).
+    /// Index of currently played move from [`steps()`](Self::steps()).
     ///
-    /// This can be found in some sokoban file formats so [SavedGame] has a place for it. On the
-    /// other hand, [SavedGame] doesn't use it in any way, so it doesn't validate it against
-    /// [steps()](SavedGame::steps()) either. [SavedGame] clients are advised to maintain and
+    /// This can be found in some sokoban file formats so [`SavedGame`] has a place for it. On the
+    /// other hand, [`SavedGame`] doesn't use it in any way, so it doesn't validate it against
+    /// [`steps()`](SavedGame::steps()) either. [`SavedGame`] clients are advised to maintain and
     /// validate this value themselves.
     pub current_move_idx: usize,
 }
@@ -154,8 +154,8 @@ pub(crate) fn is_saved_game_line(line: &str) -> bool {
 }
 
 impl SavedGame {
-    /// Constructs SavedGame from parsed string of moves in context of
-    /// [Tessellation](crate::Tessellation).
+    /// Constructs `SavedGame` from parsed string of moves in context of
+    /// [`Tessellation`](crate::Tessellation).
     ///
     /// # Examples
     ///
@@ -183,11 +183,11 @@ impl SavedGame {
     /// | Current position    | '*'                                    |
     ///
     /// Mapping between characters and movement direction depends on
-    /// [Tessellation](crate::Tessellation) context and is not the same in every
-    /// [Tessellation](crate::Tessellation). Also, not all [Tessellation](crate::Tessellation)s use
-    /// all movement characters, so this method may return error if it finds legal movement
+    /// [`Tessellation`](crate::Tessellation) context and is not the same in every
+    /// [`Tessellation`](crate::Tessellation). Also, not all [`Tessellation`](crate::Tessellation)s
+    /// use all movement characters, so this method may return error if it finds legal movement
     /// character but in wrong game tessellation context. Ie.
-    /// [Sokoban](crate::Tessellation::Sokoban) will return error for character `'W'`.
+    /// [`Sokoban`](crate::Tessellation::Sokoban) will return error for character `'W'`.
     ///
     /// `SavedGame` strings mostly follow [SokobanYASC](https://sourceforge.net/projects/sokobanyasc/)
     /// specification:
@@ -246,11 +246,11 @@ impl SavedGame {
         })
     }
 
-    /// Constructs new [SavedGame] from sequence of [Step], validating each of them in context of
-    /// given game tessellation.
+    /// Constructs new [`SavedGame`] from sequence of [`Step`], validating each of them in context
+    /// of given game tessellation.
     ///
-    /// - if `data` contains [Step::Jump], marks created [SavedGame] as [SolvingMode::Reverse]
-    /// - if `data` doesn't contain [Step::Jump] uses value of `solving_mode` argument
+    /// - if `data` contains [`Step::Jump`], marks created [`SavedGame`] as [`SolvingMode::Reverse`]
+    /// - if `data` doesn't contain [`Step::Jump`] uses value of `solving_mode` argument
     ///
     /// # Examples
     ///
@@ -311,27 +311,27 @@ impl SavedGame {
         })
     }
 
-    /// Serializes [steps()](SavedGame::steps()) into saved game string.
+    /// Serializes [`steps()`](SavedGame::steps()) into saved game string.
     pub fn printed_steps(&self) -> String {
         Parser::print(&self.steps, self.tessellation, self.solving_mode)
     }
 
-    /// [SolvingMode] this [SavedGame] was recorded in.
+    /// [`SolvingMode`] this [`SavedGame`] was recorded in.
     pub fn solving_mode(&self) -> SolvingMode { self.solving_mode }
 
-    /// [Tessellation](crate::Tessellation) this [SavedGame] was recorded against.
+    /// [`Tessellation`](crate::Tessellation) this [`SavedGame`] was recorded against.
     pub fn tessellation(&self) -> Tessellation { self.tessellation }
 
-    /// Slice of [Step]s in this [SavedGame].
+    /// Slice of [`Step`]s in this [`SavedGame`].
     pub fn steps(&self) -> &[Step] { &self.steps }
 
-    /// Total number of steps in this [SavedGame].
+    /// Total number of steps in this [`SavedGame`].
     pub fn len(&self) -> usize { self.steps.len() }
 
-    /// True if this [SavedGame] has no steps.
+    /// True if this [`SavedGame`] has no steps.
     pub fn is_empty(&self) -> bool { self.steps.is_empty() }
 
-    /// Total number of [Step::Move] steps in this [SavedGame].
+    /// Total number of [`Step::Move`] steps in this [`SavedGame`].
     pub fn moves_count(&self) -> usize {
         self.steps
             .iter()
@@ -339,7 +339,7 @@ impl SavedGame {
             .count()
     }
 
-    /// Total number of [Step::PushOrPull] steps in this [SavedGame].
+    /// Total number of [`Step::PushOrPull`] steps in this [`SavedGame`].
     pub fn pushes_count(&self) -> usize {
         self.steps
             .iter()
@@ -362,7 +362,7 @@ mod serde_impl {
     use super::{SavedGame, SolvingMode};
     use crate::Tessellation;
 
-    /// Wire format of [SavedGame]: the printed steps plus the metadata that text can't carry.
+    /// Wire format of [`SavedGame`]: the printed steps plus the metadata that text can't carry.
     #[derive(Serialize, Deserialize)]
     #[serde(rename = "SavedGame", deny_unknown_fields)]
     struct SavedGameRepr {
@@ -431,7 +431,7 @@ mod tests {
     use super::*;
     use crate::{Direction, Tessellation};
 
-    /// How many [Step::Jump] steps a game holds.
+    /// How many [`Step::Jump`] steps a game holds.
     ///
     /// Not the count of jump *sequences*.
     fn jump_steps(saved_game: &SavedGame) -> usize {

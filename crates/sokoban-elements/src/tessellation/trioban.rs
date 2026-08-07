@@ -1,5 +1,5 @@
-//! [Trioban](crate::Tessellation::Trioban) geometry: the raw coordinate maps that
-//! [Tessellation](crate::Tessellation) dispatches to.
+//! [`Trioban`](crate::Tessellation::Trioban) geometry: the raw coordinate maps that
+//! [`Tessellation`](crate::Tessellation) dispatches to.
 
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
 use crate::game_board::BoardTransform;
@@ -121,7 +121,7 @@ mod tests {
     ///
     /// Every expectation here is derived from the formulas in that document and cross-checked
     /// against its own hand-worked examples, against the literals in `tessellation::tests`, and
-    /// against a float centroid embedding - not read back out of [transformed_raw].
+    /// against a float centroid embedding - not read back out of [`transformed_raw()`].
     ///
     /// Trioban is the awkward one. `MirrorHorizontal` is `(x, -y - 1)`, not `(x, -y)` as in the
     /// other three, because a top-bottom mirror flips triangle orientation and the extra `-1`
@@ -267,8 +267,8 @@ mod tests {
         /// *preserved* by every transform. This is the converse and it is strictly sharper: on
         /// Trioban the horizontal mirror and both 60 degree turns genuinely flip the orientation,
         /// while the vertical mirror preserves it. Asserted on the parity `(x + y) % 2` rather
-        /// than through [tile_shape_from_pos], which takes `usize` and cannot be handed the
-        /// negative coordinates [transformed_raw] produces.
+        /// than through [`tile_shape_from_pos()`], which takes `usize` and cannot be handed the
+        /// negative coordinates [`transformed_raw()`] produces.
         #[test]
         fn it_flips_triangle_orientation_under_every_transform_but_the_vertical_mirror() {
             let flips = [

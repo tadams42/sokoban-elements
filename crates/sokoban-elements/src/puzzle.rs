@@ -1,16 +1,12 @@
 use crate::{GameBoard, SavedGame, SokobanPlus};
 
-/// Sokoban puzzle that consists of [GameBoard] and accompanying metadata.
-///
-/// Editing `board` can silently invalidate `sokoban_plus` and `saved_games`, because piece IDs and
-/// move directions are position-dependent. Finish the physical board before attaching either;
-/// see [GameBoard editing](crate::GameBoard#editing-game-boards).
+/// Sokoban puzzle that consists of [`GameBoard`] and accompanying metadata.
 ///
 /// # Serde
 ///
 /// With the `serde` feature, every field except `board` may be omitted. See
-/// [GameBoard](crate::GameBoard), [SavedGame](crate::SavedGame) and
-/// [SokobanPlus](crate::SokobanPlus) for their wire formats.
+/// [`GameBoard`](crate::GameBoard), [`SavedGame`](crate::SavedGame) and
+/// [`SokobanPlus`](crate::SokobanPlus) for their wire formats.
 // `deny_unknown_fields` deliberately does *not* belong here, unlike on the three hand-written
 // wire-format mirrors (`GameBoardRepr`, `SavedGameRepr`, `SokobanPlusRepr`). `serde` documents it
 // as incompatible with `#[serde(flatten)]`, on the flattened field as much as on the outer struct:
@@ -38,7 +34,7 @@ pub struct Puzzle {
     /// that would have made the code more complex and less ergonomic. Therefore, we document this
     /// and leave it to the user to ensure that the saved games match the board's tessellation.
     ///
-    /// [SavedGame] and [GameBoard] are independent types and callers are responsible for
+    /// [`SavedGame`] and [`GameBoard`] are independent types and callers are responsible for
     /// maintaining relationships between their instances.
     #[cfg_attr(feature = "serde", serde(default))]
     pub saved_games:  Vec<SavedGame>,

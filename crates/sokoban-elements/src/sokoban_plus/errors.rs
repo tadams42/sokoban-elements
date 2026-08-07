@@ -10,7 +10,7 @@ pub(super) enum SokobanPlusInputKind {
     Goalorder,
 }
 
-/// Variants of input for [SokobanPlusSyntaxError]
+/// Variants of input for [`SokobanPlusSyntaxError`]
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum SokobanPlusSyntaxErrorKind {
     ParseIntError,
@@ -25,7 +25,7 @@ struct ErrorPayload {
     source:     Option<ParseIntError>,
 }
 
-/// [`std::Error`](std::error::Error) when parsing [SokobanPlus](crate::SokobanPlus).
+/// [`std::Error`](std::error::Error) when parsing [`SokobanPlus`](crate::SokobanPlus).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SokobanPlusSyntaxError(Box<ErrorPayload>);
 

@@ -4,7 +4,7 @@ use super::file_format::{FileFormatReader, FileFormatWriter};
 use super::{IoReadError, IoWriteError};
 use crate::{Collection, Puzzle};
 
-/// Reader for JSON serialized [Collection].
+/// Reader for JSON serialized [`Collection`].
 pub struct JsonReader {}
 
 impl JsonReader {
@@ -25,7 +25,7 @@ impl FileFormatReader for JsonReader {
     }
 }
 
-/// Writer for JSON serialized [Collection].
+/// Writer for JSON serialized [`Collection`].
 pub struct JsonWriter {}
 
 impl JsonWriter {
@@ -40,7 +40,7 @@ impl FileFormatWriter for JsonWriter {
         Self::write_json(collection, 0, dest)
     }
 
-    /// Writes a bare JSON serialized [Puzzle], not a whole [Collection] document.
+    /// Writes a bare JSON serialized [`Puzzle`], not a whole [`Collection`] document.
     ///
     /// `puzzle_idx` is used only to attribute errors, same as in the `.sok` writer.
     fn write_puzzle<W>(
@@ -186,7 +186,7 @@ mod tests {
 
     /// `GameBoard`'s `Deserialize` routes a board syntax error through `serde::de::Error::custom`,
     /// which flattens it into a message - so a bad board is indistinguishable from bad JSON at the
-    /// [IoReadErrorKind] level, and a caller has to reach for `serde_json`'s own classification.
+    /// [`IoReadErrorKind`] level, and a caller has to reach for `serde_json`'s own classification.
     #[test]
     fn when_a_board_does_not_parse_it_is_reported_as_a_json_error() -> Result<(), Box<dyn Error>> {
         let data = r##"{"puzzles": [{"board": {"tessellation": "Hexoban", "board": "#-##-#"}}]}"##;

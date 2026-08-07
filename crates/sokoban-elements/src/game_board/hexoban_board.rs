@@ -1,4 +1,4 @@
-//! [Hexoban](crate::Tessellation::Hexoban) board text: parsing and the schemes it is encoded in,
+//! [`Hexoban`](crate::Tessellation::Hexoban) board text: parsing and the schemes it is encoded in,
 //! printing and resizing.
 //!
 //! Hexagonal boards are held as a dense 2D matrix ("internal" form) but written as text
@@ -13,7 +13,7 @@
 //!
 //! Characters between the tiles are layout, not board content. They must be floor, and
 //! `HexobanHelper::convert_to_internal` returns
-//! [InvalidHexobanLayout](crate::BoardSyntaxErrorKind::InvalidHexobanLayout) when they are not.
+//! [`InvalidHexobanLayout`](crate::BoardSyntaxErrorKind::InvalidHexobanLayout) when they are not.
 //! That check is what rejects *mixed* encodings, where some rows disagree with the rest about
 //! which columns hold tiles.
 //!
@@ -2028,8 +2028,8 @@ mod tests {
             .collect()
     }
 
-    /// Resizing through [GameBoard](crate::GameBoard) rather than through
-    /// [HexobanBoardParser] directly, so these also see `normalize_dimensions()` -
+    /// Resizing through [`GameBoard`](crate::GameBoard) rather than through
+    /// [`HexobanBoardParser`] directly, so these also see `normalize_dimensions()` -
     /// `hexoban_top_resize_does_not_normalize_by_content` only means anything at that level.
     mod test_game_board_resizing {
         use super::*;
@@ -2197,7 +2197,7 @@ mod tests {
         }
     }
 
-    /// Trimming through [GameBoard](crate::GameBoard), which crops both axes at once.
+    /// Trimming through [`GameBoard`](crate::GameBoard), which crops both axes at once.
     mod test_game_board_trimming {
         use super::*;
 
@@ -2231,7 +2231,7 @@ mod tests {
         }
     }
 
-    /// [GameBoard::normalize()](crate::GameBoard::normalize()) is implemented in
+    /// [`GameBoard::normalize()`](crate::GameBoard::normalize()) is implemented in
     /// `game_board.rs` and does not dispatch, but it reaches geometry through `crop()`, which
     /// does - so the Hexoban expectation belongs here.
     mod test_normalization {

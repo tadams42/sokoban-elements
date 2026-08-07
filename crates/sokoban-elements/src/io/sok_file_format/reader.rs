@@ -39,11 +39,11 @@ impl FileFormatReader for SokReader {
 }
 
 impl SokReader {
-    // Uses `tessellation_hint` for any encountered [Puzzle] that doesn't have
+    // Uses `tessellation_hint` for any encountered [`Puzzle`] that doesn't have
     // associated tessellation info.
     //
-    // If provided `tessellation_hint` is [None], these puzzles` will use
-    // [Sokoban](Tessellation::Sokoban).
+    // If provided `tessellation_hint` is [`None`], these puzzles` will use
+    // [`Sokoban`](Tessellation::Sokoban).
     pub fn new(tessellation_hint: Option<Tessellation>, legacy_sokoban_plus: bool) -> Self {
         Self {
             legacy_sokoban_plus,

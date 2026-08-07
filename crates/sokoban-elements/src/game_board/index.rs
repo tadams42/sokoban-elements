@@ -81,7 +81,7 @@ impl IndexMut<usize> for GameBoard {
 impl Index<Point2D> for GameBoard {
     type Output = TileKind;
 
-    /// `index` is [Point2D](crate::Point2D) of the tile.
+    /// `index` is [`Point2D`](crate::Point2D) of the tile.
     ///
     /// # Panics
     ///
@@ -98,7 +98,7 @@ impl Index<Point2D> for GameBoard {
 }
 
 impl IndexMut<Point2D> for GameBoard {
-    /// `index` is [Point2D](crate::Point2D) of the tile.
+    /// `index` is [`Point2D`](crate::Point2D) of the tile.
     ///
     /// # Panics
     ///
@@ -265,8 +265,9 @@ mod tests {
     }
 
     /// An off board `x` must panic even when `y * width + x` names an on board tile: `(3, 0)` on a
-    /// 3 wide board computes the same linear index as `(0, 1)`. Indexing through [Point2D::idx],
-    /// which saturates instead of failing, would return that other tile and not panic at all.
+    /// 3 wide board computes the same linear index as `(0, 1)`. Indexing through
+    /// [`Point2D::idx()`], which saturates instead of failing, would return that other tile and
+    /// not panic at all.
     #[test]
     #[should_panic(expected = "Invalid GameBoard index")]
     fn it_panics_when_point_x_is_out_of_bounds() {

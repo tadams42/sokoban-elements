@@ -1,4 +1,4 @@
-//! [Sokoban](crate::Tessellation::Sokoban) move characters classification.
+//! [`Sokoban`](crate::Tessellation::Sokoban) move characters classification.
 
 use super::parser::Parser;
 use crate::Direction;

@@ -4,12 +4,12 @@ use bitvec::prelude::*;
 
 use crate::{Point2D, Size2D};
 
-/// `Set` of [Point2D](crate::Point2D) with small(ish) memory footprint.
+/// `Set` of [`Point2D`](crate::Point2D) with small(ish) memory footprint.
 ///
-/// Area is bound to game board [Size2D](crate::Size2D) given at construction time and only
-/// positions on that board can be its members. [Point2D](crate::Point2D) outside of it is not a
-/// member of any `BoardArea` and is silently ignored by [contains](BoardArea::contains),
-/// [add_point](BoardArea::add_point) and [remove_point](BoardArea::remove_point).
+/// Area is bound to game board [`Size2D`](crate::Size2D) given at construction time and only
+/// positions on that board can be its members. [`Point2D`](crate::Point2D) outside of it is not a
+/// member of any `BoardArea` and is silently ignored by [`contains()`](BoardArea::contains),
+/// [`add_point()`](BoardArea::add_point) and [`remove_point()`](BoardArea::remove_point).
 ///
 /// # Examples
 ///
@@ -68,11 +68,11 @@ impl BoardArea {
     /// Constructs area for board of `for_board_size`, containing `points`.
     ///
     /// Positions in `points` that are off board are ignored - see
-    /// [add_point](BoardArea::add_point).
+    /// [`add_point()`](BoardArea::add_point).
     ///
-    /// There is deliberately no `FromIterator` implementation: [board_size](BoardArea::board_size)
-    /// can't be recovered from a stream of positions, since their bounding box is not the board
-    /// they live on.
+    /// There is deliberately no `FromIterator` implementation:
+    /// [`board_size()`](BoardArea::board_size) can't be recovered from a stream of positions,
+    /// since their bounding box is not the board they live on.
     pub fn from_points<I: IntoIterator<Item = Point2D>>(for_board_size: Size2D, points: I) -> Self {
         let mut retv = Self::new(for_board_size);
         retv.extend(points);
@@ -84,20 +84,20 @@ impl BoardArea {
     /// Only positions on that board can be members of `self`.
     pub fn board_size(&self) -> Size2D { self.board_size }
 
-    /// Count of [Point2D](crate::Point2D) in `self`.
+    /// Count of [`Point2D`](crate::Point2D) in `self`.
     pub fn len(&self) -> usize { self.data.count_ones() }
 
-    /// Returns `true` if `self` contains no [Point2D](crate::Point2D).
+    /// Returns `true` if `self` contains no [`Point2D`](crate::Point2D).
     pub fn is_empty(&self) -> bool { self.len() == 0 }
 
-    /// Removes all [Point2D](crate::Point2D) from `self`, leaving
-    /// [board_size](BoardArea::board_size) unchanged.
+    /// Removes all [`Point2D`](crate::Point2D) from `self`, leaving
+    /// [`board_size()`](BoardArea::board_size) unchanged.
     pub fn clear(&mut self) { self.data.fill(false); }
 
     /// Returns `true` if `value` is member of `self`.
     ///
-    /// Positions off [board_size](BoardArea::board_size) are never members, so `false` is returned
-    /// for them.
+    /// Positions off [`board_size()`](BoardArea::board_size) are never members, so `false` is
+    /// returned for them.
     pub fn contains(&self, value: Point2D) -> bool {
         match self.bit_idx(value) {
             Some(idx) => self.data.get(idx).as_deref() == Some(&true),
@@ -107,12 +107,12 @@ impl BoardArea {
 
     /// Adds `value` to `self`, returning `true` if it wasn't already there.
     ///
-    /// Positions off [board_size](BoardArea::board_size) can't be members of `self`. They are
+    /// Positions off [`board_size()`](BoardArea::board_size) can't be members of `self`. They are
     /// silently ignored - `false` is returned and `self` is left unchanged.
     ///
-    /// The check is not merely defensive: [Point2D::idx](crate::Point2D::idx) saturates instead of
-    /// failing, so on a 10x10 board `(15, 0)` computes the same 1D index as on-board `(5, 1)`.
-    /// Without it, adding the former would silently set the latter.
+    /// The check is not merely defensive: [`Point2D::idx()`](crate::Point2D::idx) saturates instead
+    /// of failing, so on a 10x10 board `(15, 0)` computes the same 1D index as on-board `(5,
+    /// 1)`. Without it, adding the former would silently set the latter.
     ///
     /// # Examples
     ///
@@ -136,8 +136,8 @@ impl BoardArea {
 
     /// Removes `value` from `self`, returning `true` if it was present in `self`.
     ///
-    /// Positions off [board_size](BoardArea::board_size) are never members, so `false` is returned
-    /// for them and `self` is left unchanged.
+    /// Positions off [`board_size()`](BoardArea::board_size) are never members, so `false` is
+    /// returned for them and `self` is left unchanged.
     pub fn remove_point(&mut self, value: Point2D) -> bool {
         match self.bit_idx(value) {
             Some(idx) => self.data.replace(idx, false),
@@ -190,28 +190,28 @@ impl BoardArea {
 
     /// Smallest `x` of all members of `self`, or `None` for empty area.
     ///
-    /// See [bounds](BoardArea::bounds).
+    /// See [`bounds()`](BoardArea::bounds()).
     pub fn min_x(&self) -> Option<usize> { self.bounds().map(|(top_left, _)| top_left.x) }
 
     /// Smallest `y` of all members of `self`, or `None` for empty area.
     ///
-    /// See [bounds](BoardArea::bounds).
+    /// See [`bounds()`](BoardArea::bounds()).
     pub fn min_y(&self) -> Option<usize> { self.bounds().map(|(top_left, _)| top_left.y) }
 
     /// Largest `x` of all members of `self`, or `None` for empty area.
     ///
-    /// See [bounds](BoardArea::bounds).
+    /// See [`bounds()`](BoardArea::bounds()).
     pub fn max_x(&self) -> Option<usize> { self.bounds().map(|(_, bottom_right)| bottom_right.x) }
 
     /// Largest `y` of all members of `self`, or `None` for empty area.
     ///
-    /// See [bounds](BoardArea::bounds).
+    /// See [`bounds()`](BoardArea::bounds()).
     pub fn max_y(&self) -> Option<usize> { self.bounds().map(|(_, bottom_right)| bottom_right.y) }
 
     /// Set union - positions that are in `self`, in `other`, or in both.
     ///
     /// Returns `None` if `self` and `other` were constructed for boards of different
-    /// [board_size](BoardArea::board_size), because areas of differently sized boards are not
+    /// [`board_size()`](BoardArea::board_size), because areas of differently sized boards are not
     /// comparable.
     ///
     /// # Examples
@@ -238,7 +238,7 @@ impl BoardArea {
 
     /// Set intersection - positions that are in both `self` and `other`.
     ///
-    /// Returns `None` for areas of differently sized boards - see [union](BoardArea::union).
+    /// Returns `None` for areas of differently sized boards - see [`union()`](BoardArea::union()).
     pub fn intersection(&self, other: &Self) -> Option<Self> {
         let mut retv = self.cloned_for_op_with(other)?;
         retv.data &= &other.data;
@@ -247,7 +247,7 @@ impl BoardArea {
 
     /// Set difference - positions that are in `self` but not in `other`.
     ///
-    /// Returns `None` for areas of differently sized boards - see [union](BoardArea::union).
+    /// Returns `None` for areas of differently sized boards - see [`union()`](BoardArea::union()).
     pub fn difference(&self, other: &Self) -> Option<Self> {
         let mut retv = self.cloned_for_op_with(other)?;
         // `Not` consumes its operand, hence the clone.
@@ -257,7 +257,7 @@ impl BoardArea {
 
     /// Set symmetric difference - positions that are in `self` or in `other`, but not in both.
     ///
-    /// Returns `None` for areas of differently sized boards - see [union](BoardArea::union).
+    /// Returns `None` for areas of differently sized boards - see [`union()`](BoardArea::union()).
     pub fn symmetric_difference(&self, other: &Self) -> Option<Self> {
         let mut retv = self.cloned_for_op_with(other)?;
         retv.data ^= &other.data;
@@ -268,7 +268,7 @@ impl BoardArea {
     ///
     /// Areas of differently sized boards are not comparable, and for them `false` is returned. Note
     /// that this scopes the usual empty set law to boards of equal size: empty area is subset of
-    /// every area *of the same [board_size](BoardArea::board_size)*, and of no other.
+    /// every area *of the same [`board_size()`](BoardArea::board_size)*, and of no other.
     pub fn is_subset(&self, other: &Self) -> bool {
         self.board_size == other.board_size
             && self
@@ -280,7 +280,7 @@ impl BoardArea {
     /// Returns `true` if every member of `other` is also member of `self`.
     ///
     /// Areas of differently sized boards are not comparable - see
-    /// [is_subset](BoardArea::is_subset).
+    /// [`is_subset()`](BoardArea::is_subset).
     pub fn is_superset(&self, other: &Self) -> bool { other.is_subset(self) }
 
     /// Returns `true` if `self` and `other` have no members in common.
@@ -288,7 +288,7 @@ impl BoardArea {
     /// Areas of differently sized boards are not comparable, and for them `true` is returned. This
     /// is the same answer given for genuinely non-overlapping areas of one board, so it can't be
     /// used to tell "no common members" from "not comparable" - compare
-    /// [board_size](BoardArea::board_size) first if that distinction matters.
+    /// [`board_size()`](BoardArea::board_size) first if that distinction matters.
     pub fn is_disjoint(&self, other: &Self) -> bool {
         self.board_size != other.board_size
             || !self
@@ -300,7 +300,7 @@ impl BoardArea {
     /// Iterator over members of `self`, in row-major order.
     pub fn iter(&self) -> BoardAreaIter<'_> { BoardAreaIter { idx: 0, obj: self } }
 
-    /// 1D index of `value` in [data](BoardArea::data), or `None` if `value` is off board.
+    /// 1D index of `value` in [`data`](BoardArea::data), or `None` if `value` is off board.
     fn bit_idx(&self, value: Point2D) -> Option<usize> {
         // `is_on_board` is what guarantees `idx < data.len()`, as required by `BitVec::replace`.
         value
@@ -310,8 +310,8 @@ impl BoardArea {
 
     /// `self.clone()`, or `None` if `other` is area of differently sized board.
     ///
-    /// Equal [board_size](BoardArea::board_size) implies equal [data](BoardArea::data) length,
-    /// which set operations rely on.
+    /// Equal [`board_size()`](BoardArea::board_size) implies equal [`data`](BoardArea::data)
+    /// length, which set operations rely on.
     fn cloned_for_op_with(&self, other: &Self) -> Option<Self> {
         (self.board_size == other.board_size).then(|| self.clone())
     }
@@ -353,7 +353,7 @@ impl IntoIterator for BoardArea {
 // Iterator
 // ----------------------------------------
 
-/// Iterator over [Point2D] in [BoardArea].
+/// Iterator over [`Point2D`] in [`BoardArea`].
 #[derive(Debug, Clone)]
 pub struct BoardAreaIter<'a> {
     obj: &'a BoardArea,
@@ -387,7 +387,7 @@ impl FusedIterator for BoardAreaIter<'_> {}
 // Owning iterator
 // ----------------------------------------
 
-/// Owning iterator over [Point2D] in [BoardArea].
+/// Owning iterator over [`Point2D`] in [`BoardArea`].
 #[derive(Debug, Clone)]
 pub struct BoardAreaIntoIter {
     obj: BoardArea,

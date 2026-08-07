@@ -6,7 +6,7 @@ use peginator::ParseError;
 use super::Step;
 use crate::Tessellation;
 
-/// Variants of [SavedGameSyntaxError].
+/// Variants of [`SavedGameSyntaxError`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum SavedGameSyntaxErrorKind {
     RleDecodingFailed,
@@ -29,7 +29,7 @@ struct ErrorPayload {
     parser_input: Option<String>,
 }
 
-/// [`std::Error`](std::error::Error) when parsing [SavedGame](crate::SavedGame).
+/// [`std::Error`](std::error::Error) when parsing [`SavedGame`](crate::SavedGame).
 #[derive(Debug)]
 pub struct SavedGameSyntaxError(Box<ErrorPayload>);
 

@@ -1,4 +1,4 @@
-//! [Trioban](crate::Tessellation::Trioban) move characters classification.
+//! [`Trioban`](crate::Tessellation::Trioban) move characters classification.
 
 use super::parser::Parser;
 use crate::Direction;

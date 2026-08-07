@@ -1,21 +1,21 @@
-//! Conversion of a [SolvingMode::Reverse](sokoban_elements::SolvingMode::Reverse) [SavedGame] into
-//! an equivalent [SolvingMode::Forward](sokoban_elements::SolvingMode::Forward) one.
+//! Conversion of a [`SolvingMode::Reverse`](sokoban_elements::SolvingMode::Reverse) [`SavedGame`]
+//! into an equivalent [`SolvingMode::Forward`](sokoban_elements::SolvingMode::Forward) one.
 //!
 //! A reverse game's trajectory, played backwards, *is* a forward trajectory: a pull becomes a push
 //! in the opposite direction, a move becomes a move in the opposite direction, and the sequence
-//! runs the other way. [Step::PushOrPull](sokoban_elements::Step::PushOrPull) is one variant for
-//! both, disambiguated by the game's [SolvingMode], so no step ever changes variant - only its
-//! [Direction](sokoban_elements::Direction) flips.
+//! runs the other way. [`Step::PushOrPull`](sokoban_elements::Step::PushOrPull) is one variant for
+//! both, disambiguated by the game's [`SolvingMode`], so no step ever changes variant - only its
+//! [`Direction`](sokoban_elements::Direction) flips.
 //!
 //! Three things this rests on, all of them checked rather than assumed:
 //!
 //! - **The input must be a solution.** A reverse game's final box placement is the forward game's
 //!   starting one, so only a solution ends where the board says a forward game begins.
-//! - **[Direction::opposite()](sokoban_elements::Direction::opposite()) is the geometric inverse of
-//!   neighbor lookup** in every tessellation. Pinned by
+//! - **[`Direction::opposite()`](sokoban_elements::Direction::opposite()) is the geometric inverse
+//!   of neighbor lookup** in every tessellation. Pinned by
 //!   `tessellation::tests::opposite_is_the_geometric_inverse_of_neighbor`, which is also where the
 //!   reasoning per tessellation is written down.
-//! - **The board has one pusher.** See [SavedGameConversionErrorKind::MultiplePushers].
+//! - **The board has one pusher.** See [`SavedGameConversionErrorKind::MultiplePushers`].
 //!
 //! # Only the steps between the first and the last box move are kept
 //!
@@ -39,10 +39,10 @@ use sokoban_elements::{
 use super::{SavedGameConversionError, SavedGameConversionErrorKind, replay};
 use crate::{PathUtilities, SavedGameUtilities};
 
-/// Converts `saved_game` into a [SolvingMode::Forward](sokoban_elements::SolvingMode::Forward) game
-/// solving `board`.
+/// Converts `saved_game` into a [`SolvingMode::Forward`](sokoban_elements::SolvingMode::Forward)
+/// game solving `board`.
 ///
-/// See [SavedGameUtilities::converted_to_forward()](crate::SavedGameUtilities::converted_to_forward()) for the contract.
+/// See [`SavedGameUtilities::converted_to_forward()`](crate::SavedGameUtilities::converted_to_forward()) for the contract.
 pub(super) fn to_forward(
     saved_game: &SavedGame, board: &GameBoard, sokoban_plus: Option<&SokobanPlus>,
 ) -> Result<SavedGame, SavedGameConversionError> {
@@ -160,10 +160,10 @@ pub(super) fn to_forward(
     Ok(converted)
 }
 
-/// A forward [SavedGame] of `steps`, carrying `saved_game`'s metadata.
+/// A forward [`SavedGame`] of `steps`, carrying `saved_game`'s metadata.
 ///
 /// `current_move_idx` is left at the `0`
-/// [SavedGame::from_steps()](sokoban_elements::SavedGame::from_steps()) assigns: it indexes steps
+/// [`SavedGame::from_steps()`](sokoban_elements::SavedGame::from_steps()) assigns: it indexes steps
 /// that no longer exist.
 fn converted_from(
     steps: &[Step], saved_game: &SavedGame,
@@ -205,11 +205,11 @@ mod tests {
     );
     const TWO_BOX_SOLUTION: &str = "RRRdllldRRR";
 
-    /// [TWO_BOX_SOLUTION] played backwards, written by hand: reversed step order, every direction
+    /// [`TWO_BOX_SOLUTION`] played backwards, written by hand: reversed step order, every direction
     /// flipped, and a leading jump putting the pusher where the forward game left it.
     ///
-    /// Converting this has to reproduce [TWO_BOX_SOLUTION] exactly, which is what
-    /// [Self::it_pins_the_converted_steps] asserts.
+    /// Converting this has to reproduce [`TWO_BOX_SOLUTION`] exactly, which is what
+    /// `Self::it_pins_the_converted_steps` asserts.
     const TWO_BOX_REVERSE_SOLUTION: &str = "[rrrdd]LLLurrruLLL";
 
     /// One box to push right, with the pusher starting below and away from it.

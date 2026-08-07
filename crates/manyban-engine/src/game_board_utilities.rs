@@ -8,7 +8,7 @@ pub use self::is_playable::GameBoardIsPlayable;
 use self::is_playable::MIN_PLAYABLE_TILES;
 use crate::SokobanPlusUtilities;
 
-/// A [GameBoard](sokoban_elements::GameBoard) read as a puzzle to be played.
+/// A [`GameBoard`](sokoban_elements::GameBoard) read as a puzzle to be played.
 ///
 /// `GameBoard` is the end result of parsing and editing and places no restrictions on itself - it
 /// happily holds a board with nine pushers and no goals, and it says nothing about which pieces a
@@ -19,14 +19,14 @@ impl GameBoardUtilities {
     /// Validates that `board` is a puzzle that can be played at all.
     ///
     /// Nothing in `sokoban-elements` calls this on a caller's behalf, and nothing here does either
-    /// except [SavedGameUtilities::is_solution()](crate::SavedGameUtilities::is_solution()), which
-    /// needs it so that a board with no boxes does not report itself solved by every game. It is
-    /// otherwise for game engines and solvers to check a board against the one requirement they all
-    /// share, before doing anything with it.
+    /// except [`SavedGameUtilities::is_solution()`](crate::SavedGameUtilities::is_solution()),
+    /// which needs it so that a board with no boxes does not report itself solved by every
+    /// game. It is otherwise for game engines and solvers to check a board against the one
+    /// requirement they all share, before doing anything with it.
     ///
     /// What it does *not* cover: whether a solution exists, whether every box can reach a goal, and
     /// `Sokoban+` rules - for those see
-    /// [SokobanPlusUtilities::is_playable()](crate::SokobanPlusUtilities::is_playable()).
+    /// [`SokobanPlusUtilities::is_playable()`](crate::SokobanPlusUtilities::is_playable()).
     ///
     /// # Examples
     ///
@@ -74,49 +74,51 @@ impl GameBoardUtilities {
 
     /// Boxes and goals of `board` as `solving_mode` starts them.
     ///
-    /// [SolvingMode::Forward](sokoban_elements::SolvingMode::Forward) is just
-    /// [boxes()](sokoban_elements::GameBoard::boxes()) and
-    /// [goals()](sokoban_elements::GameBoard::goals()) taken together.
-    /// [SolvingMode::Reverse](sokoban_elements::SolvingMode::Reverse) starts from the solved
+    /// [`SolvingMode::Forward`](sokoban_elements::SolvingMode::Forward) is just
+    /// [`boxes()`](sokoban_elements::GameBoard::boxes()) and
+    /// [`goals()`](sokoban_elements::GameBoard::goals()) taken together.
+    /// [`SolvingMode::Reverse`](sokoban_elements::SolvingMode::Reverse) starts from the solved
     /// position, so the two trade places: boxes stand on the cells that carry goals, and the cells
     /// the puzzle's own boxes started on are what they must return to.
     ///
     /// Pushers are deliberately not part of this. A switch to reverse solving mode does not move
-    /// them, so [pushers()](sokoban_elements::GameBoard::pushers()) answers for either mode - and
+    /// them, so [`pushers()`](sokoban_elements::GameBoard::pushers()) answers for either mode - and
     /// in reverse a pusher may share a cell with a box, which is why boxes, goals and pushers
     /// are separate collections rather than tiles of one board.
     ///
     /// # `Sokoban+ IDs`
     ///
-    /// The `n`-th reversed [Boxbox](sokoban_elements::Boxbox) stands where the `n`-th
-    /// [Goal](sokoban_elements::Goal) is and is tagged by `goalorder`, and the `n`-th reversed
+    /// The `n`-th reversed [`Boxbox`](sokoban_elements::Boxbox) stands where the `n`-th
+    /// [`Goal`](sokoban_elements::Goal) is and is tagged by `goalorder`, and the `n`-th reversed
     /// `Goal` stands where the `n`-th `Boxbox` is and is tagged by `boxorder`. That is
-    /// [SokobanPlusUtilities::reversed()](crate::SokobanPlusUtilities::reversed()), and
-    /// [SavedGameUtilities::is_solution()](crate::SavedGameUtilities::is_solution()) documents why
-    /// the tags belong to the cells this way.
+    /// [`SokobanPlusUtilities::reversed()`](crate::SokobanPlusUtilities::reversed()), and
+    /// [`SavedGameUtilities::is_solution()`](crate::SavedGameUtilities::is_solution()) documents
+    /// why the tags belong to the cells this way.
     ///
     /// This is deliberately *not* defined as "the pieces of a board with its `$` and `.` swapped".
     /// Such a board can't always be built - a pusher standing on a goal would have to become a
-    /// pusher standing on a box, and there is no such [TileKind](sokoban_elements::TileKind) - and
-    /// building it would re-derive every `Sokoban+ ID` from the swapped scan order, which is a
-    /// different and wrong pairing.
+    /// pusher standing on a box, and there is no such [`TileKind`](sokoban_elements::TileKind) -
+    /// and building it would re-derive every `Sokoban+ ID` from the swapped scan order, which
+    /// is a different and wrong pairing.
     ///
     /// # The returned IDs are re-derived
     ///
-    /// [BoxID](sokoban_elements::BoxID) and [GoalID](sokoban_elements::GoalID) of reversed pieces
-    /// number the *reversed* arrangement, so they are not interchangeable with the ones `boxes()`
-    /// and `goals()` hand out. A board is free to carry unequal counts of boxes and goals, in which
-    /// case the two even span different ranges. Reading a reversed `Boxbox`'s tag out of the
-    /// original `SokobanPlus` by its `id` is therefore always wrong - the tag is already on the
-    /// piece, and `SokobanPlusUtilities::reversed()` is what a lookup by `id` needs.
+    /// [`BoxID`](sokoban_elements::BoxID) and [`GoalID`](sokoban_elements::GoalID) of reversed
+    /// pieces number the *reversed* arrangement, so they are not interchangeable with the ones
+    /// `boxes()` and `goals()` hand out. A board is free to carry unequal counts of boxes and
+    /// goals, in which case the two even span different ranges. Reading a reversed `Boxbox`'s
+    /// tag out of the original `SokobanPlus` by its `id` is therefore always wrong - the tag is
+    /// already on the piece, and `SokobanPlusUtilities::reversed()` is what a lookup by `id`
+    /// needs.
     ///
     /// # Errors
     ///
-    /// [TooManyBoxes](sokoban_elements::BoardSyntaxErrorKind::TooManyBoxes) or
-    /// [TooManyGoals](sokoban_elements::BoardSyntaxErrorKind::TooManyGoals) when a board has more
+    /// [`TooManyBoxes`](sokoban_elements::BoardSyntaxErrorKind::TooManyBoxes) or
+    /// [`TooManyGoals`](sokoban_elements::BoardSyntaxErrorKind::TooManyGoals) when a board has more
     /// pieces than the ID of the collection it lands in can represent. In
-    /// [Reverse](sokoban_elements::SolvingMode::Reverse) that is the goals counted against
-    /// [BoxID](sokoban_elements::BoxID) and the boxes against [GoalID](sokoban_elements::GoalID).
+    /// [`Reverse`](sokoban_elements::SolvingMode::Reverse) that is the goals counted against
+    /// [`BoxID`](sokoban_elements::BoxID) and the boxes against
+    /// [`GoalID`](sokoban_elements::GoalID).
     ///
     /// # Examples
     ///

@@ -1,4 +1,4 @@
-//! [Hexoban](crate::Tessellation::Hexoban) move characters classification.
+//! [`Hexoban`](crate::Tessellation::Hexoban) move characters classification.
 
 use super::parser::Parser;
 use crate::Direction;

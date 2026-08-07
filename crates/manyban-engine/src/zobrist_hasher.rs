@@ -10,7 +10,7 @@ use sokoban_elements::{
 };
 
 /// Implements [Zobrist hashing](https://en.wikipedia.org/wiki/Zobrist_hashing) for
-/// [GameBoard](sokoban_elements::GameBoard).
+/// [`GameBoard`](sokoban_elements::GameBoard).
 ///
 /// # Zobrist hashing
 ///
@@ -39,13 +39,13 @@ use sokoban_elements::{
 ///   hash to the same value, and moving a box onto a goal is just an ordinary box move.
 /// - **All pushers are equal.** Two pushers exchanging positions is not a change of position, so it
 ///   does not change the hash. This is the right notion for Multiban, but it differs from
-///   [SavedGame](sokoban_elements::SavedGame) and its replay, where pusher identity does matter.
+///   [`SavedGame`](sokoban_elements::SavedGame) and its replay, where pusher identity does matter.
 /// - Boxes are equal too, unless Sokoban+ is in use - see below.
 ///
 /// # Comparing hashes
 ///
 /// Bitstrings are indexed by a position's rank inside the board's
-/// [playable_area()](StaticBoardAnalysis::playable_area()), and the tables themselves are drawn
+/// [`playable_area()`](StaticBoardAnalysis::playable_area()), and the tables themselves are drawn
 /// from a `seed`. Two hashes are therefore only comparable when they come from the same board, the
 /// same `seed` and the same Sokoban+ grouping. A hash is an identity for a *position within one
 /// solving session*, not a board fingerprint that travels between boards.
@@ -65,16 +65,16 @@ use sokoban_elements::{
 /// # Sokoban+
 ///
 /// In a regular Sokoban game all boxes are interchangeable and a single set of box bitstrings is
-/// enough. Under [SokobanPlus](sokoban_elements::SokobanPlus) boxes are only interchangeable within
-/// their Sokoban+ ID, so boxes are grouped by that ID and each group gets its own set of
+/// enough. Under [`SokobanPlus`](sokoban_elements::SokobanPlus) boxes are only interchangeable
+/// within their Sokoban+ ID, so boxes are grouped by that ID and each group gets its own set of
 /// bitstrings.
 ///
 /// Consequently, exchanging positions of two boxes carrying *different* Sokoban+ IDs changes the
 /// hash, while exchanging two boxes carrying the *same* ID (or two boxes of a board hashed without
 /// Sokoban+) does not.
 ///
-/// Grouping is all that matters: a [SokobanPlus](sokoban_elements::SokobanPlus) that assigns no IDs
-/// at all, or one that assigns the same ID to every box, imposes no grouping and hashes a board
+/// Grouping is all that matters: a [`SokobanPlus`](sokoban_elements::SokobanPlus) that assigns no
+/// IDs at all, or one that assigns the same ID to every box, imposes no grouping and hashes a board
 /// exactly like no Sokoban+ would.
 ///
 /// # Limitations
@@ -84,7 +84,7 @@ use sokoban_elements::{
 /// demonstrated by example.
 ///
 /// We need one random bitstring per (piece kind, position) pair, for every position in the board's
-/// [playable_area()](StaticBoardAnalysis::playable_area()) - positions outside of it are
+/// [`playable_area()`](StaticBoardAnalysis::playable_area()) - positions outside of it are
 /// unreachable and get no bitstrings. Since all pushers are equal, they need one set of bitstrings
 /// between them, and so do all boxes in a regular Sokoban game:
 ///
@@ -110,7 +110,7 @@ use sokoban_elements::{
 /// during whole lifetime of `ZobristHasher` object, it will also consume a huge amount of memory
 /// (4.7 GiB).
 ///
-/// For this reasons, [ZobristHasher::new()] will return `None` if it detects that memory usage
+/// For this reasons, [`ZobristHasher::new()`] will return `None` if it detects that memory usage
 /// requirements are too high.
 ///
 /// # Usage
@@ -187,22 +187,23 @@ impl ZobristHasher {
     /// Creates new Zobrist hasher for given game board.
     ///
     /// `max_mem_bytes` is used to prevent hasher from consuming too much memory. If not provided
-    /// `ZobristHasher` will use [DEFAULT_MAX_MEM_BYTES](Self::DEFAULT_MAX_MEM_BYTES).
+    /// `ZobristHasher` will use [`DEFAULT_MAX_MEM_BYTES`](Self::DEFAULT_MAX_MEM_BYTES).
     ///
     /// `seed` is used for random number generator. If not provided, a fixed internal default is
     /// used, which makes construction reproducible.
     ///
     /// Returns `None` if:
     ///
-    /// - `board` doesn't parse into a [StaticBoardAnalysis]
+    /// - `board` doesn't parse into a [`StaticBoardAnalysis`]
     /// - hasher predicts it would've used more than `max_mem_bytes` of memory
     /// - `board` has no pushers, and therefore no playable area to hash positions in
-    /// - `board` has a box outside of its [playable_area()](StaticBoardAnalysis::playable_area()),
-    ///   ie. a box no pusher can ever reach
+    /// - `board` has a box outside of its
+    ///   [`playable_area()`](StaticBoardAnalysis::playable_area()), ie. a box no pusher can ever
+    ///   reach
     ///
     /// The last two are not a full playability check - see
-    /// [GameBoardUtilities::is_playable()](crate::GameBoardUtilities::is_playable()) for that. They
-    /// are the preconditions this hasher itself needs.
+    /// [`GameBoardUtilities::is_playable()`](crate::GameBoardUtilities::is_playable()) for that.
+    /// They are the preconditions this hasher itself needs.
     pub fn new<I>(
         board: I, size: Size2D, tessellation: Tessellation, sokoban_plus: Option<&SokobanPlus>,
         seed: Option<NonZeroU64>, max_mem_bytes: Option<NonZeroUsize>,
@@ -281,13 +282,13 @@ impl ZobristHasher {
     pub fn hash(&self) -> u64 { self.hash }
 
     /// `true` if boxes are grouped by their Sokoban+ IDs, ie. if a
-    /// [SokobanPlus](sokoban_elements::SokobanPlus) was given to [new()](Self::new()).
+    /// [`SokobanPlus`](sokoban_elements::SokobanPlus) was given to [`new()`](Self::new()).
     ///
     /// Note that this says nothing about that Sokoban+ assigning any IDs: an empty
-    /// [SokobanPlus](sokoban_elements::SokobanPlus) is "enabled" yet groups nothing.
+    /// [`SokobanPlus`](sokoban_elements::SokobanPlus) is "enabled" yet groups nothing.
     pub fn is_sokoban_plus_enabled(&self) -> bool { self.is_sokoban_plus_enabled }
 
-    /// Notifies hasher of game board update so it can calculate new [hash()](Self::hash()) value.
+    /// Notifies hasher of game board update so it can calculate new [`hash()`](Self::hash()) value.
     ///
     /// # Panics
     ///
@@ -306,7 +307,7 @@ impl ZobristHasher {
         self.hash ^= self.pusher_bitstring(new_pos);
     }
 
-    /// Notifies hasher of game board update so it can calculate new [hash()](Self::hash()) value.
+    /// Notifies hasher of game board update so it can calculate new [`hash()`](Self::hash()) value.
     ///
     /// # Panics
     ///
@@ -337,7 +338,7 @@ impl ZobristHasher {
     /// Groups of mutually interchangeable boxes, in order of their first appearance on board.
     ///
     /// A group's position in returned set is its index into
-    /// [boxes_bitstrings](Self::boxes_bitstrings), so the set must be *dense* - Sokoban+ IDs
+    /// [`boxes_bitstrings`](Self::boxes_bitstrings), so the set must be *dense* - Sokoban+ IDs
     /// themselves are not, they are arbitrary non-zero integers. It must also be deterministic, or
     /// two hashers over the same board and seed would assign different bitstrings to the same box.
     fn box_groups(boxes: &[Boxbox], is_sokoban_plus_enabled: bool) -> IndexSet<Option<PlusID>> {
@@ -417,7 +418,7 @@ impl ZobristHasher {
     }
 
     /// Fills in bitstring tables and returns the per-board random constant that seeds
-    /// [initial_hash()](Self::initial_hash()).
+    /// [`initial_hash()`](Self::initial_hash()).
     ///
     /// That constant is not part of classic Zobrist hashing, where an empty board hashes to `0`.
     /// It is a fixed `XOR` offset - a bijection - so it changes no hash equality, it just keeps

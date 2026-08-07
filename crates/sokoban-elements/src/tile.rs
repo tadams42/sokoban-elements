@@ -1,14 +1,14 @@
 /// Shape of single game board tile.
 ///
-/// In different [Tessellation](crate::Tessellation)s, board tiles have different shapes.
+/// In different [`Tessellation`](crate::Tessellation)s, board tiles have different shapes.
 ///
 /// Shape of board tile can also depend on position of that tile on game board.
 ///
-/// For example, in [Trioban](crate::Tessellation::Trioban), origin of coordinate system is triangle
-/// pointing upwards. Shape of all other triangles depends on orientation of origin and may be
-/// either triangle pointing upwards or triangle pointing downwards.
+/// For example, in [`Trioban`](crate::Tessellation::Trioban), origin of coordinate system is
+/// triangle pointing upwards. Shape of all other triangles depends on orientation of origin and may
+/// be either triangle pointing upwards or triangle pointing downwards.
 ///
-/// In [Octoban](crate::Tessellation::Octoban) tessellation, board is laid on alternating squares
+/// In [`Octoban`](crate::Tessellation::Octoban) tessellation, board is laid on alternating squares
 /// and octagons. Again, shape of each tile depends on position of that tile.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -46,28 +46,28 @@ impl TileKind {
 
     /// Tile carries a goal, whether or not a box or a pusher stands on it.
     ///
-    /// [BoxOnGoal](Self::BoxOnGoal) and [PusherOnGoal](Self::PusherOnGoal) both match. Because of
-    /// that, counting goals and counting boxes are two independent scans of a board and the n-th
-    /// box is not the counterpart of the n-th goal.
+    /// [`BoxOnGoal`](Self::BoxOnGoal) and [`PusherOnGoal`](Self::PusherOnGoal) both match. Because
+    /// of that, counting goals and counting boxes are two independent scans of a board and the
+    /// n-th box is not the counterpart of the n-th goal.
     pub fn has_goal(&self) -> bool {
         *self == Self::Goal || *self == Self::BoxOnGoal || *self == Self::PusherOnGoal
     }
 
     /// Tile holds nothing at all: no wall, no piece and no goal.
     ///
-    /// This is [Floor](Self::Floor), the [Default](std::default::Default) variant, and it is the
-    /// only tile kind that carries no board content. Its negation is exactly what
-    /// [GameBoard::trim()](crate::GameBoard::trim()) retains, and a board of nothing but empty
-    /// floor is what [GameBoard::is_blank()](crate::GameBoard::is_blank()) reports.
+    /// This is [`Floor`](Self::Floor), the [`Default`](std::default::Default) variant, and it is
+    /// the only tile kind that carries no board content. Its negation is exactly what
+    /// [`GameBoard::trim()`](crate::GameBoard::trim()) retains, and a board of nothing but empty
+    /// floor is what [`GameBoard::is_blank()`](crate::GameBoard::is_blank()) reports.
     pub fn is_empty_floor(&self) -> bool { *self == Self::Floor }
 
     /// Tile may be the first non-empty tile of a board row.
     ///
-    /// This is a SokobanYASC board condition: the first non-empty tile in each row must be a wall
-    /// or a box standing on a goal. A plain [Box](Self::Box) does **not** qualify, and neither does
-    /// a lone goal or a pusher.
+    /// This is a `SokobanYASC` board condition: the first non-empty tile in each row must be a wall
+    /// or a box standing on a goal. A plain [`Box`](Self::Box) does **not** qualify, and neither
+    /// does a lone goal or a pusher.
     ///
-    /// Nothing in this crate enforces the condition - [GameBoard](crate::GameBoard) places no
+    /// Nothing in this crate enforces the condition - [`GameBoard`](crate::GameBoard) places no
     /// restrictions on itself, and boards are edited long before they are played. The predicate is
     /// here for callers that do want to check it.
     pub fn can_start_a_row(&self) -> bool { self.is_wall() || *self == Self::BoxOnGoal }

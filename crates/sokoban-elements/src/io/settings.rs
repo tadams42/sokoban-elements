@@ -1,6 +1,6 @@
 use super::FileFormat;
 
-/// Settings for [FileFormat] writer.
+/// Settings for [`FileFormat`] writer.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "serde",
@@ -21,7 +21,7 @@ pub struct WriterSettings {
     pub print_visible_floor: bool,
 
     /// Some file formats support RLE compressed game boards and saved games. Where applicable, use
-    /// `true` to produce this kind of output.`
+    /// `true` to produce this kind of output.
     pub rle_encode: bool,
 
     pub wrap_savegame_lines_at: u8,
@@ -38,7 +38,7 @@ impl Default for WriterSettings {
     }
 }
 
-/// Settings for [FileFormat] reader.
+/// Settings for [`FileFormat`] reader.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "serde",
@@ -48,8 +48,8 @@ impl Default for WriterSettings {
 pub struct ReaderSettings {
     pub file_format: FileFormat,
 
-    /// See [SokobanPlus::parsed_legacy()](crate::SokobanPlus::parsed_legacy()) to understand this
-    /// flag.
+    /// See [`SokobanPlus::parsed_legacy()`](crate::SokobanPlus::parsed_legacy()) to understand
+    /// this flag.
     pub legacy_sokoban_plus: bool,
 }
 

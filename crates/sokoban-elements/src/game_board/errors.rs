@@ -3,24 +3,24 @@ use std::fmt::{Display, Formatter};
 
 use crate::{BoxID, GoalID, PusherID};
 
-/// Variants of [BoardSyntaxError].
+/// Variants of [`BoardSyntaxError`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BoardSyntaxErrorKind {
     /// Failed to expand run length encoded game board string
     RleDecodingFailed,
 
-    /// Couldn't convert `input` found on row `y` and column `x` into [TileKind](crate::TileKind).
+    /// Couldn't convert `input` found on row `y` and column `x` into [`TileKind`](crate::TileKind).
     IllegalCharacter {
         input: char,
         x:     usize,
         y:     usize,
     },
 
-    /// Layout of parsed [Hexoban](crate::Tessellation::Hexoban) game board doesn't match any of
+    /// Layout of parsed [`Hexoban`](crate::Tessellation::Hexoban) game board doesn't match any of
     /// supported layout schemes.
     InvalidHexobanLayout { x: usize, y: usize },
 
-    /// When creating game board from [TileKind](crate::TileKind) slice, length of provided slice
+    /// When creating game board from [`TileKind`](crate::TileKind) slice, length of provided slice
     /// doesn't match declared size of final game board.
     InputSizeNotMatchedByDeclaredSize {
         input:           usize,
@@ -28,15 +28,15 @@ pub enum BoardSyntaxErrorKind {
         declared_height: usize,
     },
 
-    /// Game board contains more boxes than [BoxID](crate::BoxID) can represent
+    /// Game board contains more boxes than [`BoxID`](crate::BoxID) can represent
     /// (`BoxID::MAX + 1`).
     TooManyBoxes,
 
-    /// Game board contains more goals than [GoalID](crate::GoalID) can represent
+    /// Game board contains more goals than [`GoalID`](crate::GoalID) can represent
     /// (`GoalID::MAX + 1`).
     TooManyGoals,
 
-    /// Game board contains more pushers than [PusherID](crate::PusherID) can represent
+    /// Game board contains more pushers than [`PusherID`](crate::PusherID) can represent
     /// (`PusherID::MAX + 1`).
     TooManyPushers,
 }
@@ -47,7 +47,7 @@ struct ErrorPayload {
     source: Option<Box<dyn Error>>,
 }
 
-/// [`std::Error`](std::error::Error) when parsing [GameBoard](crate::GameBoard).
+/// [`std::Error`](std::error::Error) when parsing [`GameBoard`](crate::GameBoard).
 #[derive(Debug)]
 pub struct BoardSyntaxError(Box<ErrorPayload>);
 

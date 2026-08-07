@@ -2,11 +2,11 @@ use sokoban_elements::{BoardArea, Direction, Point2D, StaticBoardAnalysis};
 
 /// Walking a pusher over a board.
 ///
-/// [StaticBoardAnalysis](sokoban_elements::StaticBoardAnalysis) reports where the pieces are;
+/// [`StaticBoardAnalysis`](sokoban_elements::StaticBoardAnalysis) reports where the pieces are;
 /// deciding which of those pieces a pusher may walk through is a rule of the game, so it lives
 /// here. Both functions share one notion of an obstacle - walls, boxes and other pushers - which is
-/// why `to` is reachable by [pusher_path()](Self::pusher_path()) exactly when
-/// [pusher_reachable_area()](Self::pusher_reachable_area()) contains it.
+/// why `to` is reachable by [`pusher_path()`](Self::pusher_path()) exactly when
+/// [`pusher_reachable_area()`](Self::pusher_reachable_area()) contains it.
 ///
 /// Both read the board as `analysis` captured it, so a pusher walks around the boxes in their
 /// *starting* positions. Mid-game reachability needs an analysis of the mid-game board.
@@ -15,8 +15,8 @@ pub struct PathUtilities;
 impl PathUtilities {
     /// What stops a walking pusher: walls, boxes and other pushers.
     ///
-    /// Shared by [pusher_reachable_area()](Self::pusher_reachable_area()) and
-    /// [pusher_path()](Self::pusher_path()) so the two can't disagree about what is walkable.
+    /// Shared by [`pusher_reachable_area()`](Self::pusher_reachable_area()) and
+    /// [`pusher_path()`](Self::pusher_path()) so the two can't disagree about what is walkable.
     fn is_pusher_obstacle(analysis: &StaticBoardAnalysis, position: Point2D) -> bool {
         analysis.walls_positions().contains(position)
             || analysis.boxes_positions().contains(position)
@@ -26,7 +26,7 @@ impl PathUtilities {
     /// If pusher was standing on `at`, return all board positions reachable by that pusher without
     /// pushing any boxes or moving "through" other pushers or walls.
     ///
-    /// Returns [None] if `at` is off-board coordinate.
+    /// Returns `None` if `at` is off-board coordinate.
     ///
     /// # Examples
     ///
@@ -77,13 +77,13 @@ impl PathUtilities {
     }
 
     /// Shortest walk from `from` to `to` for a pusher standing on `from`, as the
-    /// [Direction](sokoban_elements::Direction)s to step in.
+    /// [`Direction`](sokoban_elements::Direction)s to step in.
     ///
-    /// Same movement rules as [pusher_reachable_area()](Self::pusher_reachable_area()): no box is
+    /// Same movement rules as [`pusher_reachable_area()`](Self::pusher_reachable_area()): no box is
     /// pushed and nothing steps through a wall or another pusher. `to` is therefore reachable here
     /// exactly when that area contains it.
     ///
-    /// Returns [Some] empty path when `from == to`, and [None] when:
+    /// Returns `Some` empty path when `from == to`, and `None` when:
     ///
     /// - `from` or `to` is off-board
     /// - `to` cannot be reached from `from`
@@ -267,7 +267,7 @@ mod tests {
 
     /// The two searches must answer the same question about reachability, which is what makes
     /// `pusher_path` usable as "walk there if you can". They share
-    /// [PathUtilities::is_pusher_obstacle], so this pins the searches themselves.
+    /// [`PathUtilities::is_pusher_obstacle()`], so this pins the searches themselves.
     #[test]
     fn a_path_exists_exactly_where_the_reachable_area_reaches() -> Result<(), BoardSyntaxError> {
         let (board, analysis) = analyzed(two_rooms(), Tessellation::Sokoban)?;

@@ -29,9 +29,9 @@ use crate::{
     Boxbox, Goal, Point2D, Pusher, Size2D, SokobanPlus, StaticBoardAnalysis, Tessellation, TileKind,
 };
 
-/// Parsed game board for some [Tessellation](crate::Tessellation).
+/// Parsed game board for some [`Tessellation`](crate::Tessellation).
 ///
-/// Encapsulates game board as 2D matrix of [TileKind](crate::TileKind).
+/// Encapsulates game board as 2D matrix of [`TileKind`](crate::TileKind).
 ///
 /// - coordinate system origin `(0, 0)` is at the top left of board
 /// - `X` axis points from left to right
@@ -46,20 +46,20 @@ use crate::{
 /// and goals. When implementing game engines or game solvers, you'll want to validate parsed
 /// `GameBoard` against concrete engine or solver requirements.
 ///
-/// [BoxID](crate::BoxID), [GoalID](crate::GoalID), [PusherID](crate::PusherID) and
-/// [PlusID](crate::PlusID) ** do restrict** numeric IDs that they can represent. Having `GameBoard`
-/// with more pushers, boxes or goals than these can represent is possible, but you will not be able
-/// to represent ids of it's pieces. Again and by design, there is no mechanism in `GameBoard` to
-/// prevent this situation.
+/// [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID), [`PusherID`](crate::PusherID) and
+/// [`PlusID`](crate::PlusID) ** do restrict** numeric IDs that they can represent. Having
+/// `GameBoard` with more pushers, boxes or goals than these can represent is possible, but you will
+/// not be able to represent ids of it's pieces. Again and by design, there is no mechanism in
+/// `GameBoard` to prevent this situation.
 ///
 /// `GameBoard` supports `Index` and `IndexMut` for `(x, y)`, `Point2D` and linear `usize`.
 ///
 /// `GameBoard` supports `iter()` yielding row-major `((x, y), TileKind)` pairs.
 ///
-/// Depending on [Tessellation], a board position has related [TileShape](crate::TileShape) that can
-/// be calculated via
-/// [Tessellation::tile_shape_from_pos(x, y)](Tessellation::tile_shape_from_pos) or via
-/// [Point2D::tile_shape(tessellation)](Point2D::tile_shape)
+/// Depending on [`Tessellation`], a board position has related [`TileShape`](crate::TileShape) that
+/// can be calculated via
+/// [`Tessellation::tile_shape_from_pos(x, y)`](Tessellation::tile_shape_from_pos) or via
+/// [`Point2D::tile_shape(tessellation)`](Point2D::tile_shape)
 ///
 /// # Examples
 ///
@@ -111,15 +111,15 @@ use crate::{
 ///
 /// # Board size
 ///
-/// Board data is always width-normalized: all rows have exactly [width()](GameBoard::width())
-/// tiles. Rows shorter than board width are padded with [TileKind::Floor](crate::TileKind::Floor).
-/// Parsing, resizing, rotation and mirroring ensure that this always holds. `Index<(usize, usize)>`
-/// and `Index<Point2D>` would've panicked for perfectly valid board coordinates, if the rows were
-/// ragged. `Index<usize>` wouldn't even panic - in case of ragged rows it would silently return
-/// wrong board tile.
+/// Board data is always width-normalized: all rows have exactly [`width()`](GameBoard::width())
+/// tiles. Rows shorter than board width are padded with
+/// [`TileKind::Floor`](crate::TileKind::Floor). Parsing, resizing, rotation and mirroring ensure
+/// that this always holds. `Index<(usize, usize)>` and `Index<Point2D>` would've panicked for
+/// perfectly valid board coordinates, if the rows were ragged. `Index<usize>` wouldn't even panic -
+/// in case of ragged rows it would silently return wrong board tile.
 ///
-/// A board with no columns and or no rows is empty: [width()](GameBoard::width()) is zero if and
-/// only if [height()](GameBoard::height()) is zero. Constructing or editing a board in a way that
+/// A board with no columns and or no rows is empty: [`width()`](GameBoard::width()) is zero if and
+/// only if [`height()`](GameBoard::height()) is zero. Constructing or editing a board in a way that
 /// would leave it with rows of zero length silently produces the empty board instead. There is no
 /// error for this.
 ///
@@ -136,7 +136,7 @@ use crate::{
 ///
 /// Once edge editing empties a board, the one-edge-at-a-time methods cannot grow it back: there are
 /// no rows to add columns to, and rows added to a board with no columns are of zero length, which
-/// is the empty board again. Use [grow()](GameBoard::grow()) for that.
+/// is the empty board again. Use [`grow()`](GameBoard::grow()) for that.
 ///
 /// `Top` and `Left` resizing shifts existing content. To compensate what would otherwise be a break
 /// in tile geometry, `GameBoard` adds or removes one padding line in perpendicular axis. This means
@@ -153,40 +153,40 @@ use crate::{
 /// Each resizing count is one batched shift. Adding two `Top` rows to `Trioban` adds no padding,
 /// while two separate one-row calls each add a column.
 ///
-/// If you need to tighten the resulting board after this padding, call [trim()](GameBoard::trim())
-/// explicitly.
+/// If you need to tighten the resulting board after this padding, call
+/// [`trim()`](GameBoard::trim()) explicitly.
 ///
 /// # Transformations
 ///
-/// [rotate()](GameBoard::rotate()) applies one tessellation-specific step; see
-/// [Tessellation::rotation_step_degrees()]. A transform may add one row or column because its
+/// [`rotate()`](GameBoard::rotate()) applies one tessellation-specific step; see
+/// [`Tessellation::rotation_step_degrees()`]. A transform may add one row or column because its
 /// result must be re-anchored with a rigid motion of the tiling; integer translation periods are
-/// exposed by [Tessellation::translation_period()]. A full turn likewise takes four steps for
+/// exposed by [`Tessellation::translation_period()`]. A full turn likewise takes four steps for
 /// Sokoban and Octoban, and six for Hexoban and Trioban. Rotation keeps its complete bounding box;
-/// call [trim()](GameBoard::trim()) separately when a tight board is wanted.
+/// call [`trim()`](GameBoard::trim()) separately when a tight board is wanted.
 ///
 /// Mirroring twice restores the original content, but may retain padding added by re-anchoring.
 ///
 /// # Normalization and enclosing
 ///
-/// [grow()](GameBoard::grow()) and [enclose()](GameBoard::enclose()) are the two resizing methods
-/// that are not per-edge, because neither takes an edge to work on: `grow()` is told a size, and
-/// `enclose()` derives the edges it must grow from where the play area reaches.
+/// [`grow()`](GameBoard::grow()) and [`enclose()`](GameBoard::enclose()) are the two resizing
+/// methods that are not per-edge, because neither takes an edge to work on: `grow()` is told a
+/// size, and `enclose()` derives the edges it must grow from where the play area reaches.
 ///
-/// [enclose()](GameBoard::enclose()) walls the play area in, so it is the operation that makes a
+/// [`enclose()`](GameBoard::enclose()) walls the play area in, so it is the operation that makes a
 /// board "closed".
 ///
-/// [normalize()](GameBoard::normalize()) does **not** produce a closed board. A play area that
+/// [`normalize()`](GameBoard::normalize()) does **not** produce a closed board. A play area that
 /// reaches the board edge is confined by the edge, not by a wall, and no wall is invented for it.
 ///
 /// # Edits invalidate emergent types and properties
 ///
 /// Editing, resizing, mirroring and rotation invalidates everything keyed to position:
 ///
-/// - [BoxID](crate::BoxID), [GoalID](crate::GoalID), and [PusherID](crate::PusherID) are reassigned
-///   by scanning the edited board in row-major order
-/// - [SokobanPlus](crate::SokobanPlus) is keyed to those IDs and is silently invalidated.
-/// - [SavedGame](crate::SavedGame) moves are directional and no longer describe the transformed
+/// - [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID), and [`PusherID`](crate::PusherID) are
+///   reassigned by scanning the edited board in row-major order
+/// - [`SokobanPlus`](crate::SokobanPlus) is keyed to those IDs and is silently invalidated.
+/// - [`SavedGame`](crate::SavedGame) moves are directional and no longer describe the transformed
 ///   board. In particular, Trioban direction changes depend on each triangle's orientation and
 ///   cannot be repaired by substituting direction characters.
 /// - Zobrist hashes of boards (game engine feature) are position-keyed and do not survive editing.
@@ -198,15 +198,15 @@ use crate::{
 /// # Serde
 ///
 /// With the `serde` feature, `GameBoard` is a two field map of the printed board and the
-/// [Tessellation] needed to parse it back:
+/// [`Tessellation`] needed to parse it back:
 ///
 /// ```json
 /// { "tessellation": "Sokoban", "board": "#####\n#@$.#\n#####" }
 /// ```
 ///
-/// Deserialization goes through [parsed()](GameBoard::parsed()), so a document can never produce a
-/// board that violates the width-normalization invariant. Unknown fields are rejected. The board
-/// text is accepted in any form [parsed()](GameBoard::parsed()) accepts, run-length encoding
+/// Deserialization goes through [`parsed()`](GameBoard::parsed()), so a document can never produce
+/// a board that violates the width-normalization invariant. Unknown fields are rejected. The board
+/// text is accepted in any form [`parsed()`](GameBoard::parsed()) accepts, run-length encoding
 /// included, but is always written out uncompressed with visible floors.
 ///
 /// ```rust
@@ -238,11 +238,11 @@ pub struct GameBoard {
 
 impl GameBoard {
     /// Constructs blank board of given size, all of it's tiles being
-    /// [TileKind::Floor](crate::TileKind::Floor).
+    /// [`TileKind::Floor`](crate::TileKind::Floor).
     ///
     /// A board with no columns is the empty board: if either `width` or `height` is zero, both
-    /// [width()](GameBoard::width()) and [height()](GameBoard::height()) of constructed board are
-    /// zero.
+    /// [`width()`](GameBoard::width()) and [`height()`](GameBoard::height()) of constructed board
+    /// are zero.
     ///
     /// # Examples
     ///
@@ -271,7 +271,7 @@ impl GameBoard {
 
     pub fn tessellation(&self) -> Tessellation { self.tessellation }
 
-    /// Parses board string in context of given [Tessellation].
+    /// Parses board string in context of given [`Tessellation`].
     ///
     /// # Examples
     ///
@@ -352,14 +352,14 @@ impl GameBoard {
         Ok(Self { data, tessellation })
     }
 
-    /// Constructs board from row major slice of [TileKind](crate::TileKind).
+    /// Constructs board from row major slice of [`TileKind`](crate::TileKind).
     ///
     /// A board with no columns is the empty board: if either `width` or `height` is zero, `data`
     /// must be empty and constructed board is the empty board.
     ///
     /// # Errors
     ///
-    /// [InputSizeNotMatchedByDeclaredSize](crate::BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize)
+    /// [`InputSizeNotMatchedByDeclaredSize`](crate::BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize)
     /// when length of `data` is not exactly `width * height`. Sizes too large to be represented
     /// are reported the same way.
     pub fn parsed_from_tiles(
@@ -399,7 +399,7 @@ impl GameBoard {
 
     /// Number of board columns.
     ///
-    /// Returns `0` for empty board. Board width and [height()](GameBoard::height()) are either
+    /// Returns `0` for empty board. Board width and [`height()`](GameBoard::height()) are either
     /// both zero or both greater than zero.
     pub fn width(&self) -> usize {
         if self.data.is_empty() {
@@ -411,8 +411,8 @@ impl GameBoard {
 
     /// Number of board rows.
     ///
-    /// Returns `0` for empty board. Board height and [width()](GameBoard::width()) are either both
-    /// zero or both greater than zero.
+    /// Returns `0` for empty board. Board height and [`width()`](GameBoard::width()) are either
+    /// both zero or both greater than zero.
     pub fn height(&self) -> usize { self.data.len() }
 
     pub fn size(&self) -> Size2D {
@@ -448,18 +448,19 @@ impl GameBoard {
             .all(|row| row.iter().all(TileKind::is_empty_floor))
     }
 
-    /// All [Pusher] pieces on this board, in row major order.
+    /// All [`Pusher`] pieces on this board, in row major order.
     ///
-    /// [PusherID](crate::PusherID) of each piece is assigned by scanning board top to bottom and
-    /// each row left to right, starting from `0`. See [PusherID](crate::PusherID) docs.
+    /// [`PusherID`](crate::PusherID) of each piece is assigned by scanning board top to bottom and
+    /// each row left to right, starting from `0`. See [`PusherID`](crate::PusherID) docs.
     ///
-    /// Tile with pusher standing on goal ([TileKind::PusherOnGoal](crate::TileKind::PusherOnGoal))
-    /// yields both a `Pusher` here and a [Goal] in [goals()](GameBoard::goals()).
+    /// Tile with pusher standing on goal
+    /// ([`TileKind::PusherOnGoal`](crate::TileKind::PusherOnGoal)) yields both a [`Pusher`] here
+    /// and a [`Goal`] in [`goals()`](GameBoard::goals()).
     ///
     /// # Errors
     ///
-    /// [TooManyPushers](crate::BoardSyntaxErrorKind::TooManyPushers) when board has more pushers
-    /// than [PusherID](crate::PusherID) can represent.
+    /// [`TooManyPushers`](crate::BoardSyntaxErrorKind::TooManyPushers) when board has more pushers
+    /// than [`PusherID`](crate::PusherID) can represent.
     ///
     /// # Examples
     ///
@@ -496,22 +497,22 @@ impl GameBoard {
             .collect()
     }
 
-    /// All [Boxbox] pieces on this board, in row major order.
+    /// All [`Boxbox`] pieces on this board, in row major order.
     ///
-    /// [BoxID](crate::BoxID) of each piece is assigned by scanning board top to bottom and each row
-    /// left to right, starting from `0`. See [BoxID](crate::BoxID) docs.
+    /// [`BoxID`](crate::BoxID) of each piece is assigned by scanning board top to bottom and each
+    /// row left to right, starting from `0`. See [`BoxID`](crate::BoxID) docs.
     ///
-    /// Tile with box standing on goal ([TileKind::BoxOnGoal](crate::TileKind::BoxOnGoal)) yields
-    /// both a `Boxbox` here and a [Goal] in [goals()](GameBoard::goals()).
+    /// Tile with box standing on goal ([`TileKind::BoxOnGoal`](crate::TileKind::BoxOnGoal)) yields
+    /// both a `Boxbox` here and a [`Goal`] in [`goals()`](GameBoard::goals()).
     ///
     /// `Sokoban+ ID` of each piece is looked up in `sokoban_plus` by assigned
-    /// [BoxID](crate::BoxID). Without `sokoban_plus`, no box gets `Sokoban+ ID`. See
-    /// [SokobanPlus](crate::SokobanPlus).
+    /// [`BoxID`](crate::BoxID). Without `sokoban_plus`, no box gets `Sokoban+ ID`. See
+    /// [`SokobanPlus`](crate::SokobanPlus).
     ///
     /// # Errors
     ///
-    /// [TooManyBoxes](crate::BoardSyntaxErrorKind::TooManyBoxes) when board has more boxes than
-    /// [BoxID](crate::BoxID) can represent.
+    /// [`TooManyBoxes`](crate::BoardSyntaxErrorKind::TooManyBoxes) when board has more boxes than
+    /// [`BoxID`](crate::BoxID) can represent.
     ///
     /// # Examples
     ///
@@ -580,24 +581,24 @@ impl GameBoard {
             .collect()
     }
 
-    /// All [Goal] pieces on this board, in row major order.
+    /// All [`Goal`] pieces on this board, in row major order.
     ///
-    /// [GoalID](crate::GoalID) of each piece is assigned by scanning board top to bottom and each
-    /// row left to right, starting from `0`. See [GoalID](crate::GoalID) docs.
+    /// [`GoalID`](crate::GoalID) of each piece is assigned by scanning board top to bottom and each
+    /// row left to right, starting from `0`. See [`GoalID`](crate::GoalID) docs.
     ///
     /// Tiles with box or pusher standing on goal
-    /// ([TileKind::BoxOnGoal](crate::TileKind::BoxOnGoal),
-    /// [TileKind::PusherOnGoal](crate::TileKind::PusherOnGoal)) yield a `Goal` here in addition to
-    /// the piece standing on it.
+    /// ([`TileKind::BoxOnGoal`](crate::TileKind::BoxOnGoal),
+    /// [`TileKind::PusherOnGoal`](crate::TileKind::PusherOnGoal)) yield a [`Goal`] here in addition
+    /// to the piece standing on it.
     ///
     /// `Sokoban+ ID` of each piece is looked up in `sokoban_plus` by assigned
-    /// [GoalID](crate::GoalID). Without `sokoban_plus`, no goal gets `Sokoban+ ID`. See
-    /// [SokobanPlus](crate::SokobanPlus).
+    /// [`GoalID`](crate::GoalID). Without `sokoban_plus`, no goal gets `Sokoban+ ID`. See
+    /// [`SokobanPlus`](crate::SokobanPlus).
     ///
     /// # Errors
     ///
-    /// [TooManyGoals](crate::BoardSyntaxErrorKind::TooManyGoals) when board has more goals than
-    /// [GoalID](crate::GoalID) can represent.
+    /// [`TooManyGoals`](crate::BoardSyntaxErrorKind::TooManyGoals) when board has more goals than
+    /// [`GoalID`](crate::GoalID) can represent.
     ///
     /// # Examples
     ///
@@ -671,8 +672,8 @@ impl GameBoard {
 
     /// Mirrors the board across `axis` as a rigid motion of its tessellation.
     ///
-    /// [MirrorAxis::Horizontal] exchanges the top and bottom edges;
-    /// [MirrorAxis::Vertical] exchanges the left and right edges. Re-anchoring may add one row or
+    /// [`MirrorAxis::Horizontal`] exchanges the top and bottom edges;
+    /// [`MirrorAxis::Vertical`] exchanges the left and right edges. Re-anchoring may add one row or
     /// column to keep tile geometry intact.
     ///
     /// # Examples
@@ -699,7 +700,7 @@ impl GameBoard {
     /// Rotates the board by one natural step of its tessellation.
     ///
     /// The step is 90 degrees for Sokoban and Octoban, and 60 degrees for Hexoban and Trioban;
-    /// see [Tessellation::rotation_step_degrees()]. Rotation keeps the complete rotated bounding
+    /// see [`Tessellation::rotation_step_degrees()`]. Rotation keeps the complete rotated bounding
     /// box and does not trim floor-only edges.
     ///
     /// # Examples
@@ -731,7 +732,7 @@ impl GameBoard {
     }
 
     /// Grows the board to at least `width` columns and `height` rows, filling with
-    /// [TileKind::Floor](crate::TileKind::Floor).
+    /// [`TileKind::Floor`](crate::TileKind::Floor).
     ///
     /// Each axis is grown independently to the larger of its current and its wanted size, so a
     /// board is never shrunk: an axis already at or past its wanted size is left alone, and a call
@@ -739,7 +740,7 @@ impl GameBoard {
     ///
     /// Growth is added to the Bottom and Right edges only. Existing tiles therefore keep their
     /// `(x, y)`, and no perpendicular padding line is ever added, whatever the
-    /// [Tessellation]. See [Editing game boards](GameBoard#editing-game-boards).
+    /// [`Tessellation`].
     ///
     /// This is also the way back from the empty board, which the one-edge-at-a-time methods cannot
     /// grow.
@@ -777,14 +778,14 @@ impl GameBoard {
         self.normalize_dimensions();
     }
 
-    /// Adds `count` rows of [TileKind::Floor](crate::TileKind::Floor) to given board edge.
+    /// Adds `count` rows of [`TileKind::Floor`](crate::TileKind::Floor) to given board edge.
     ///
     /// Returns `count` when the board is non-empty. A Top addition may also add one left padding
-    /// column to preserve tile geometry. See [Editing game boards](GameBoard#editing-game-boards).
+    /// column to preserve tile geometry.
     ///
     /// Does nothing to the empty board: a board with no columns can only grow rows of zero length,
     /// and a board with no columns is the empty board. Grow the empty board with
-    /// [grow()](GameBoard::grow()) instead.
+    /// [`grow()`](GameBoard::grow()) instead.
     ///
     /// # Examples
     ///
@@ -812,8 +813,7 @@ impl GameBoard {
     /// Removes up to `count` rows from given board edge and returns the number removed.
     ///
     /// Removal saturates at the board height. A Top removal that retains rows may also add one left
-    /// padding column to preserve tile geometry. See
-    /// [Editing game boards](GameBoard#editing-game-boards).
+    /// padding column to preserve tile geometry.
     ///
     /// # Examples
     ///
@@ -841,14 +841,13 @@ impl GameBoard {
         applied
     }
 
-    /// Adds `count` columns of [TileKind::Floor](crate::TileKind::Floor) to given board edge.
+    /// Adds `count` columns of [`TileKind::Floor`](crate::TileKind::Floor) to given board edge.
     ///
     /// Returns `count` when the board is non-empty. An odd Left addition on Trioban or Octoban also
-    /// adds one top padding row to preserve tile geometry. See
-    /// [Editing game boards](GameBoard#editing-game-boards).
+    /// adds one top padding row to preserve tile geometry.
     ///
     /// Does nothing to the empty board, which has no rows to add columns to. Grow the empty board
-    /// with [grow()](GameBoard::grow()) instead.
+    /// with [`grow()`](GameBoard::grow()) instead.
     ///
     /// # Examples
     ///
@@ -877,8 +876,7 @@ impl GameBoard {
     ///
     /// Removal saturates at the board width. An odd Left removal that retains columns on Trioban or
     /// Octoban also adds one top padding row to preserve tile geometry. Removing all columns also
-    /// removes the rows, because a board with no columns is the empty board. See
-    /// [Editing game boards](GameBoard#editing-game-boards).
+    /// removes the rows, because a board with no columns is the empty board.
     ///
     /// # Examples
     ///
@@ -920,11 +918,10 @@ impl GameBoard {
     /// count, so a goal-only or pusher-only edge line survives trimming.
     ///
     /// The result is the smallest rigidly anchored rectangle. It may retain one padding row or
-    /// column when the tight rectangle would change tile geometry. See
-    /// [Editing game boards](GameBoard#editing-game-boards).
+    /// column when the tight rectangle would change tile geometry.
     ///
     /// Trimming leaves the [empty board](Self::new()) exactly when there is nothing to retain,
-    /// which is what [is_blank()](Self::is_blank()) reports.
+    /// which is what [`is_blank()`](Self::is_blank()) reports.
     pub fn trim(&mut self) {
         match self.tessellation {
             Tessellation::Sokoban => SokobanBoardParser::trim(&mut self.data),
@@ -937,20 +934,20 @@ impl GameBoard {
 
     /// Surrounds the play area with walls, growing the board where there is no room for them.
     ///
-    /// [StaticBoardAnalysis::flood_fill()](crate::StaticBoardAnalysis::flood_fill()) stops at walls
-    /// and at the board edge, so the play area is *always* confined by the two together. A board is
-    /// "closed" exactly when the edge is not doing any of that work, which is what
-    /// [StaticBoardAnalysis::is_playable_area_confined()](crate::StaticBoardAnalysis::is_playable_area_confined())
+    /// [`StaticBoardAnalysis::flood_fill()`](crate::StaticBoardAnalysis::flood_fill()) stops at
+    /// walls and at the board edge, so the play area is *always* confined by the two together.
+    /// A board is "closed" exactly when the edge is not doing any of that work, which is what
+    /// [`StaticBoardAnalysis::is_playable_area_confined()`](crate::StaticBoardAnalysis::is_playable_area_confined())
     /// reports and what this method establishes. There is no need to reconstruct anything inward:
     /// every on-board position next to the play area and not in it is already a wall, because that
     /// is why the flood stopped there.
     ///
-    /// One row or column is added to each edge the play area reaches, and then every
-    /// [empty floor](crate::TileKind::is_empty_floor()) tile on the resulting outer edge becomes a
-    /// [Wall](crate::TileKind::Wall). Edges are grown Bottom, Right, Top, Left, because only Top
-    /// and Left shift content and may add a perpendicular padding line - see
-    /// [Editing game boards](GameBoard#editing-game-boards). Those padding lines are floor too, so
-    /// walling the outer edge afterwards seals them without tracking where they landed.
+    /// One row or column is added to each edge the play area reaches, and then every [empty
+    /// floor](crate::TileKind::is_empty_floor()) tile on the resulting outer edge becomes a
+    /// [`Wall`](crate::TileKind::Wall). Edges are grown Bottom, Right, Top, Left, because only Top
+    /// and Left shift content and may add a perpendicular padding line. Those padding lines are
+    /// floor too, so walling the outer edge afterwards seals them without tracking where they
+    /// landed.
     ///
     /// Nothing is overwritten but floor, so no piece, goal or wall is ever lost. Two consequences:
     ///
@@ -958,11 +955,11 @@ impl GameBoard {
     ///   area, so the puzzle is unchanged, and it only happens on a board that was leaking
     ///   somewhere - an already closed board is left exactly as it is, which makes this method
     ///   idempotent.
-    /// - The result is not tightened. Follow with [trim()](Self::trim()) or
-    ///   [normalize()](Self::normalize()) when a tight board is wanted.
+    /// - The result is not tightened. Follow with [`trim()`](Self::trim()) or
+    ///   [`normalize()`](Self::normalize()) when a tight board is wanted.
     ///
-    /// A board with no [Pusher] has no play area to enclose and is left untouched, as is the empty
-    /// board.
+    /// A board with no [`Pusher`] has no play area to enclose and is left untouched, as is the
+    /// empty board.
     ///
     /// # Examples
     ///
@@ -1056,15 +1053,15 @@ impl GameBoard {
     /// reconstructed.
     ///
     /// The reconstructed board is cropped once using the same smallest rigid anchor as
-    /// [trim()](Self::trim). The crop is the bounding box of everything this method keeps: the play
-    /// area plus the reconstructed walls confining it.
+    /// [`trim()`](Self::trim). The crop is the bounding box of everything this method keeps: the
+    /// play area plus the reconstructed walls confining it.
     ///
     /// This does **not** make a board closed. A play area that reaches the board edge is confined
     /// there by the edge itself rather than by a wall, and those edge tiles are kept as they are -
-    /// no wall is invented around them. [enclose()](Self::enclose()) is the operation that makes
+    /// no wall is invented around them. [`enclose()`](Self::enclose()) is the operation that makes
     /// room and walls them, and the two compose: `board.enclose()?; board.normalize()?;`.
     ///
-    /// A board with no [Pusher] has no play area to normalize around, and is left untouched.
+    /// A board with no [`Pusher`] has no play area to normalize around, and is left untouched.
     ///
     /// ![](../static.files/sokoban-elements/img/playable_area2.png)
     ///
@@ -1074,7 +1071,7 @@ impl GameBoard {
     ///
     /// # Todo
     ///
-    /// Following is the stuff that SokobanYASC does, see what we can implement too
+    /// Following is the stuff that `SokobanYASC` does, see what we can implement too
     ///
     /// - fill jagged (i.e., "stair-case" like) wall edges
     /// - remove redundant walls and floors,
@@ -1147,7 +1144,7 @@ mod serde_impl {
     use super::GameBoard;
     use crate::Tessellation;
 
-    /// Wire format of [GameBoard]: the printed board plus the [Tessellation] needed to parse it
+    /// Wire format of [`GameBoard`]: the printed board plus the [`Tessellation`] needed to parse it
     /// back.
     #[derive(Serialize, Deserialize)]
     #[serde(rename = "GameBoard", deny_unknown_fields)]
@@ -1693,7 +1690,7 @@ mod tests {
         /// grown by the next: there are no rows to add columns to, and rows added to a board with
         /// no columns are of zero length, which is the empty board again.
         ///
-        /// This is the trade for editing one edge at a time. [GameBoard::grow()] is the way back,
+        /// This is the trade for editing one edge at a time. [`GameBoard::grow()`] is the way back,
         /// see `when_board_is_emptied_by_editing_grow_brings_it_back`.
         #[test]
         fn when_board_is_emptied_by_editing_it_cannot_be_grown_back() -> Result<(), BoardSyntaxError>

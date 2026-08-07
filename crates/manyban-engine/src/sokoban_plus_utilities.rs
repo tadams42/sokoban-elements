@@ -3,9 +3,9 @@ use std::fmt::{Display, Formatter};
 use itertools::Itertools;
 use sokoban_elements::{BoxID, GoalID, PlusID, SokobanPlus};
 
-/// `Sokoban+` rules applied to a [SokobanPlus].
+/// `Sokoban+` rules applied to a [`SokobanPlus`].
 ///
-/// [SokobanPlus] itself stores and round trips `Sokoban+ IDs` without ever judging them - it is
+/// [`SokobanPlus`] itself stores and round trips `Sokoban+ IDs` without ever judging them - it is
 /// happy to hold data no session could start from. Deciding what those IDs *mean* for a game is
 /// this crate's job, and both of the questions worth asking live here.
 pub struct SokobanPlusUtilities;
@@ -14,23 +14,23 @@ impl SokobanPlusUtilities {
     /// The same `Sokoban+ IDs`, read from the other side: `boxorder` and `goalorder` exchanged.
     ///
     /// This is the whole `Sokoban+` half of switching a board into
-    /// [SolvingMode::Reverse](sokoban_elements::SolvingMode::Reverse), where boxes start on the
+    /// [`SolvingMode::Reverse`](sokoban_elements::SolvingMode::Reverse), where boxes start on the
     /// goals. It needs no board, and it is its own inverse.
     ///
     /// # Why this is the switch
     ///
     /// A reverse game's boxes are seeded from the cells that carry goals, and a box keeps the
     /// `Sokoban+ ID` of the cell it started on. The `n`-th such cell is the `n`-th
-    /// [Goal](sokoban_elements::Goal), so the `n`-th reversed box is tagged by `goalorder` - which
-    /// is exactly what exchanging the two sequences says. The reasoning is about how the two
-    /// sequences are indexed, and deliberately *not* about a board with its `$` and `.` swapped:
-    /// that board can't always be built, because a pusher standing on a goal would have to become a
-    /// pusher standing on a box and there is no such
-    /// [TileKind](sokoban_elements::TileKind).
+    /// [`Goal`](sokoban_elements::Goal), so the `n`-th reversed box is tagged by `goalorder` -
+    /// which is exactly what exchanging the two sequences says. The reasoning is about how the
+    /// two sequences are indexed, and deliberately *not* about a board with its `$` and `.`
+    /// swapped: that board can't always be built, because a pusher standing on a goal would
+    /// have to become a pusher standing on a box and there is no such
+    /// [`TileKind`](sokoban_elements::TileKind).
     ///
-    /// See [SavedGameUtilities::is_solution()](crate::SavedGameUtilities::is_solution()) for the
+    /// See [`SavedGameUtilities::is_solution()`](crate::SavedGameUtilities::is_solution()) for the
     /// rule this implements and why it is the one worth having, and
-    /// [GameBoardUtilities::starting_boxes_and_goals()](crate::GameBoardUtilities::starting_boxes_and_goals())
+    /// [`GameBoardUtilities::starting_boxes_and_goals()`](crate::GameBoardUtilities::starting_boxes_and_goals())
     /// for the board-side counterpart.
     ///
     /// # Examples
@@ -88,7 +88,7 @@ impl SokobanPlusUtilities {
     /// IDs take part, a piece without one is invisible to all three rules - which makes an
     /// ["empty"](sokoban_elements::SokobanPlus::new()) `SokobanPlus` playable for any board.
     ///
-    /// [SokobanPlus] does not enforce validity rules. For example, it is perfectly fine to
+    /// [`SokobanPlus`] does not enforce validity rules. For example, it is perfectly fine to
     /// [parse](sokoban_elements::SokobanPlus::parsed()) invalid `SokobanPlus` and it is also
     /// perfectly fine to export invalid `boxorder` and `goalorder`. This is a state to ask about,
     /// not an error: the result names each broken rule, and converts to `bool` for the summary.
@@ -142,7 +142,7 @@ impl SokobanPlusUtilities {
     }
 }
 
-/// Report of [SokobanPlusUtilities::is_playable()].
+/// Report of [`SokobanPlusUtilities::is_playable()`].
 ///
 /// Aggregates the ways `Sokoban+` data can be unplayable into a single struct with a flag per
 /// cause. Converting to `bool` yields the summary: `true` when no flag is set.

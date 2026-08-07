@@ -5,7 +5,7 @@ use crate::rle::RleSyntaxError;
 use crate::utilities::is_blank;
 use crate::{BoardSyntaxError, SavedGameSyntaxError, SokobanPlusSyntaxError, Tessellation};
 
-/// Variants of [IoReadError].
+/// Variants of [`IoReadError`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum IoReadErrorKind {
     BoardSyntaxError { ln: usize },
@@ -25,7 +25,7 @@ struct IoReadErrorPayload {
     msg:    Option<String>,
 }
 
-/// [`std::Error`](std::error::Error) when reading [FileFormat](crate::FileFormat).
+/// [`std::Error`](std::error::Error) when reading [`FileFormat`](crate::FileFormat).
 #[derive(Debug)]
 pub struct IoReadError(Box<IoReadErrorPayload>);
 
@@ -73,7 +73,7 @@ impl IoReadError {
     /// Wraps a `serde_json` failure, be it malformed JSON or valid JSON that this crate's types
     /// rejected.
     ///
-    /// Distinguishing the two is up to the caller: downcast [source()](Error::source()) to
+    /// Distinguishing the two is up to the caller: downcast `source()` to
     /// `serde_json::Error` and inspect its `classify()`.
     #[cfg(feature = "json")]
     pub(in crate::io) fn new_json_syntax_error(source: serde_json::Error) -> Self {
@@ -186,7 +186,7 @@ impl From<std::io::Error> for IoReadError {
     }
 }
 
-/// Variants of [IoWriteError].
+/// Variants of [`IoWriteError`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum IoWriteErrorKind {
     RleEncodingFailed,
@@ -202,7 +202,7 @@ struct IoWriteErrorPayload {
     source:     Option<Box<dyn Error>>,
 }
 
-/// [`std::Error`](std::error::Error) when writing [FileFormat](crate::FileFormat).
+/// [`std::Error`](std::error::Error) when writing [`FileFormat`](crate::FileFormat).
 #[derive(Debug)]
 pub struct IoWriteError(Box<IoWriteErrorPayload>);
 

@@ -27,8 +27,7 @@ use super::errors::{PieceIdError, PieceIdErrorKind};
 /// pushers.
 ///
 /// Mirroring, rotating, resizing, or trimming a board can therefore invalidate IDs and every
-/// [SokobanPlus](crate::SokobanPlus) or [SavedGame](crate::SavedGame) keyed to that board. See
-/// [GameBoard editing](crate::GameBoard#editing-game-boards).
+/// [`SokobanPlus`](crate::SokobanPlus) or [`SavedGame`](crate::SavedGame) keyed to that board.
 ///
 /// | Initial board                | Board was edited             | Box was moved during game play |
 /// | ---------------------------- | ---------------------------- | ------------------------------ |
@@ -41,8 +40,8 @@ use super::errors::{PieceIdError, PieceIdErrorKind};
 /// # Serde
 ///
 /// With the `serde` feature, this serializes as a bare integer and deserializes through
-/// [TryFrom](std::convert::TryFrom), so the `BoxID::MAX` bound is enforced on the way in. The same
-/// applies to [GoalID], [PusherID] and [PlusID](crate::PlusID).
+/// [`TryFrom`](std::convert::TryFrom), so the `BoxID::MAX` bound is enforced on the way in. The
+/// same applies to [`GoalID`], [`PusherID`] and [`PlusID`](crate::PlusID).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "serde",
@@ -53,7 +52,7 @@ pub struct BoxID(u16);
 
 /// Goal identifier.
 ///
-/// See [BoxID] docs on how these identifiers are assigned and managed.
+/// See [`BoxID`] docs on how these identifiers are assigned and managed.
 ///
 /// It can't be larger than `GoalID::MAX`.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -66,7 +65,7 @@ pub struct GoalID(u16);
 
 /// Pusher identifier.
 ///
-/// See [BoxID] docs on how these identifiers are assigned and managed.
+/// See [`BoxID`] docs on how these identifiers are assigned and managed.
 ///
 /// It can't be larger than `PusherID::MAX`.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

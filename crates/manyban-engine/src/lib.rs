@@ -10,20 +10,20 @@
 //! Everything below asks a question about *playing* a board rather than about what is written on
 //! one, which is why it lives here and not in `sokoban-elements`:
 //!
-//! - [SavedGameUtilities] replays a [SavedGame](sokoban_elements::SavedGame): its solution
-//!   [metrics](SavedGameUtilities::metrics()), whether it [is a
+//! - [`SavedGameUtilities`] replays a [`SavedGame`](sokoban_elements::SavedGame): its solution
+//!   [`metrics()`](SavedGameUtilities::metrics()), whether it [is a
 //!   solution](SavedGameUtilities::is_solution()), how far it
 //!   [replays](SavedGameUtilities::is_replayable()), and [inverting a reverse
 //!   solution](SavedGameUtilities::converted_to_forward()) into a forward one.
-//! - [GameBoardUtilities] reports whether a board [can be played at
+//! - [`GameBoardUtilities`] reports whether a board [can be played at
 //!   all](GameBoardUtilities::is_playable()) and builds the [pieces a game starts
 //!   from](GameBoardUtilities::starting_boxes_and_goals()) in either solving mode.
-//! - [SokobanPlusUtilities] applies `Sokoban+` rules: the [reverse-mode
+//! - [`SokobanPlusUtilities`] applies `Sokoban+` rules: the [reverse-mode
 //!   switch](SokobanPlusUtilities::reversed()) and [validity](SokobanPlusUtilities::is_playable())
 //!   against a board's piece count.
-//! - [PathUtilities] walks a pusher - where it [can get to](PathUtilities::pusher_reachable_area())
-//!   and [how](PathUtilities::pusher_path()).
-//! - [ZobristHasher] hashes a game state incrementally, for solvers and transposition tables.
+//! - [`PathUtilities`] walks a pusher - where it [can get
+//!   to](PathUtilities::pusher_reachable_area()) and [how](PathUtilities::pusher_path()).
+//! - [`ZobristHasher`] hashes a game state incrementally, for solvers and transposition tables.
 //!
 //! Because the four `*Utilities` types operate on `sokoban-elements` types, they cannot be inherent
 //! `impl` blocks. Each is a namespace holding associated functions that take the value they act on

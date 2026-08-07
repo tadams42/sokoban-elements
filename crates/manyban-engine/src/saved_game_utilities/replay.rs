@@ -1,15 +1,15 @@
-//! Replay of [SavedGame] steps against a [GameBoard].
+//! Replay of [`SavedGame`] steps against a [`GameBoard`].
 //!
 //! This answers the four questions about a saved game that its steps alone can't:
 //!
-//! - which box each push moved, for the [box_lines](crate::SavedGameMetrics::box_lines) and
-//!   [box_changes](crate::SavedGameMetrics::box_changes) metrics
+//! - which box each push moved, for the [`box_lines`](crate::SavedGameMetrics::box_lines) and
+//!   [`box_changes`](crate::SavedGameMetrics::box_changes) metrics
 //! - how far the steps get on a board, for
-//!   [SavedGameUtilities::is_replayable()](crate::SavedGameUtilities::is_replayable())
+//!   [`SavedGameUtilities::is_replayable()`](crate::SavedGameUtilities::is_replayable())
 //! - whether they end in a solved position, for
-//!   [SavedGameUtilities::is_solution()](crate::SavedGameUtilities::is_solution())
+//!   [`SavedGameUtilities::is_solution()`](crate::SavedGameUtilities::is_solution())
 //! - where the last box move left the pusher, for
-//!   [SavedGameUtilities::converted_to_forward()](crate::SavedGameUtilities::converted_to_forward())
+//!   [`SavedGameUtilities::converted_to_forward()`](crate::SavedGameUtilities::converted_to_forward())
 //!
 //! **It answers those four questions and nothing else** - there is no undo, no public state type
 //! and no legality API. That restraint predates this crate: the note used to read "deliberately not
@@ -63,7 +63,7 @@ pub(super) fn replayed_steps(saved_game: &SavedGame, board: &GameBoard) -> Optio
 
 /// Tests if replaying `saved_game` on `board` ends in a solved position.
 ///
-/// See [SavedGameUtilities::is_solution()](crate::SavedGameUtilities::is_solution()) for what is
+/// See [`SavedGameUtilities::is_solution()`](crate::SavedGameUtilities::is_solution()) for what is
 /// required, and why none of it is an error.
 pub(super) fn is_solution(
     saved_game: &SavedGame, board: &GameBoard, sokoban_plus: Option<&SokobanPlus>,
@@ -163,9 +163,10 @@ fn played_steps(
     Some((replay, replayed))
 }
 
-/// Cell the active pusher stands on immediately after the last [Step::PushOrPull] of `saved_game`.
+/// Cell the active pusher stands on immediately after the last [`Step::PushOrPull`] of
+/// `saved_game`.
 ///
-/// This is where a game inverted into the other [SolvingMode] has to begin, since a box moves
+/// This is where a game inverted into the other [`SolvingMode`] has to begin, since a box moves
 /// nowhere after that step. Returns `None` when `saved_game` has no such step, when it doesn't
 /// replay that far on `board`, or when the two are of different tessellations.
 pub(super) fn pusher_after_last_push_or_pull(
@@ -202,7 +203,7 @@ struct Replay {
     pushers:    Vec<Point2D>,
     active_idx: usize,
 
-    /// Cell each box started on, indexed by [BoxId].
+    /// Cell each box started on, indexed by [`BoxId`].
     ///
     /// A box carries its `Sokoban+ ID` from where it started, so the solved check needs to look
     /// back there once a box has moved.
@@ -391,7 +392,7 @@ impl Replay {
         Some(box_id)
     }
 
-    /// Applies the whole run of [Step::Jump] starting at `from_idx`, returning the index of the
+    /// Applies the whole run of [`Step::Jump`] starting at `from_idx`, returning the index of the
     /// first step after it.
     fn apply_jump(&mut self, steps: &[Step], from_idx: usize) -> Option<usize> {
         let mut idx = from_idx;
@@ -415,8 +416,8 @@ impl Replay {
         Some(idx)
     }
 
-    /// Applies the whole run of [Step::PusherChange] starting at `from_idx`, returning the index of
-    /// the first step after it.
+    /// Applies the whole run of [`Step::PusherChange`] starting at `from_idx`, returning the index
+    /// of the first step after it.
     fn apply_pusher_change(&mut self, steps: &[Step], from_idx: usize) -> Option<usize> {
         let mut idx = from_idx;
         let mut selected = self.active()?;
@@ -903,7 +904,7 @@ mod tests {
         Ok(())
     }
 
-    /// [TWO_BOX_SOLUTION] played backwards: reversed step order, every direction flipped, and a
+    /// [`TWO_BOX_SOLUTION`] played backwards: reversed step order, every direction flipped, and a
     /// leading jump putting the pusher where the forward game left it.
     ///
     /// A reverse game of a `Sokoban+` puzzle must be judged by the same tags as the forward game
@@ -1034,8 +1035,8 @@ mod tests {
         }
     }
 
-    /// [plus_ids()] and [GameBoard::starting_boxes_and_goals()] implement the same rule twice, so
-    /// they are pinned to each other here - neither can drift on its own.
+    /// [`plus_ids()`] and [`GameBoard::starting_boxes_and_goals()`] implement the same rule twice,
+    /// so they are pinned to each other here - neither can drift on its own.
     #[test]
     fn reverse_plus_ids_agree_with_the_boards_reversed_boxes_and_goals()
     -> Result<(), Box<dyn Error>> {

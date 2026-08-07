@@ -14,7 +14,7 @@
 use super::parser::{ParsedBoard, assert_width_normalized};
 use crate::{Tessellation, TileKind};
 
-/// Axis reflected across by [GameBoard::mirror](crate::GameBoard::mirror).
+/// Axis reflected across by [`GameBoard::mirror()`](crate::GameBoard::mirror).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum MirrorAxis {
     /// Reflect across a horizontal axis, exchanging the top and bottom edges.
@@ -24,7 +24,7 @@ pub enum MirrorAxis {
     Vertical,
 }
 
-/// Direction of one tessellation-specific [GameBoard::rotate](crate::GameBoard::rotate) step.
+/// Direction of one tessellation-specific [`GameBoard::rotate()`](crate::GameBoard::rotate) step.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum Rotation {
     Clockwise,

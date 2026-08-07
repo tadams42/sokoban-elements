@@ -6,14 +6,14 @@ use std::fmt::{Display, Formatter};
 /// nothing smaller than that can ever be played, whichever shape those tiles are in.
 pub(super) const MIN_PLAYABLE_TILES: usize = 3;
 
-/// Report of [GameBoardUtilities::is_playable()](crate::GameBoardUtilities::is_playable()).
+/// Report of [`GameBoardUtilities::is_playable()`](crate::GameBoardUtilities::is_playable()).
 ///
-/// Aggregates the ways a [GameBoard](sokoban_elements::GameBoard) can be unplayable into a single
+/// Aggregates the ways a [`GameBoard`](sokoban_elements::GameBoard) can be unplayable into a single
 /// struct with a flag per cause. Converting to `bool` yields the summary: `true` when no flag is
 /// set.
 ///
 /// `Sokoban+` rules are out of scope here - see
-/// [SokobanPlusUtilities::is_playable()](crate::SokobanPlusUtilities::is_playable()) for those.
+/// [`SokobanPlusUtilities::is_playable()`](crate::SokobanPlusUtilities::is_playable()) for those.
 ///
 /// # Examples
 ///
@@ -42,13 +42,13 @@ pub(super) const MIN_PLAYABLE_TILES: usize = 3;
 /// ```
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Hash)]
 pub struct GameBoardIsPlayable {
-    /// Board has no [Pusher](sokoban_elements::Pusher), so there is nobody to play it.
+    /// Board has no [`Pusher`](sokoban_elements::Pusher), so there is nobody to play it.
     pub has_no_pusher: bool,
 
-    /// Board has no [Boxbox](sokoban_elements::Boxbox), so there is nothing to push.
+    /// Board has no [`Boxbox`](sokoban_elements::Boxbox), so there is nothing to push.
     pub has_no_box: bool,
 
-    /// Board has no [Goal](sokoban_elements::Goal), so there is nowhere to push to.
+    /// Board has no [`Goal`](sokoban_elements::Goal), so there is nowhere to push to.
     pub has_no_goal: bool,
 
     /// Board has boxes and goals, but not the same number of them, so it can never be solved.

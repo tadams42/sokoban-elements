@@ -16,7 +16,7 @@ pub(crate) fn checked_index_1d(x: usize, y: usize, width: usize) -> Option<usize
     y.checked_mul(width)?.checked_add(x)
 }
 
-/// Similar to [checked_index_1d()], saturating at `usize::MAX` if the result would overflow so it
+/// Similar to [`checked_index_1d()`], saturating at `usize::MAX` if the result would overflow so it
 /// always returns a value and not and `Option`.
 #[inline(always)]
 pub(crate) fn saturating_index_1d(x: usize, y: usize, width: usize) -> usize {

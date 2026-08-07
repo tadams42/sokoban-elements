@@ -17,7 +17,7 @@ use crate::{
 /// - ...
 ///
 /// This kind of analysis only makes sense when applied to finalized board designs, ie. a
-/// [GameBoard](crate::GameBoard) that is no longer being edited.
+/// [`GameBoard`](crate::GameBoard) that is no longer being edited.
 ///
 /// # Todo
 ///
@@ -40,9 +40,10 @@ pub struct StaticBoardAnalysis {
 }
 
 impl StaticBoardAnalysis {
-    /// Builds a new [StaticBoardAnalysis] from a board scan.
+    /// Builds a new [`StaticBoardAnalysis`] from a board scan.
     ///
-    /// That way it is decoupled from [GameBoard](crate::GameBoard), with no loss of functionality.
+    /// That way it is decoupled from [`GameBoard`](crate::GameBoard), with no loss of
+    /// functionality.
     pub fn new<I>(
         board: I, size: Size2D, tessellation: Tessellation, sokoban_plus: Option<&SokobanPlus>,
     ) -> Result<Self, BoardSyntaxError>
@@ -147,7 +148,7 @@ impl StaticBoardAnalysis {
     /// Dimensions of the board this analysis was built from.
     pub fn size(&self) -> Size2D { self.size }
 
-    /// [Tessellation] of the board this analysis was built from.
+    /// [`Tessellation`] of the board this analysis was built from.
     pub fn tessellation(&self) -> Tessellation { self.tessellation }
 
     /// Positions of walls on the board this analysis was built from.
@@ -162,13 +163,13 @@ impl StaticBoardAnalysis {
     /// Positions of pushers on the board this analysis was built from.
     pub fn pushers_positions(&self) -> &BoardArea { &self.pushers_positions }
 
-    /// See also: [GameBoard::boxes()](crate::GameBoard::boxes())
+    /// See also: [`GameBoard::boxes()`](crate::GameBoard::boxes())
     pub fn boxes(&self) -> &[Boxbox] { &self.boxes }
 
-    /// See also: [GameBoard::goals()](crate::GameBoard::goals())
+    /// See also: [`GameBoard::goals()`](crate::GameBoard::goals())
     pub fn goals(&self) -> &[Goal] { &self.goals }
 
-    /// See also: [GameBoard::pushers()](crate::GameBoard::pushers())
+    /// See also: [`GameBoard::pushers()`](crate::GameBoard::pushers())
     pub fn pushers(&self) -> &[Pusher] { &self.pushers }
 
     /// All board positions that are not part of playable area and are not significant walls.
@@ -230,7 +231,7 @@ impl StaticBoardAnalysis {
     /// no boxes and no other pushers on board.
     ///
     /// Any tile not included in this area may be replaced by wall. Resulting
-    /// [GameBoard](crate::GameBoard) would no longer look exactly the same but will still have
+    /// [`GameBoard`](crate::GameBoard) would no longer look exactly the same but will still have
     /// exact same solution.
     ///
     /// In following image, greyed out squares are the ones that will not be in set returned by this
@@ -258,17 +259,17 @@ impl StaticBoardAnalysis {
         retv
     }
 
-    /// Is the [playable_area()](Self::playable_area()) confined by walls alone?
+    /// Is the [`playable_area()`](Self::playable_area()) confined by walls alone?
     ///
     /// `true` when no playable position lies on the board's outer edge. This is what "closed board"
-    /// means, and it is the only thing it can mean: [flood_fill()](Self::flood_fill()) stops at
+    /// means, and it is the only thing it can mean: [`flood_fill()`](Self::flood_fill()) stops at
     /// walls and at the board edge, so the play area is *always* confined by walls together with
     /// the edge. A board is closed exactly when the edge is not doing any of that work.
     ///
-    /// A board with no [Pusher] has no play area at all and is vacuously confined, as is the empty
-    /// board.
+    /// A board with no [`Pusher`] has no play area at all and is vacuously confined, as is the
+    /// empty board.
     ///
-    /// See also: [GameBoard::enclose()](crate::GameBoard::enclose())
+    /// See also: [`GameBoard::enclose()`](crate::GameBoard::enclose())
     pub fn is_playable_area_confined(&self) -> bool {
         let Some((top_left, bottom_right)) = self.playable_area().bounds() else {
             return true;
@@ -283,13 +284,13 @@ impl StaticBoardAnalysis {
     /// Breadth first search for the shortest path from `from` to `to`, with generic bordering
     /// predicate.
     ///
-    /// The path-shaped counterpart of [flood_fill()](Self::flood_fill()), and deliberately the same
-    /// shape: both take the obstacle predicate, the board size and the [Tessellation] as arguments
-    /// rather than reading them off `self`, so a caller is free to define "obstacle" however its
-    /// rules require.
+    /// The path-shaped counterpart of [`flood_fill()`](Self::flood_fill()), and deliberately the
+    /// same shape: both take the obstacle predicate, the board size and the [`Tessellation`] as
+    /// arguments rather than reading them off `self`, so a caller is free to define "obstacle"
+    /// however its rules require.
     ///
-    /// Returns [Some] empty path when `from == to`, and [None] when either endpoint is off-board or
-    /// `to` cannot be reached.
+    /// Returns [`Some`] empty path when `from == to`, and [`None`] when either endpoint is
+    /// off-board or `to` cannot be reached.
     pub fn flood_path<F>(
         from: Point2D, to: Point2D, is_obstacle: F, size: Size2D, tessellation: Tessellation,
     ) -> Option<Vec<Direction>>
@@ -362,7 +363,7 @@ impl StaticBoardAnalysis {
         retv
     }
 
-    /// Helper for [GameBoard](crate::GameBoard) scanners. Builds a [Boxbox] for the `maybe_id`-th
+    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [Boxbox] for the `maybe_id`-th
     /// box of a scan, tagged from `sokoban_plus`.
     pub fn build_box(
         maybe_id: usize, x: usize, y: usize, sokoban_plus: Option<&SokobanPlus>,
@@ -379,7 +380,7 @@ impl StaticBoardAnalysis {
         })
     }
 
-    /// Helper for [GameBoard](crate::GameBoard) scanners. Builds a [Goal] for the `maybe_id`-th
+    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [Goal] for the `maybe_id`-th
     /// goal of a scan, tagged from `sokoban_plus`.
     pub fn build_goal(
         maybe_id: usize, x: usize, y: usize, sokoban_plus: Option<&SokobanPlus>,
@@ -396,7 +397,7 @@ impl StaticBoardAnalysis {
         })
     }
 
-    /// Helper for [GameBoard](crate::GameBoard) scanners. Builds a [Pusher] for the `maybe_id`-th
+    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [Pusher] for the `maybe_id`-th
     /// pusher of a scan.
     pub fn build_pusher(maybe_id: usize, x: usize, y: usize) -> Result<Pusher, BoardSyntaxError> {
         let pusher_id = PusherID::try_from(maybe_id).map_err(|e| {
@@ -483,7 +484,7 @@ impl StaticBoardAnalysis {
         }
     }
 
-    /// All board positions that are touching active [playable_area()](Self::playable_area()).
+    /// All board positions that are touching active [`playable_area()`](Self::playable_area()).
     ///
     /// In following image, tiles that are not greyed out are positions returned by this method.
     /// Notice how it also correctly detects a missing wall tile (circled in red).

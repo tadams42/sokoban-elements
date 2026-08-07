@@ -20,7 +20,7 @@ pub enum Tessellation {
     ///
     /// Game board is grid of squares.
     ///
-    /// [Direction](crate::Direction) <-> character mapping:
+    /// [`Direction`](crate::Direction) <-> character mapping:
     ///
     /// | Direction          | Characters |
     /// | ------------------ | ---------- |
@@ -54,7 +54,7 @@ pub enum Tessellation {
     /// As long as encoding of single board is consistent, all methods handle any scheme
     /// transparently - parsing of board strings 'Just Works ™'.
     ///
-    /// [Direction](crate::Direction) <-> character mapping:
+    /// [`Direction`](crate::Direction) <-> character mapping:
     ///
     /// | Direction              | Characters |
     /// | ---------------------- | ---------- |
@@ -78,7 +78,7 @@ pub enum Tessellation {
     ///
     /// ![Trioban movement](../static.files/sokoban-elements/img/trioban_am.png)
     ///
-    /// [Direction](crate::Direction) <-> character mapping:
+    /// [`Direction`](crate::Direction) <-> character mapping:
     ///
     /// | Direction              | Characters |
     /// | ---------------------- | ---------- |
@@ -102,11 +102,11 @@ pub enum Tessellation {
     /// ![Octoban coordinates](../static.files/sokoban-elements/img/octoban_coordinates.png)
     ///
     /// This game variant allows usage of all 8 directions of movement from
-    /// [Direction](crate::Direction). Depending on current pusher position, some of these
+    /// [`Direction`](crate::Direction). Depending on current pusher position, some of these
     /// directions may not result in successful move or may even be invalid (ie. trying to move
     /// north-west while standing on square tile).
     ///
-    /// [Direction](crate::Direction) <-> character mapping:
+    /// [`Direction`](crate::Direction) <-> character mapping:
     ///
     /// | Direction              | Characters |
     /// | ---------------------- | ---------- |
@@ -126,10 +126,10 @@ pub enum Tessellation {
 }
 
 impl Tessellation {
-    /// Number of all possible [Tessellation]s.
+    /// Number of all possible [`Tessellation`]s.
     pub const COUNT: usize = 4;
 
-    /// All possible [Tessellation]s in order of their discriminant values.
+    /// All possible [`Tessellation`]s in order of their discriminant values.
     pub const ALL: [Tessellation; Tessellation::COUNT] = [
         Tessellation::Sokoban,
         Tessellation::Hexoban,
@@ -137,7 +137,7 @@ impl Tessellation {
         Tessellation::Octoban,
     ];
 
-    /// Angle of one call to [GameBoard::rotate](crate::GameBoard::rotate), in degrees.
+    /// Angle of one call to [`GameBoard::rotate()`](crate::GameBoard::rotate), in degrees.
     pub fn rotation_step_degrees(&self) -> u16 {
         match self {
             Tessellation::Sokoban => sokoban::ROTATION_STEP_DEGREES,
@@ -150,8 +150,7 @@ impl Tessellation {
     /// Smallest axis-aligned integer translation that preserves the tiling.
     ///
     /// Board resizing may apply a smaller shift by adding perpendicular padding or, for Hexoban,
-    /// reindexing alternating rows. See [Editing game
-    /// boards](crate::GameBoard#editing-game-boards).
+    /// reindexing alternating rows.
     pub fn translation_period(&self) -> Size2D {
         match self {
             Tessellation::Sokoban => Size2D::new(1, 1),
@@ -200,7 +199,7 @@ impl Tessellation {
         }
     }
 
-    /// [TileShape] for given game board position.
+    /// [`TileShape`] for given game board position.
     ///
     /// Doesn't check if `(x, y)` is off board position because planar tiling applies to whole 2D
     /// plane, not just to some part of it enclosed by some game board.
@@ -219,10 +218,10 @@ impl Tessellation {
     ///
     /// - input coordinate `(x, y)` is off-board coordinate
     /// - output coordinate in direction `to` would've been off-board coordinate
-    /// - `to` is not supported direction of movement for underlying [Tessellation] (for example,
-    ///   trying to move north-west in [Tessellation::Sokoban] from any position)
-    /// - `to` is supported direction of movement for underlying [Tessellation] but is not allowed
-    ///   for `from` (for example, trying to move north-west in [Tessellation::Octoban] from
+    /// - `to` is not supported direction of movement for underlying [`Tessellation`] (for example,
+    ///   trying to move north-west in [`Tessellation::Sokoban`] from any position)
+    /// - `to` is supported direction of movement for underlying [`Tessellation`] but is not allowed
+    ///   for `from` (for example, trying to move north-west in [`Tessellation::Octoban`] from
     ///   position of square tile)
     pub fn neighbor(
         &self, x: usize, y: usize, to: Direction, width: usize, height: usize,
@@ -236,7 +235,7 @@ impl Tessellation {
     }
 
     /// Calculates set of directions where all directions in output set lead to valid
-    /// [Self::neighbor()] positions.
+    /// [`Self::neighbor()`] positions.
     ///
     /// If input coordinate `(x, y)` is off board position, returns `None`.
     pub fn neighbor_directions(
@@ -266,12 +265,12 @@ mod tests {
     const WIDTH: usize = 5;
     const HEIGHT: usize = 5;
 
-    /// `(x, y, tile shape, neighbor)` in each of [Direction::ALL]
+    /// `(x, y, tile shape, neighbor)` in each of [`Direction::ALL`]
     type PositionExpectation =
         (usize, usize, TileShape, [Option<(usize, usize)>; Direction::COUNT]);
 
     /// Hand-computed expectations, one row per position, derived from the coordinate systems
-    /// documented on the [Tessellation] variants rather than from the implementation modules.
+    /// documented on the [`Tessellation`] variants rather than from the implementation modules.
     ///
     /// Every row covers all eight directions, so directions a tessellation does not support are
     /// pinned as `None` and cannot silently start working.
@@ -296,10 +295,10 @@ mod tests {
         ]),
     ];
 
-    /// The four `match self` blocks in [Tessellation] are the only place a variant is bound to its
-    /// implementation module, and every arm has the same shape — mixing two of them up compiles
-    /// cleanly and is invisible on a read-through. This pins each variant to hand-computed
-    /// behavior that no two tessellations share.
+    /// The four `match self` blocks in [`Tessellation`] are the only place a variant is bound to
+    /// its implementation module, and every arm has the same shape — mixing two of them up
+    /// compiles cleanly and is invisible on a read-through. This pins each variant to
+    /// hand-computed behavior that no two tessellations share.
     #[test]
     fn it_dispatches_to_the_behavior_of_its_own_tessellation() {
         for (tessellation, positions) in EXPECTATIONS {
@@ -354,14 +353,15 @@ mod tests {
         }
     }
 
-    /// [Tessellation::neighbor_directions] is derived state: a direction belongs in the set exactly
-    /// when [Tessellation::neighbor] yields a position for it, so the same hand-computed rows pin
-    /// it too.
+    /// [`Tessellation::neighbor_directions()`] is derived state: a direction belongs in the set
+    /// exactly when [`Tessellation::neighbor()`] yields a position for it, so the same
+    /// hand-computed rows pin it too.
     ///
-    /// This says little about [Tessellation::known_directions] on its own. A *shorter* list than
-    /// the tessellation needs does show up here, as directions missing from the set. A longer one
-    /// does not — the surplus directions are filtered out by [Tessellation::neighbor] anyway.
-    /// [Self::it_agrees_with_its_implementation_module_over_the_whole_board] is what checks the
+    /// This says little about [`Tessellation::known_directions()`] on its own. A *shorter* list
+    /// than the tessellation needs does show up here, as directions missing from the set. A
+    /// longer one does not — the surplus directions are filtered out by
+    /// [`Tessellation::neighbor()`] anyway.
+    /// [`Self::it_agrees_with_its_implementation_module_over_the_whole_board`] is what checks the
     /// list itself.
     #[test]
     fn its_neighbor_directions_are_the_directions_that_have_a_neighbor() {
@@ -390,7 +390,7 @@ mod tests {
     type NeighborFn =
         fn(usize, usize, Direction, usize, usize) -> Result<(usize, usize), TessellationError>;
 
-    /// The implementation module a [Tessellation] variant is supposed to dispatch to.
+    /// The implementation module a [`Tessellation`] variant is supposed to dispatch to.
     struct Module {
         tessellation:        Tessellation,
         known_directions:    &'static [Direction],
@@ -401,10 +401,10 @@ mod tests {
 
     /// Broader than the hand-computed rows above: sweeps the whole board and asserts that each
     /// variant agrees with its module everywhere, not just at the two anchor positions. Also the
-    /// only coverage of [Tessellation::known_directions] and [Tessellation::tile_shapes].
+    /// only coverage of [`Tessellation::known_directions()`] and [`Tessellation::tile_shapes()`].
     ///
     /// On its own this table could be miswired the same way the dispatch is; it is
-    /// [Self::it_dispatches_to_the_behavior_of_its_own_tessellation] that anchors which module
+    /// [`Self::it_dispatches_to_the_behavior_of_its_own_tessellation`] that anchors which module
     /// belongs to which variant.
     #[test]
     fn it_agrees_with_its_implementation_module_over_the_whole_board() {
@@ -477,11 +477,12 @@ mod tests {
         }
     }
 
-    /// Load-bearing for any game engine using our [Tessellation] and [Direction] implementations.
+    /// Load-bearing for any game engine using our [`Tessellation`] and [`Direction`]
+    /// implementations.
     ///
     /// For example, inverting a reverse mode game's steps flips every direction with
-    /// [Direction::opposite]. That is sound only if stepping back that way lands exactly where the
-    /// step came from. Breaking this test silently breaks any engine that depends on that
+    /// [`Direction::opposite()`]. That is sound only if stepping back that way lands exactly where
+    /// the step came from. Breaking this test silently breaks any engine that depends on that
     /// guarantee.
     ///
     /// Nothing in the geometry modules enforces it. Each tessellation writes its own delta per
@@ -526,8 +527,9 @@ mod tests {
     }
 
     /// The other half of what inverting a step sequence needs: a flipped direction has to be one
-    /// the tessellation still accepts, or [SavedGame::from_steps()](crate::SavedGame::from_steps())
-    /// would reject the converted game.
+    /// the tessellation still accepts, or
+    /// [`SavedGame::from_steps()`](crate::SavedGame::from_steps()) would reject the converted
+    /// game.
     #[test]
     fn known_directions_are_closed_under_opposite() {
         for (tessellation, _) in EXPECTATIONS {

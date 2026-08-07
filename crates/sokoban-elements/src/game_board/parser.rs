@@ -76,7 +76,7 @@ impl ParserCommon {
 /// Tests if `input` contains only characters that are valid in game board strings.
 ///
 /// This method doesn't test if `input` is a valid game board. The only way to do that is
-/// to actually [parse](GameBoard::parsed()) it.
+/// to actually [`parse`](GameBoard::parsed()) it.
 pub(crate) fn is_board_line(line: &str) -> bool {
     !line
         .chars()
@@ -98,7 +98,7 @@ pub(crate) fn is_board_line(line: &str) -> bool {
 /// Asserts the board data invariant that all rows are of equal length.
 ///
 /// Board editing primitives rely on it and are only ever reachable through
-/// [GameBoard](crate::GameBoard), which upholds it.
+/// [`GameBoard`](crate::GameBoard), which upholds it.
 pub(super) fn assert_width_normalized(body: &ParsedBoard) {
     assert!(
         body.iter().map(|row| row.len()).all_equal(),
@@ -110,7 +110,7 @@ pub(super) fn assert_width_normalized(body: &ParsedBoard) {
 ///
 /// Editing primitives are free to produce rows of zero length on their way to a final result (ie.
 /// removing more columns than there are, or adding rows to an empty board). Such data is not a
-/// valid [GameBoard](crate::GameBoard): a board with no columns is the empty board. See
+/// valid [`GameBoard`](crate::GameBoard): a board with no columns is the empty board. See
 /// `GameBoard` docs.
 ///
 /// Board data is width-normalized, so testing the first row is enough.
@@ -123,14 +123,14 @@ pub(super) fn normalize_dimensions(body: &mut ParsedBoard) {
 }
 
 /// Extends board data to at least `width` columns and `height` rows with
-/// [TileKind::Floor](crate::TileKind::Floor).
+/// [`TileKind::Floor`](crate::TileKind::Floor).
 ///
 /// Callers pass targets already maximized against the current size, so rows are never truncated.
 /// The empty board is grown too: it has no rows to widen, and every row it then gains is built at
 /// the wanted width.
 ///
-/// This needs no [BoardResizer] and no [Tessellation] dispatch. Only the Top and Left edges shift
-/// existing content, so only they can break tile geometry; growing right and down is
+/// This needs no [`BoardResizer`] and no [`Tessellation`] dispatch. Only the Top and Left edges
+/// shift existing content, so only they can break tile geometry; growing right and down is
 /// dimension-local in every tessellation and never needs a perpendicular padding line.
 pub(super) fn grown(body: &mut ParsedBoard, width: usize, height: usize) {
     assert_width_normalized(body);
@@ -463,7 +463,7 @@ pub(super) trait BoardResizer {
     }
 
     /// Removing more columns than board has removes all of them, leaving rows of zero length.
-    /// [GameBoard](crate::GameBoard) collapses those into the empty board.
+    /// [`GameBoard`](crate::GameBoard) collapses those into the empty board.
     fn remove_columns(body: &mut ParsedBoard, edge: VerticalEdge, count: usize) -> usize {
         let count = count.min(Self::width(body));
         if count == 0 {
