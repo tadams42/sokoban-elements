@@ -83,7 +83,23 @@ build step. `doc/img/**` is `exclude`d from the published crate, since nothing r
 that is what keeps the package at 244KiB rather than 6.4MiB.
 
 **Never rename or delete a file in `doc/img/`.** Those names are live URLs in the documentation of
-every published version. Replacing a file's contents is fine, and is the point of linking `main`:
+every published version. Replacing a file's contents is fine, and is the point of linking `main`.
+
+This is enforced - `scripts/check_doc_images.py`, run by the `doc image links` CI job:
+
+```sh
+python3 scripts/check_doc_images.py
+```
+
+It checks that every linked URL has the expected shape (a link pinned to a tag or pointing at the
+wrong directory would work today and rot later), that every linked file exists, and that no filename
+present in a `v*` tag has disappeared. That last one is the point: renaming the file *and* the doc
+comment together leaves the tree self-consistent while breaking every published page, so an
+existence check alone would pass. The published names come from the tags, so there is no manifest to
+keep up to date - which is also why CI checks out with `fetch-depth: 0`.
+
+It is offline and needs no toolchain, so it cannot tell you whether a *pushed* URL resolves. The
+`curl` sweep below still has that job.
 
 ### Changing an existing image
 

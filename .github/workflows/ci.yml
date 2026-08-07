@@ -77,6 +77,19 @@ jobs:
       - run: cargo doc --no-deps --all-features --locked --package sokoban-elements
       - run: cargo doc --no-deps --all-features --locked --package manyban-engine
 
+  doc-images:
+    name: doc image links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The append-only check reads `doc/img/` out of every `v*` tag, so it needs tags and
+          # history. With a shallow checkout the script reports that it skipped that check rather
+          # than passing quietly.
+          fetch-depth: 0
+      # Pure filesystem and git checks - no toolchain, no network, no build.
+      - run: python3 scripts/check_doc_images.py
+
   typos:
     runs-on: ubuntu-latest
     steps:

@@ -556,6 +556,14 @@ wrong diagram can then be corrected for every published version by pushing a new
 release. The cost is that renaming or deleting one breaks every already-published docs.rs page,
 silently — no build fails and no test fails. Replace contents freely; never rename or delete.
 
+`scripts/check_doc_images.py` enforces that, as the `doc image links` CI job. Its third check is the
+non-obvious one: it takes the set of published image names from the `v*` tags and fails when one is
+missing from `doc/img/`. A coordinated rename — file and doc comment together — passes every other
+check while breaking published pages, so nothing weaker would catch it. That is why the job checks
+out with `fetch-depth: 0`; without tags the script says it skipped the check rather than passing
+quietly. It is offline, so it validates *names*, never whether a pushed URL resolves — the `curl`
+sweep below remains the only thing that does that.
+
 `RUSTDOCFLAGS="-D warnings" cargo doc` does **not** validate an image URL any more than it validated
 the old asset path — rustdoc checks intra-doc links only. After adding or renaming a link, sweep the
 URLs, and note they resolve only once the image is **pushed**, since they point at `main`:
