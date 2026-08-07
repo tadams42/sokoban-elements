@@ -1,5 +1,10 @@
 # sokoban-elements
 
+[![CI](https://github.com/tadams42/sokoban-elements/actions/workflows/ci.yml/badge.svg)](https://github.com/tadams42/sokoban-elements/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/sokoban-elements.svg)](https://crates.io/crates/sokoban-elements)
+[![Documentation](https://img.shields.io/docsrs/sokoban-elements)](https://docs.rs/sokoban-elements)
+[![Rust](https://img.shields.io/badge/rust-1.88%2B-blue.svg?maxAge=3600)](https://github.com/tadams42/sokoban-elements)
+
 `sokoban-elements` crate implements reading and writing various
 [Sokoban](https://en.wikipedia.org/wiki/Sokoban) file formats.
 
@@ -101,7 +106,7 @@ Any combination of game rules and game grid can also be played in two different 
    A reverse solution is a forward solution played backwards, so it can be converted into the
    forward solution of the same puzzle - but this is out of scope for this crate.
 
-## Usage
+## Examples
 
 ```rust
 use sokoban_elements::*;
@@ -130,72 +135,8 @@ fn main() -> Result<(), BoardSyntaxError> {
 }
 ```
 
-## Dev notes
-
-This repository is a `cargo` workspace. The library lives in `crates/sokoban-elements`;
-`crates/manyban-engine` is an unpublished game engine built on top of it. Every command below is run
-from the workspace root.
-
-Formatting the code of this crate requires `nightly`:
-
-```sh
-cargo +nightly fmt
-```
-
-It can be useful to build docs with warnings:
-
-```sh
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --package sokoban-elements
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --package manyban-engine
-```
-
-Linting requires `--all-targets` and `--all-features` so that it lints both, the code using optional
-crate features and the code for tests:
-
-```sh
-cargo check --workspace --all-targets --all-features
-cargo clippy --no-deps --workspace --all-targets --all-features
-```
-
-`clippy` skips re-linting files unchanged since the last build (incremental cache). To get a fresh
-lint of all local source without recompiling dependencies use:
-
-```sh
-cargo clean --package sokoban-elements --package manyban-engine
-cargo clippy --no-deps --workspace --all-targets --all-features
-```
-
-Running tests requires `--all-features` so that tests using optional crate features are also ran:
-
-```sh
-cargo test --all-features
-```
-
-There are `cargo` aliases set up for most of these commands in `./.cargo/config.toml`:
-
-```sh
-cargo chk
-cargo clp
-cargo docs
-cargo tests
-cargo nextests
-cargo self-clean
-```
-
-Two grammar files are generated and must not be edited by hand:
-`crates/sokoban-elements/src/rle/grammar.rs` and
-`crates/sokoban-elements/src/saved_game/grammar.rs`. Edit the `grammar.peg` beside them and
-regenerate; the commands, including the ones for the railroad diagram SVGs used in the docs, are
-recorded at the top of the matching `parser.rs`.
-
-This file and `crates/sokoban-elements/src/lib.rs.md` (the included crate documentation) share a
-prefix: everything from the title down to and including the `## Usage` heading is byte-identical in
-both, and they diverge deliberately below it. Nothing enforces that, so after editing either file
-above that heading, check that this prints nothing:
-
-```sh
-diff <(sed '/^## Usage/q' README.md) <(sed '/^## Usage/q' crates/sokoban-elements/src/lib.rs.md)
-```
+See [DEV_NOTES.md](https://github.com/tadams42/sokoban-elements/blob/main/DEV_NOTES.md) for how to
+build, test and release this crate.
 
 [SokobanYASC]: https://sourceforge.net/projects/sokobanyasc/
 [Wikipedia Sokoban rules]: https://en.wikipedia.org/wiki/Sokoban#Rules

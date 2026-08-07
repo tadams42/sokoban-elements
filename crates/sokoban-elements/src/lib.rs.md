@@ -1,5 +1,10 @@
 # sokoban-elements
 
+[![CI](https://github.com/tadams42/sokoban-elements/actions/workflows/ci.yml/badge.svg)](https://github.com/tadams42/sokoban-elements/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/sokoban-elements.svg)](https://crates.io/crates/sokoban-elements)
+[![Documentation](https://img.shields.io/docsrs/sokoban-elements)](https://docs.rs/sokoban-elements)
+[![Rust](https://img.shields.io/badge/rust-1.88%2B-blue.svg?maxAge=3600)](https://github.com/tadams42/sokoban-elements)
+
 `sokoban-elements` crate implements reading and writing various
 [Sokoban](https://en.wikipedia.org/wiki/Sokoban) file formats.
 
