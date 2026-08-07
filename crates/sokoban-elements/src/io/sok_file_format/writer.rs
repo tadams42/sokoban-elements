@@ -124,7 +124,7 @@ impl SokWriter {
         }
 
         if !is_blank(&saved_game.notes) {
-            writeln!(dest, "{}", &saved_game.notes.trim_end())?;
+            writeln!(dest, "{}", saved_game.notes.trim_end())?;
             written = true;
         }
 
@@ -265,7 +265,7 @@ impl SokWriter {
         }
 
         if !is_blank(&collection.notes) {
-            writeln!(dest, "{}", &collection.notes.trim())?;
+            writeln!(dest, "{}", collection.notes.trim())?;
             some_written = true;
         }
 

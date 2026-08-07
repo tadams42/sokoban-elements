@@ -1341,7 +1341,7 @@ mod tests {
 
             HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Top, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1375,7 +1375,7 @@ mod tests {
 
             HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1409,7 +1409,7 @@ mod tests {
 
             HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Top, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1443,7 +1443,7 @@ mod tests {
 
             HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1475,7 +1475,7 @@ mod tests {
 
             HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Top, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1507,7 +1507,7 @@ mod tests {
 
             HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1539,7 +1539,7 @@ mod tests {
 
             HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Top, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1571,7 +1571,7 @@ mod tests {
 
             HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1604,7 +1604,7 @@ mod tests {
 
             HexobanBoardParser::add_columns_left(&mut puzzle, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1637,7 +1637,7 @@ mod tests {
 
             HexobanBoardParser::add_columns_right(&mut puzzle, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1670,7 +1670,7 @@ mod tests {
 
             HexobanBoardParser::add_columns_left(&mut puzzle, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1703,7 +1703,7 @@ mod tests {
 
             HexobanBoardParser::add_columns_right(&mut puzzle, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1736,7 +1736,7 @@ mod tests {
 
             HexobanBoardParser::remove_columns_left(&mut puzzle, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1769,7 +1769,7 @@ mod tests {
 
             HexobanBoardParser::remove_columns_right(&mut puzzle, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1802,7 +1802,7 @@ mod tests {
 
             HexobanBoardParser::remove_columns_left(&mut puzzle, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
@@ -1835,7 +1835,7 @@ mod tests {
 
             HexobanBoardParser::remove_columns_right(&mut puzzle, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{}", &fail_msg);
+            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
             assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
             assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
 
