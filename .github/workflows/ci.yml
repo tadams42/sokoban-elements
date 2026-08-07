@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to the same branch cancels the run still in flight for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: test (${{ matrix.features }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every serde test is `#[cfg(feature = "serde")]`, so plain `cargo test` runs none of
+        # them - while `--all-features` alone never proves the crate still builds bare. These are
+        # the four combinations that matter.
+        features:
+          - --no-default-features
+          - --features serde
+          - --features json
+          - --all-features
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Plain `cargo test` and not `cargo nextest`: nextest runs no doctests, and this crate keeps
+      # a lot of behavior in them.
+      - run: cargo test --workspace --locked ${{ matrix.features }}
+
+  fmt:
+    name: rustfmt (nightly)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # `.rustfmt.toml` uses nightly-only options. On stable, `cargo fmt` drops them with a warning
+      # and formats anyway, so a stable check job would disagree with what developers run locally.
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rustfmt
+      - run: cargo +nightly fmt --all --check
+
+  clippy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      # `--all-targets` so `#[cfg(test)]` code is linted too, `--all-features` so optional-feature
+      # code is. The workspace lints are `warn`, so `-D warnings` is what makes the job fail.
+      - run: cargo clippy --no-deps --workspace --all-targets --all-features --locked -- -D warnings
+
+  docs:
+    runs-on: ubuntu-latest
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Two invocations because the crates document separately - `cargo docs` is aliased to
+      # `--package sokoban-elements` only.
+      - run: cargo doc --no-deps --all-features --locked --package sokoban-elements
+      - run: cargo doc --no-deps --all-features --locked --package manyban-engine
+
+  typos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Prebuilt binary, no toolchain, no build. Reads `_typos.toml` from the repo root.
+      - uses: crate-ci/typos@v1.49.0
+
+  unused-deps:
+    name: cargo-machete
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Source-grep based, so it needs no toolchain and no build.
+      - uses: bnjbvr/cargo-machete@main
+
+  msrv:
+    name: msrv (1.88)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Keeps the `rust-version` claim in `Cargo.toml` honest. Bump both together.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.88"
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets --all-features --locked

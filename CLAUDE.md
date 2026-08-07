@@ -124,7 +124,7 @@ submodules that implement tessellation specific behavior. For example, `Tessella
 `SavedGame` do this.
 
 `GameBoard` requires more complex implementation, and some of that behavior is shared between
-tessellations. The parent type (`GameBoard`) stil dispatches by `match self.tessellation`, but into
+tessellations. The parent type (`GameBoard`) still dispatches by `match self.tessellation`, but into
 separate types that actually implement some internal traits (`BoardParser`, `BoardPrinter`,
 `BoardResizer`) in `parser.rs`. `Hexoban` needs a lot of overrides but other tessellations just use
 default implementation from traits in `parser.rs`.

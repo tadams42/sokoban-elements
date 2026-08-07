@@ -1,0 +1,11 @@
+# Configuration for `typos` (https://github.com/crate-ci/typos), run in CI by
+# `.github/workflows/ci.yml`. Run it locally with `typos` (report) or `typos -w` (fix).
+
+[files]
+# These are *data*, not prose: puzzle collections and file-format fixtures reproduced verbatim
+# from their original sources. They contain real misspellings (`speciffication`, `speciffy`,
+# `Sumary`) that must stay, because tests assert on the text as written.
+extend-exclude = [
+    "crates/*/src/io/tests_data/",
+    "crates/*/doc/puzzles/",
+]
