@@ -62,8 +62,16 @@ belt-and-braces, and still the right habit outside this repo.
 did nothing: cargo reads `RUSTDOCFLAGS` from its own environment when it starts, whereas `[env]`
 only populates the environment of the processes cargo *then spawns* — so `rustdoc` lints never saw
 it, and `cargo docs` passed over a broken link for as long as the block existed. Both directions are
-tested. Publishing was never affected either way: the root `Cargo.toml`'s
-`[workspace.metadata.docs.rs]` passes `-D warnings` through `rustdoc-args`.
+tested.
+
+That paragraph used to end by claiming publishing was unaffected either way, "because the root
+`Cargo.toml`'s `[workspace.metadata.docs.rs]` passes `-D warnings` through `rustdoc-args`". **That
+was wrong**, and it was wrong in the same shape as the `[env]` mistake it sits next to: cargo has no
+inheritance for the `metadata` table — there is no `metadata.workspace = true` — so a
+`[workspace.metadata.docs.rs]` block reaches no package and docs.rs never reads it.
+`cargo metadata --no-deps` reported `"metadata": null` for both packages for as long as it existed.
+The real configuration is now `[package.metadata.docs.rs]` in `crates/sokoban-elements/Cargo.toml`,
+and it sets `all-features = true` so the `serde` and `json` items are visible on docs.rs.
 
 Every serde test is `#[cfg(feature = "serde")]` (Cargo has no optional dev-dependencies), so plain
 `cargo test` runs **none** of them. Use `cargo test --all-features` — or `cargo tests` — when
@@ -661,21 +669,31 @@ behavior — several describe known rough edges (e.g. Trioban/Octoban resizing s
 Crate-level documentation is `src/lib.rs.md`, included via `#![doc = include_str!("./lib.rs.md")]`,
 so edits there change the rendered crate docs. It describes the game tessellations (grid
 tessellations), rules variants (Classic / Multiban / Sokoban+), and solving modes (forward / reverse,
-including jump rules) that the types in this crate model, then adds a `## Usage` walkthrough and a
+including jump rules) that the types in this crate model, then adds a `## Examples` walkthrough and a
 `## Feature flags` section. Its four doctests run as `src/./lib.rs.md - (line N)`.
 
-`README.md` is a separate, shorter file at the **workspace root** (`readme.workspace = true`, from
-the root `Cargo.toml`'s `readme = "README.md"`, for crates.io and GitHub) — `src/lib.rs` does not
-include it. Commit "docs: split `README.md` and `lib.rs` included
-docs." split the two, and **everything from the title through the `## Usage` heading is
-byte-identical** in both; that heading is the last shared line. Below it they diverge deliberately —
-`README.md` has one short example and a `## Dev notes` section, `src/lib.rs.md` has the full
-walkthrough and `## Feature flags`.
+`README.md` is a separate, shorter file. The **real file is `crates/sokoban-elements/README.md`**
+(the crate's own `readme = "README.md"`, for crates.io); the workspace root `README.md` is a symlink
+to it, for GitHub. `LICENSE` is arranged the same way, which is what gets it into the published
+`.crate` — cargo does not follow a symlink out of the package directory, so the real file has to be
+the one inside `crates/sokoban-elements/`. `src/lib.rs` does not include either.
+
+Commit "docs: split `README.md` and `lib.rs` included docs." split README from the crate docs, and
+**everything from the title through the `## Examples` heading is byte-identical** in both; that
+heading is the last shared line. That includes the four badges directly under the title. Below it
+they diverge deliberately — `README.md` has one short example and a pointer to `DEV_NOTES.md`,
+`src/lib.rs.md` has the full walkthrough and `## Feature flags`.
 
 Nothing enforces the shared prefix, and it *has* rotted before until they were re-synced. So an edit
-above `## Usage` must be made in both files, and `README.md` is the canonical side when they
-disagree — it is the file that gets edited in practice. `README.md`'s own `## Dev notes` carries the
-`diff <(sed …)` check to run afterwards.
+above `## Examples` must be made in both files, and `README.md` is the canonical side when they
+disagree — it is the file that gets edited in practice. `DEV_NOTES.md` carries the `diff <(sed …)`
+check to run afterwards.
+
+That heading was `## Usage` in `README.md` and `## Examples` in `src/lib.rs.md` until the first
+release was prepared, which meant the documented check **never passed** — `sed '/^## Usage/q'` found
+no such line in `lib.rs.md` and printed the whole file, so the command reported a 180-line diff every
+time and told you nothing. Both now say `## Examples`. If the check ever reports a diff that starts
+at the heading itself rather than below it, that is this failure again, not a real divergence.
 
 ### Board text in examples
 
@@ -745,3 +763,26 @@ Conventional-commit subjects (`feat:`, `fix:`, `refact:`, `docs:`) with type nam
 - Committing straight onto `main` is fine — no branch and no PR for ordinary work.
 - **Do not push to `origin`.** Publishing the branch is the user's call, not part of finishing a
   task.
+
+### CI and releasing
+
+Two workflows in `.github/workflows/`. `ci.yml` runs on push and PR: a four-way feature matrix over
+`cargo test` (none / `serde` / `json` / all — plain `cargo test` runs no serde test at all), `fmt` on
+**nightly** for the reasons above, `clippy` with `--all-targets --all-features -- -D warnings`,
+`docs` for both packages, `typos`, `cargo-machete`, and an MSRV job pinned to `rust-version`. It
+tracks floating `stable` deliberately, so a Rust release that widens a lint turns CI red on an
+unrelated commit; the standing decision is to fix the code, not pin the toolchain.
+
+`publish.yml` uploads `sokoban-elements` to crates.io when a **GitHub release is published** — not
+when the tag is pushed. It authenticates with crates.io trusted publishing (OIDC, `id-token: write`),
+so no API token is stored in the repository. Two things it is easy to break: crates.io ties the
+trusted-publisher config to **this repository and this workflow's filename**, so renaming the file
+breaks publishing until crates.io is updated; and the job refuses to publish when the tag does not
+match the version in `Cargo.toml`, which is the guard against putting a version on crates.io that no
+tag points at. `workflow_dispatch` runs the same path as a dry run.
+
+Version bumps are `cargo release` (config in the root `Cargo.toml`'s `[workspace.metadata.release]`),
+which is set to `publish = false` and `push = false` — it bumps, commits and tags only. Both crates
+share one version and move in lockstep even though `manyban-engine` is `publish = false`, because
+`manyban-engine` declares `sokoban-elements = { version = "…", path = … }` and that string has to
+track. **The full procedure is `DEV_NOTES.md`, not here.**

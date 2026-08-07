@@ -15,12 +15,22 @@ categories = ["games"]
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
-[workspace.metadata.docs.rs]
-features = []
-all-features = false
-# makes sure that docs.rs fails if there docs build is broken
-rustdoc-args = ["-D warnings"]
-cargo-args = ["--no-deps", "--workspace"]
+# There is deliberately no `[workspace.metadata.docs.rs]` here. `cargo` has no inheritance for
+# the `metadata` table - no `metadata.workspace = true` - so a block written here never reaches
+# any package and docs.rs never sees it. The real configuration is `[package.metadata.docs.rs]`
+# in `crates/sokoban-elements/Cargo.toml`.
+
+[workspace.metadata.release]
+# `cargo release` bumps and commits and tags, but does not publish and does not push:
+# publishing is done by `.github/workflows/publish.yml` when a GitHub release is published, and
+# pushing stays a manual decision.
+publish = false
+push = false
+shared-version = true
+tag-name = "v{{version}}"
+pre-release-commit-message = "build: bumped version to v{{version}}"
+# An empty message makes an unannotated (lightweight) tag.
+tag-message = ""
 
 [workspace.lints.clippy]
 # suspicious

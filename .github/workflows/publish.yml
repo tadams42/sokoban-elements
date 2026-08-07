@@ -1,0 +1,64 @@
+name: Publish
+
+# Publishing is driven by *publishing a GitHub release*, not by pushing the tag. The tag is
+# created locally by `cargo release` and pushed by hand; the release is then created from that
+# tag in the GitHub UI, and publishing it is what triggers this workflow.
+on:
+  release:
+    types: [published]
+  # Lets the whole path - OIDC handshake, packaging, verification - be exercised without
+  # publishing anything. Defaults to a dry run precisely so a stray manual trigger cannot
+  # publish by accident.
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Package and verify only, do not upload to crates.io"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  # Required for crates.io trusted publishing: this is what lets the job mint a GitHub OIDC
+  # token, which `crates-io-auth-action` exchanges for a short-lived crates.io token. Without
+  # it the auth step fails with a permissions error rather than anything descriptive.
+  id-token: write
+
+jobs:
+  publish:
+    name: publish sokoban-elements
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # A GitHub release can be created from any tag, including one whose commit carries a
+      # different version. Publishing that would put a version on crates.io that no `v*` tag
+      # points at, and crates.io versions cannot be replaced - only yanked. So refuse early.
+      - name: Check the tag matches the crate version
+        if: github.event_name == 'release'
+        run: |
+          manifest_version="$(cargo metadata --format-version 1 --no-deps \
+            | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "sokoban-elements"))')"
+          tag_version="${GITHUB_REF_NAME#v}"
+          echo "tag=${tag_version} manifest=${manifest_version}"
+          if [ "${tag_version}" != "${manifest_version}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match crate version ${manifest_version}"
+            exit 1
+          fi
+
+      # Exchanges the job's OIDC identity for a short-lived crates.io token. The action's post
+      # step revokes it when the job ends, so nothing long-lived is ever stored in the repo.
+      # Configured on crates.io against this repository AND this workflow's filename - renaming
+      # this file breaks publishing until the crates.io side is updated to match.
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+
+      # `manyban-engine` is `publish = false`, so `--package sokoban-elements` is belt and
+      # braces rather than the thing that excludes it.
+      - name: Publish
+        run: cargo publish --package sokoban-elements --locked ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
