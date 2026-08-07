@@ -92,8 +92,14 @@ release branch.
 2. Push the commit and the tag:
 
    ```sh
-   git push origin main --follow-tags
+   git push origin main
+   git push origin v0.2.0
    ```
+
+   **Not `--follow-tags`.** That pushes annotated tags only, and `tag-message = ""` makes
+   `cargo release` produce a *lightweight* tag - so `--follow-tags` silently pushes the commit
+   and leaves the tag behind, and the GitHub release then has no tag to be created from. Check
+   with `git ls-remote --tags origin`.
 
 3. Create the GitHub release from that tag in the GitHub UI.
 
