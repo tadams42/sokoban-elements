@@ -592,7 +592,7 @@ pub(in crate::io) trait FileFormatWriter {
     where
         W: Write;
 
-    #[allow(dead_code)]
+    #[expect(dead_code)]
     fn write_puzzle<W>(
         &self, puzzle: &Puzzle, puzzle_idx: usize, dest: &mut W,
     ) -> Result<(), IoWriteError>
@@ -715,7 +715,7 @@ mod tests {
                 },
             );
 
-            assert!(result.is_err(), "{:?} reported success", file_format);
+            assert!(result.is_err(), "{file_format:?} reported success");
         }
 
         Ok(())
@@ -745,7 +745,7 @@ mod tests {
                 },
             )?;
 
-            assert_eq!(reread, collection, "failed for {:?}", file_format);
+            assert_eq!(reread, collection, "failed for {file_format:?}");
         }
 
         Ok(())
@@ -765,7 +765,7 @@ mod tests {
             file_format.save_to_file(&collection, file.path(), None)?;
             let reread = FileFormat::read_from_path(file.path(), None)?;
 
-            assert_eq!(reread, collection, "failed for {:?}", file_format);
+            assert_eq!(reread, collection, "failed for {file_format:?}");
         }
 
         Ok(())

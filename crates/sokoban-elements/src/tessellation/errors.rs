@@ -42,16 +42,16 @@ impl Display for TessellationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::CoordinateOverflow(x, y, d) => {
-                write!(f, "CoordinateOverflow x:{} y:{}, d:{:?}", x, y, d)
+                write!(f, "CoordinateOverflow x:{x} y:{y}, d:{d:?}")
             }
             Self::IllegalDirection(v, d) => {
-                write!(f, "IllegalDirection {:?} {:?}", v, d)
+                write!(f, "IllegalDirection {v:?} {d:?}")
             }
             Self::OffBoard(x, y, d) => {
-                write!(f, "OffBoard x:{} y:{}, d:{:?}", x, y, d)
+                write!(f, "OffBoard x:{x} y:{y}, d:{d:?}")
             }
             Self::InvalidDirectionForTile(v, d, x, y) => {
-                write!(f, "InvalidDirectionForTile {:?} {:?} {} {}", v, d, x, y)
+                write!(f, "InvalidDirectionForTile {v:?} {d:?} {x} {y}")
             }
         }
     }

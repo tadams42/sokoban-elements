@@ -230,12 +230,13 @@ impl ZobristHasher {
 
         let box_groups = Self::box_groups(boxes, use_sokoban_plus);
 
-        let max_mem_bytes: usize = max_mem_bytes.map_or(Self::DEFAULT_MAX_MEM_BYTES, |v| v.into());
+        let max_mem_bytes: usize =
+            max_mem_bytes.map_or(Self::DEFAULT_MAX_MEM_BYTES, std::convert::Into::into);
 
         let total_bitstrings_count =
             Self::total_bitstrings_count(playable_area.len(), box_groups.len());
 
-        let seed: u64 = seed.map_or(Self::DEFAULT_RND_SEED, |v| v.into());
+        let seed: u64 = seed.map_or(Self::DEFAULT_RND_SEED, std::convert::Into::into);
 
         if total_bitstrings_count.saturating_mul(Self::BITSTRING_SIZE_BYTES) > max_mem_bytes {
             return None;
@@ -262,10 +263,10 @@ impl ZobristHasher {
         let mut initial_hash = retv.generate_bitstrings(seed, box_groups.len());
 
         // XOR is commutative, so the order pieces are folded in doesn't matter.
-        for (pos, group) in retv.boxes.iter() {
+        for (pos, group) in &retv.boxes {
             initial_hash ^= retv.box_bitstring(&retv.boxes_bitstrings[*group], *pos);
         }
-        for pusher in pushers.iter() {
+        for pusher in pushers {
             initial_hash ^= retv.pusher_bitstring(Point2D::new(pusher.x, pusher.y));
         }
 
@@ -321,7 +322,7 @@ impl ZobristHasher {
     ///
     /// `old_pos` and `new_pos` must be positions in playable area of the same `GameBoard` hasher
     /// was created from in the first place, and there must be a box at `old_pos`.
-    #[allow(clippy::panic)]
+    #[expect(clippy::panic)]
     pub fn box_moved(&mut self, old_pos: Point2D, new_pos: Point2D) {
         let ident = self
             .boxes
@@ -355,7 +356,6 @@ impl ZobristHasher {
         IndexSet::from_iter(boxes.iter().map(|b| b.plus_id))
     }
 
-    #[inline(always)]
     fn box_group_idx(
         groups: &IndexSet<Option<PlusID>>, plus_id: Option<PlusID>, is_sokoban_plus_enabled: bool,
     ) -> usize {
@@ -369,16 +369,13 @@ impl ZobristHasher {
         groups.get_index_of(&key).unwrap_or_default()
     }
 
-    #[inline(always)]
     fn pusher_bitstring(&self, pos: Point2D) -> u64 {
         self.pusher_bitstrings[self.bitstring_idx(pos)]
     }
 
-    #[inline(always)]
     fn box_bitstring(&self, src: &[u64], pos: Point2D) -> u64 { src[self.bitstring_idx(pos)] }
 
-    #[allow(clippy::panic)]
-    #[inline(always)]
+    #[expect(clippy::panic)]
     fn bitstring_idx(&self, pos: Point2D) -> usize {
         self.playable_area
             .binary_search(&pos)
@@ -423,7 +420,7 @@ impl ZobristHasher {
     /// That constant is not part of classic Zobrist hashing, where an empty board hashes to `0`.
     /// It is a fixed `XOR` offset - a bijection - so it changes no hash equality, it just keeps
     /// hashes of near-empty boards from being suspiciously small.
-    #[allow(clippy::expect_used)]
+    #[expect(clippy::expect_used)]
     fn generate_bitstrings(&mut self, seed: u64, box_groups_count: usize) -> u64 {
         let total_bitstrings_needed =
             Self::total_bitstrings_count(self.playable_area.len(), box_groups_count);

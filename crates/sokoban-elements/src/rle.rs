@@ -1,4 +1,6 @@
-#[allow(clippy::all)]
+// Generated code - `clippy::all` alone is not enough: the workspace lint table also
+// enables pedantic, restriction and nursery lints, none of which are members of `all`.
+#[allow(clippy::all, clippy::pedantic, clippy::restriction, clippy::nursery)]
 mod grammar;
 
 mod parser;
@@ -86,9 +88,9 @@ impl Rle {
                     Some(elem) => {
                         // the run ends here
                         let run = if *n > 1 {
-                            format!("{}{}", n, c)
+                            format!("{n}{c}")
                         } else {
-                            format!("{}", c)
+                            format!("{c}")
                         };
 
                         *n = 1;
@@ -98,9 +100,9 @@ impl Rle {
                     None => {
                         // the string ends here
                         Some(if *n > 1 {
-                            format!("{}{}", n, c)
+                            format!("{n}{c}")
                         } else {
-                            format!("{}", c)
+                            format!("{c}")
                         })
                     }
                 }
@@ -126,8 +128,7 @@ impl Display for RleSyntaxError {
                 write!(
                     f,
                     "run length decoding syntax error, check that all pairs of opened parens \
-                    '(' are correctly closed with ')', at {}, in \"{}\"",
-                    position, input
+                    '(' are correctly closed with ')', at {position}, in \"{input}\""
                 )
             }
             RleSyntaxErrorKind::DigitsInEncoderInput => {

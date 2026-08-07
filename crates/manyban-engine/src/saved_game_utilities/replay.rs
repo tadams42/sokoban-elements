@@ -229,7 +229,7 @@ impl Replay {
         let mut starts = Vec::new();
         let mut pushers = Vec::new();
 
-        for ((x, y), tile) in board.iter() {
+        for ((x, y), tile) in board {
             let position = Point2D::new(x, y);
 
             if tile.is_wall() {

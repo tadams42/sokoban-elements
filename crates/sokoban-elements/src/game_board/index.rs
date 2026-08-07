@@ -12,7 +12,7 @@ impl Index<(usize, usize)> for GameBoard {
     /// # Panics
     ///
     /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
+    #[expect(clippy::panic)]
     fn index(&self, index: (usize, usize)) -> &Self::Output {
         self.data
             .get(index.1)
@@ -27,7 +27,7 @@ impl IndexMut<(usize, usize)> for GameBoard {
     /// # Panics
     ///
     /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
+    #[expect(clippy::panic)]
     fn index_mut(&mut self, index: (usize, usize)) -> &mut Self::Output {
         self.data
             .get_mut(index.1)
@@ -44,12 +44,10 @@ impl Index<usize> for GameBoard {
     /// # Panics
     ///
     /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
+    #[expect(clippy::panic)]
     fn index(&self, index: usize) -> &Self::Output {
         let width = self.width();
-        if width == 0 {
-            panic!("Invalid GameBoard index {index}!");
-        }
+        assert!(width != 0, "Invalid GameBoard index {index}!");
 
         self.data
             .get(index_y(index, width))
@@ -64,12 +62,10 @@ impl IndexMut<usize> for GameBoard {
     /// # Panics
     ///
     /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
+    #[expect(clippy::panic)]
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         let width = self.width();
-        if width == 0 {
-            panic!("Invalid GameBoard index {index}!");
-        }
+        assert!(width != 0, "Invalid GameBoard index {index}!");
 
         self.data
             .get_mut(index_y(index, width))
@@ -86,7 +82,7 @@ impl Index<Point2D> for GameBoard {
     /// # Panics
     ///
     /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
+    #[expect(clippy::panic)]
     fn index(&self, index: Point2D) -> &Self::Output {
         // Rows are indexed directly instead of through `Point2D::idx()`: that one saturates, so an
         // off board `x` would alias onto an on board tile instead of panicking.
@@ -103,7 +99,7 @@ impl IndexMut<Point2D> for GameBoard {
     /// # Panics
     ///
     /// Panics if `index` is outside of board.
-    #[allow(clippy::panic)]
+    #[expect(clippy::panic)]
     fn index_mut(&mut self, index: Point2D) -> &mut Self::Output {
         self.data
             .get_mut(index.y)

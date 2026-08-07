@@ -108,56 +108,54 @@ impl Display for IoReadError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match &self.0.kind {
             IoReadErrorKind::BoardSyntaxError { ln } => {
-                write!(f, "syntax error at line {} of Puzzle data", ln)
+                write!(f, "syntax error at line {ln} of Puzzle data")
             }
 
             IoReadErrorKind::SavedGameSyntaxError { ln } => {
-                write!(f, "syntax error at line {} of SavedGame data", ln)
+                write!(f, "syntax error at line {ln} of SavedGame data")
             }
 
             IoReadErrorKind::SokobanPlusSyntaxError { ln } => {
-                write!(f, "syntax error at line {} of SokobanPlus data", ln)
+                write!(f, "syntax error at line {ln} of SokobanPlus data")
             }
 
             IoReadErrorKind::InvalidFileExtension { ext } => {
                 write!(
                     f,
-                    "file extension \".{}\" can't be matched to any known FileFormat",
-                    ext
+                    "file extension \".{ext}\" can't be matched to any known FileFormat"
                 )
             }
 
             IoReadErrorKind::UnknownTessellationName { ln, name } => {
                 write!(
                     f,
-                    "at line {}, tessellation name: \"{}\" can't be matched to any known Tessellation",
-                    ln, name
+                    "at line {ln}, tessellation name: \"{name}\" can't be matched to any known Tessellation"
                 )
             }
 
             IoReadErrorKind::XMLSyntaxError { ln } => {
                 let msg = match &self.0.msg {
                     Some(v) => {
-                        if !is_blank(v) {
-                            format!(": {}", v)
-                        } else {
+                        if is_blank(v) {
                             String::new()
+                        } else {
+                            format!(": {v}")
                         }
                     }
 
                     None => String::new(),
                 };
-                write!(f, "XML syntax error at line {} while reading Sokoban data{}", ln, msg)
+                write!(f, "XML syntax error at line {ln} while reading Sokoban data{msg}")
             }
 
             // `serde_json` messages already end in "at line N column M", so `ln` is not repeated
             // here.
             IoReadErrorKind::JsonSyntaxError { .. } => {
                 let msg = match &self.0.msg {
-                    Some(v) if !is_blank(v) => format!(": {}", v),
+                    Some(v) if !is_blank(v) => format!(": {v}"),
                     _ => String::new(),
                 };
-                write!(f, "JSON syntax error while reading Sokoban data{}", msg)
+                write!(f, "JSON syntax error while reading Sokoban data{msg}")
             }
 
             IoReadErrorKind::IoError => {
@@ -258,16 +256,14 @@ impl Display for IoWriteError {
             IoWriteErrorKind::VariantNotAllowedByFileFormat { variant } => {
                 write!(
                     f,
-                    "writing \"{:?}\" game variant into this file format is not allowed",
-                    variant
+                    "writing \"{variant:?}\" game variant into this file format is not allowed"
                 )
             }
 
             IoWriteErrorKind::InvalidFileExtension { ext } => {
                 write!(
                     f,
-                    "writing Sokoban data to file with extension \".{}\" is not supported",
-                    ext
+                    "writing Sokoban data to file with extension \".{ext}\" is not supported"
                 )
             }
         }

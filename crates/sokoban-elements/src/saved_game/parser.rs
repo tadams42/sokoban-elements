@@ -156,10 +156,10 @@ impl Parser {
             })
             .collect();
 
-        let first_is_jump = if !steps.is_empty() {
-            matches!(steps[0], Step::Jump(_))
-        } else {
+        let first_is_jump = if steps.is_empty() {
             false
+        } else {
+            matches!(steps[0], Step::Jump(_))
         };
 
         if solving_mode == SolvingMode::Reverse && !first_is_jump {
@@ -226,7 +226,7 @@ impl Parser {
                 trioban_move_characters::direction_to_char(direction, is_box_pushed)
             }
             Tessellation::Octoban => {
-                octoban_move_characters::direction_to_char(direction, is_box_pushed)
+                Some(octoban_move_characters::direction_to_char(direction, is_box_pushed))
             }
         }
     }
@@ -271,7 +271,7 @@ impl Parser {
         for chr in data.chars() {
             if chr != Self::CURRENT_POSITION && !chr.is_whitespace() {
                 let direction = Self::char_to_direction(tessellation, chr)?;
-                dest.push(Step::Jump(direction))
+                dest.push(Step::Jump(direction));
             }
         }
         Ok(true)
@@ -283,7 +283,7 @@ impl Parser {
         for chr in data.chars() {
             if chr != Self::CURRENT_POSITION && !chr.is_whitespace() {
                 let direction = Self::char_to_direction(tessellation, chr)?;
-                dest.push(Step::PusherChange(direction))
+                dest.push(Step::PusherChange(direction));
             }
         }
 

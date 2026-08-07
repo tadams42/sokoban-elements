@@ -42,7 +42,7 @@ impl Parser {
                     input:    input.into(),
                 }));
             }
-        };
+        }
 
         Ok(retv
             .chars()
@@ -75,21 +75,18 @@ impl Parser {
     }
 
     fn process_rle_chunk(rle_chunk: &RleChunk) -> String {
-        let count = match rle_chunk.count.parse::<usize>() {
-            Ok(c) => c,
-            Err(_) => {
-                unreachable!(
-                    "internal bug, failed to convert already parsed RLE count sequence {}!",
-                    rle_chunk.count
-                )
-            }
+        let Ok(count) = rle_chunk.count.parse::<usize>() else {
+            unreachable!(
+                "internal bug, failed to convert already parsed RLE count sequence {}!",
+                rle_chunk.count
+            )
         };
 
         match &rle_chunk.data {
             CharsOrGroup::Chars(chars) => {
                 let mut first = chars[..1].to_string().repeat(count);
                 first.push_str(&chars[1..]);
-                first.to_string()
+                first.clone()
             }
             CharsOrGroup::Group(group) => Self::process_group(group).repeat(count),
         }

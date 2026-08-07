@@ -1,4 +1,4 @@
-#![doc = include_str!("./lib.rs.md")]
+#![cfg_attr(doc, doc = include_str!("./lib.rs.md"))]
 
 // Serde rules for this crate, because the `serde` feature is not JSON-only. Compact formats
 // (`bincode`, MessagePack, ...) write struct fields *positionally*, with no field names on the

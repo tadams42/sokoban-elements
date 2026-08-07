@@ -201,9 +201,7 @@ mod tests {
 
             assert!(
                 !PathUtilities::is_pusher_obstacle(analysis, next),
-                "path from {} steps onto the obstacle at {}",
-                from,
-                next
+                "path from {from} steps onto the obstacle at {next}"
             );
             position = next;
         }
@@ -283,8 +281,7 @@ mod tests {
                 assert_eq!(
                     PathUtilities::pusher_path(&analysis, from, to).is_some(),
                     reachable.contains(to),
-                    "path and reachable area disagree about {}",
-                    to
+                    "path and reachable area disagree about {to}"
                 );
             }
         }
@@ -312,18 +309,16 @@ mod tests {
 
             // The obstacles are there to make this interesting, so a board where the pusher
             // can go nowhere would pass vacuously.
-            assert!(reachable.len() > 1, "{:?} reachable area is trivial", tessellation);
+            assert!(reachable.len() > 1, "{tessellation:?} reachable area is trivial");
 
-            for to in reachable.iter() {
+            for to in &reachable {
                 let path = PathUtilities::pusher_path(&analysis, from, to);
-                assert!(path.is_some(), "{:?}: no path to reachable {}", tessellation, to);
+                assert!(path.is_some(), "{tessellation:?}: no path to reachable {to}");
 
                 assert_eq!(
                     walked(&analysis, from, &path.unwrap_or_default(), size, tessellation),
                     to,
-                    "{:?}: path to {} walks somewhere else",
-                    tessellation,
-                    to
+                    "{tessellation:?}: path to {to} walks somewhere else"
                 );
             }
         }

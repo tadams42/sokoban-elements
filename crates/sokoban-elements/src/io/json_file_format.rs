@@ -163,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn when_json_is_malformed_it_reports_the_line() -> Result<(), Box<dyn Error>> {
+    fn when_json_is_malformed_it_reports_the_line() {
         let data = indoc! {r#"
             {
               "title": "Broken",
@@ -180,8 +180,6 @@ mod tests {
             "{:?}",
             err.kind()
         );
-
-        Ok(())
     }
 
     /// `GameBoard`'s `Deserialize` routes a board syntax error through `serde::de::Error::custom`,

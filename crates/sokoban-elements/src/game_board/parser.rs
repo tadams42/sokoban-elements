@@ -101,7 +101,7 @@ pub(crate) fn is_board_line(line: &str) -> bool {
 /// [`GameBoard`](crate::GameBoard), which upholds it.
 pub(super) fn assert_width_normalized(body: &ParsedBoard) {
     assert!(
-        body.iter().map(|row| row.len()).all_equal(),
+        body.iter().map(std::vec::Vec::len).all_equal(),
         "expects width-normalized board data"
     );
 }
@@ -161,7 +161,7 @@ pub(super) trait BoardParser {
         .trim_start_matches('\n')
         .trim_end()
         .split('\n')
-        .map(|s| s.to_string())
+        .map(str::to_owned)
         .collect();
         let max_width = lines.iter().map(|s| s.chars().count()).max().unwrap_or(0);
 
@@ -240,10 +240,10 @@ pub(super) trait BoardPrinter {
                     .collect()
             })
             .map(|s| -> String {
-                if !use_visible_floor {
-                    s.trim_end_matches(ParserCommon::FLOOR).to_string()
-                } else {
+                if use_visible_floor {
                     s
+                } else {
+                    s.trim_end_matches(ParserCommon::FLOOR).to_string()
                 }
             })
             .collect::<Vec<String>>()

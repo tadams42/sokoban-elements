@@ -374,7 +374,7 @@ impl Iterator for BoardAreaIter<'_> {
             .obj
             .data
             .get(self.idx..)
-            .map_or(0, |rest| rest.count_ones());
+            .map_or(0, bitvec::slice::BitSlice::count_ones);
         (remaining, Some(remaining))
     }
 }
@@ -408,7 +408,7 @@ impl Iterator for BoardAreaIntoIter {
             .obj
             .data
             .get(self.idx..)
-            .map_or(0, |rest| rest.count_ones());
+            .map_or(0, bitvec::slice::BitSlice::count_ones);
         (remaining, Some(remaining))
     }
 }
@@ -497,7 +497,7 @@ mod tests {
         area.add_point(pos2);
 
         let mut data: Vec<Point2D> = vec![];
-        for pos in area.iter() {
+        for pos in &area {
             data.push(pos);
         }
         assert_eq!(data, vec![pos1, pos2]);

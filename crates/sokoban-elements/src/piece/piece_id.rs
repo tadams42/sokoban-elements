@@ -246,19 +246,17 @@ mod tests {
     }
 
     #[test]
-    fn test_box_id_is_value_constrained() -> Result<(), PieceIdError> {
+    fn test_box_id_is_value_constrained() {
         assert!(BoxID::try_from(BoxID::FIRST).is_ok());
         assert!(BoxID::try_from(BoxID::MAX).is_ok());
         assert!(BoxID::default() == BoxID::FIRST);
         assert!(BoxID::try_from(usize::from(BoxID::MAX) + 1).is_err());
         assert!(BoxID::try_from(MAX_BOXES_COUNT - 1).is_ok());
         assert!(BoxID::try_from(MAX_BOXES_COUNT).is_err());
-
-        Ok(())
     }
 
     #[test]
-    fn test_box_id_is_comparable() -> Result<(), PieceIdError> {
+    fn test_box_id_is_comparable() {
         assert!(BoxID::from(0) == BoxID::from(0));
         assert!(BoxID::from(0) == 0_u8);
         assert!(BoxID::from(0) == 0_u16);
@@ -285,8 +283,6 @@ mod tests {
 
         assert!(BoxID::from(0) == GoalID::from(0));
         assert!(BoxID::from(0) != GoalID::from(1));
-
-        Ok(())
     }
 
     #[test]
@@ -311,19 +307,17 @@ mod tests {
     }
 
     #[test]
-    fn test_goal_id_is_value_constrained() -> Result<(), PieceIdError> {
+    fn test_goal_id_is_value_constrained() {
         assert!(GoalID::try_from(GoalID::FIRST).is_ok());
         assert!(GoalID::try_from(GoalID::MAX).is_ok());
         assert!(GoalID::default() == GoalID::FIRST);
         assert!(GoalID::try_from(usize::from(GoalID::MAX) + 1).is_err());
         assert!(GoalID::try_from(MAX_BOXES_COUNT - 1).is_ok());
         assert!(GoalID::try_from(MAX_BOXES_COUNT).is_err());
-
-        Ok(())
     }
 
     #[test]
-    fn test_goal_id_is_comparable() -> Result<(), PieceIdError> {
+    fn test_goal_id_is_comparable() {
         assert!(GoalID::from(0) == GoalID::from(0));
         assert!(GoalID::from(0) == 0_u8);
         assert!(GoalID::from(0) == 0_u16);
@@ -350,8 +344,6 @@ mod tests {
 
         assert!(GoalID::from(0) == BoxID::from(0));
         assert!(GoalID::from(0) != BoxID::from(1));
-
-        Ok(())
     }
 
     #[test]
@@ -376,19 +368,17 @@ mod tests {
     }
 
     #[test]
-    fn test_pusher_id_is_value_constrained() -> Result<(), PieceIdError> {
+    fn test_pusher_id_is_value_constrained() {
         assert!(PusherID::try_from(PusherID::FIRST).is_ok());
         assert!(PusherID::try_from(PusherID::MAX).is_ok());
         assert!(PusherID::default() == PusherID::FIRST);
         assert!(PusherID::try_from(usize::from(PusherID::MAX) + 1).is_err());
         assert!(PusherID::try_from(MAX_PUSHERS_COUNT - 1).is_ok());
         assert!(PusherID::try_from(MAX_PUSHERS_COUNT).is_err());
-
-        Ok(())
     }
 
     #[test]
-    fn test_pusher_id_is_comparable() -> Result<(), PieceIdError> {
+    fn test_pusher_id_is_comparable() {
         assert!(PusherID::from(0) == PusherID::from(0));
         assert!(PusherID::from(0) == 0_u8);
         assert!(PusherID::from(0) == 0_u16);
@@ -412,8 +402,6 @@ mod tests {
         assert!(PusherID::from(0) != 1_i32);
         assert!(PusherID::from(0) != 1_i64);
         assert!(PusherID::from(0) != 1_isize);
-
-        Ok(())
     }
 
     #[cfg(feature = "serde")]

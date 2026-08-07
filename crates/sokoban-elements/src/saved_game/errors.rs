@@ -56,7 +56,7 @@ impl SavedGameSyntaxError {
                 Some(e) => Some(e.into()),
                 None => None,
             },
-            parser_input: input.map(|s| s.into()),
+            parser_input: input.map(std::convert::Into::into),
         }))
     }
 }
@@ -80,7 +80,7 @@ impl Display for SavedGameSyntaxError {
                 };
 
                 let input_str = match &self.0.parser_input {
-                    Some(s) => format!("\"{}\"", s),
+                    Some(s) => format!("\"{s}\""),
                     None => String::new(),
                 };
 
@@ -97,8 +97,7 @@ impl Display for SavedGameSyntaxError {
             } => {
                 write!(
                     f,
-                    "{:?} tessellation doesn't recognize '{}' as valid SavedGame step character",
-                    tessellation, input
+                    "{tessellation:?} tessellation doesn't recognize '{input}' as valid SavedGame step character"
                 )
             }
 

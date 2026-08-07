@@ -33,7 +33,7 @@ impl FileFormatReader for SlcReader {
     {
         let mut data = String::new();
         match src.read_to_string(&mut data) {
-            Ok(_) => self.parse(&data),
+            Ok(_) => Self::parse(&data),
             Err(e) => Err(e.into()),
         }
     }
@@ -42,15 +42,15 @@ impl FileFormatReader for SlcReader {
 impl SlcReader {
     pub fn new() -> Self { SlcReader {} }
 
-    fn parse(&self, data: &str) -> Result<Collection, IoReadError> {
-        #[allow(clippy::as_conversions)]
+    fn parse(data: &str) -> Result<Collection, IoReadError> {
+        #[expect(clippy::as_conversions)]
         let document = match Document::parse(data) {
             Ok(doc) => doc,
             Err(e) => {
                 return Err(IoReadError::new_xml_syntax_error(
                     e.pos().row as usize,
                     Some(Box::new(e)),
-                    "".into(),
+                    String::new(),
                 ));
             }
         };
@@ -60,10 +60,7 @@ impl SlcReader {
             return Err(IoReadError::new_xml_syntax_error(
                 0,
                 None,
-                format!(
-                    "invalid XML root element, expected \"{}\", got \"{}\"!",
-                    TAG_ROOT, root_name
-                ),
+                format!("invalid XML root element, expected \"{TAG_ROOT}\", got \"{root_name}\"!"),
             ));
         }
 
@@ -137,7 +134,7 @@ pub struct SlcWriter {}
 impl SlcWriter {
     pub fn new() -> Self { Self {} }
 
-    fn puzzle_writer(&self, puzzle: &Puzzle, write_author: bool, dest: &mut XMLElement) {
+    fn puzzle_writer(puzzle: &Puzzle, write_author: bool, dest: &mut XMLElement) {
         let mut level = XMLElement::new(TAG_LEVEL);
         level.add_attribute(ATTR_ID, &puzzle.title);
         level.add_attribute(ATTR_WIDTH, puzzle.board.width());
@@ -150,7 +147,7 @@ impl SlcWriter {
         for lvl_line in puzzle.board.printed(false).lines() {
             let mut l = XMLElement::new(TAG_LINE);
             l.add_text(lvl_line);
-            level.add_child(l)
+            level.add_child(l);
         }
         dest.add_child(level);
     }
@@ -177,7 +174,7 @@ impl FileFormatWriter for SlcWriter {
         col.add_attribute(ATTR_MAX_WIDTH, puzzle.board.width());
         col.add_attribute(ATTR_MAX_HEIGHT, puzzle.board.height());
 
-        self.puzzle_writer(puzzle, true, &mut col);
+        Self::puzzle_writer(puzzle, true, &mut col);
 
         doc.add_child(col);
 
@@ -242,7 +239,7 @@ impl FileFormatWriter for SlcWriter {
 
         for puzzle in &collection.puzzles {
             if puzzle.board.tessellation() == Tessellation::Sokoban {
-                self.puzzle_writer(
+                Self::puzzle_writer(
                     puzzle,
                     !is_blank(&puzzle.author) && puzzle.author != collection.author,
                     &mut col,

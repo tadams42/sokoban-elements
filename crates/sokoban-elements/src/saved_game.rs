@@ -7,7 +7,9 @@ mod solving_mode;
 mod step;
 mod trioban_move_characters;
 
-#[allow(clippy::all)]
+// Generated code - `clippy::all` alone is not enough: the workspace lint table also
+// enables pedantic, restriction and nursery lints, none of which are members of `all`.
+#[allow(clippy::all, clippy::pedantic, clippy::restriction, clippy::nursery)]
 mod grammar;
 
 use std::ops::Index;
@@ -611,7 +613,7 @@ mod tests {
             for (tessellation, moves) in cases {
                 let saved_game = SavedGame::parsed(moves, tessellation)?;
 
-                assert_eq!(round_tripped(&saved_game)?, saved_game, "{:?}", tessellation);
+                assert_eq!(round_tripped(&saved_game)?, saved_game, "{tessellation:?}");
             }
 
             Ok(())

@@ -379,7 +379,7 @@ impl GameBoard {
         let body: ParsedBoard = if width == 0 || height == 0 {
             ParsedBoard::new()
         } else {
-            data.chunks_exact(width).map(|row| row.to_vec()).collect()
+            data.chunks_exact(width).map(<[TileKind]>::to_vec).collect()
         };
 
         Ok(Self {
@@ -1093,7 +1093,7 @@ impl GameBoard {
         // discards playable tiles that reach the board edge, which have no off-board neighbor that
         // could become a significant wall.
         let mut retained = significant_walls.clone();
-        for pos in analysis.playable_area().iter() {
+        for pos in analysis.playable_area() {
             retained.add_point(pos);
         }
 
@@ -1121,7 +1121,7 @@ impl GameBoard {
         }
 
         // reconstruct missing walls
-        for pos in significant_walls.iter() {
+        for pos in &significant_walls {
             self[(pos.x, pos.y)] = TileKind::Wall;
         }
 
@@ -1340,7 +1340,7 @@ mod tests {
                     BoardTransform::MirrorVertical => board.mirror(MirrorAxis::Vertical),
                     BoardTransform::RotateClockwise => board.rotate(Rotation::Clockwise),
                     BoardTransform::RotateCounterClockwise => {
-                        board.rotate(Rotation::CounterClockwise)
+                        board.rotate(Rotation::CounterClockwise);
                     }
                 }
                 assert_eq!(

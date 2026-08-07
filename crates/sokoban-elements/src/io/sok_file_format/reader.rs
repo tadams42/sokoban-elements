@@ -74,11 +74,11 @@ impl SokReader {
             .extract_collection_attributes(&mut self.data)?;
         Self::cleanup_whitespace(&mut self.data.notes);
 
-        for puzzle in self.data.puzzles.iter_mut() {
+        for puzzle in &mut self.data.puzzles {
             self.notes_parser
                 .extract_puzzle_attributes(puzzle, self.data.header_tessellation_hint)?;
 
-            for save_game in puzzle.saved_games.iter_mut() {
+            for save_game in &mut puzzle.saved_games {
                 self.notes_parser.extract_save_game_attributes(save_game);
                 Self::cleanup_whitespace(&mut save_game.notes);
             }
@@ -133,19 +133,16 @@ impl SokReader {
             let first_note_line_idx = input_lines
                 .iter()
                 .position(|num_ln| !is_board_line(&num_ln.ln));
-            match first_note_line_idx {
-                Some(idx) => {
-                    puzzle.board = input_lines[..idx]
-                        .iter()
-                        .map(|num_ln| &num_ln.ln)
-                        .join("\n");
-                    let mut dropped: Vec<NumberedLine> = Vec::new();
-                    Self::drain_into(input_lines, idx, &mut dropped);
-                }
-                None => {
-                    puzzle.board = input_lines.iter().map(|num_ln| &num_ln.ln).join("\n");
-                    input_lines.clear();
-                }
+            if let Some(idx) = first_note_line_idx {
+                puzzle.board = input_lines[..idx]
+                    .iter()
+                    .map(|num_ln| &num_ln.ln)
+                    .join("\n");
+                let mut dropped: Vec<NumberedLine> = Vec::new();
+                Self::drain_into(input_lines, idx, &mut dropped);
+            } else {
+                puzzle.board = input_lines.iter().map(|num_ln| &num_ln.ln).join("\n");
+                input_lines.clear();
             }
 
             // and take any remaining lines after board but before next board and put them
@@ -170,7 +167,7 @@ impl SokReader {
     }
 
     fn split_into_saved_games(&mut self) {
-        for puzzle in self.data.puzzles.iter_mut() {
+        for puzzle in &mut self.data.puzzles {
             let mut input_lines = mem::take(&mut puzzle.notes);
 
             // take any lines between board and first saved game
@@ -192,20 +189,16 @@ impl SokReader {
                 let first_note_line_idx = input_lines
                     .iter()
                     .position(|num_ln| !is_saved_game_line(&num_ln.ln));
-                match first_note_line_idx {
-                    Some(idx) => {
-                        saved_game.moves = input_lines[..idx]
-                            .iter()
-                            .map(|num_ln| num_ln.ln.trim())
-                            .join("");
-                        let mut dropped: Vec<NumberedLine> = Vec::new();
-                        Self::drain_into(&mut input_lines, idx, &mut dropped);
-                    }
-                    None => {
-                        saved_game.moves =
-                            input_lines.iter().map(|num_ln| num_ln.ln.trim()).join("");
-                        input_lines.clear();
-                    }
+                if let Some(idx) = first_note_line_idx {
+                    saved_game.moves = input_lines[..idx]
+                        .iter()
+                        .map(|num_ln| num_ln.ln.trim())
+                        .join("");
+                    let mut dropped: Vec<NumberedLine> = Vec::new();
+                    Self::drain_into(&mut input_lines, idx, &mut dropped);
+                } else {
+                    saved_game.moves = input_lines.iter().map(|num_ln| num_ln.ln.trim()).join("");
+                    input_lines.clear();
                 }
 
                 if !input_lines.is_empty() {
@@ -235,11 +228,11 @@ impl SokReader {
             &mut data.notes
         } else {
             let previous_puzzle = &mut data.puzzles[puzzle_idx - 1];
-            if !previous_puzzle.saved_games.is_empty() {
+            if previous_puzzle.saved_games.is_empty() {
+                &mut previous_puzzle.notes
+            } else {
                 let last_idx = previous_puzzle.saved_games.len() - 1;
                 &mut previous_puzzle.saved_games[last_idx].notes
-            } else {
-                &mut previous_puzzle.notes
             }
         }
     }
@@ -304,15 +297,15 @@ impl SokReader {
     }
 
     fn drain_into(from: &mut Vec<NumberedLine>, at: usize, into: &mut Vec<NumberedLine>) {
-        for num_ln in from[..at].iter_mut() {
+        for num_ln in &mut from[..at] {
             into.push(NumberedLine {
                 idx: num_ln.idx,
                 ln:  mem::take(&mut num_ln.ln),
-            })
+            });
         }
 
         let mut remainder: Vec<NumberedLine> = Vec::with_capacity(from[at..].len());
-        for num_ln in from[at..].iter_mut() {
+        for num_ln in &mut from[at..] {
             remainder.push(NumberedLine {
                 idx: num_ln.idx,
                 ln:  mem::take(&mut num_ln.ln),
@@ -352,11 +345,11 @@ struct SokNotesTags {
 }
 
 impl SokNotesTags {
-    #[allow(clippy::expect_used)]
+    #[expect(clippy::expect_used)]
     pub fn new(tessellation_hint: Tessellation) -> Self {
         Self {
             tag_splitter:               Regex::new(&format!(
-                r"(?<tag>.*?)[{TAG_DELIMITERS}](?<value>.*)"
+                "(?<tag>.*?)[{TAG_DELIMITERS}](?<value>.*)"
             ))
             .expect("Bug: failed to construct Regex!"),
             supplied_tessellation_hint: tessellation_hint,
@@ -367,11 +360,8 @@ impl SokNotesTags {
 
     pub fn get_tag_data(&self, tag: &str, line: &str) -> Option<String> {
         let caps = self.tag_splitter.captures(line)?;
-        if tag.to_lowercase().trim() == caps["tag"].to_lowercase().trim() {
-            Some(caps["value"].trim().to_string())
-        } else {
-            None
-        }
+        (tag.to_lowercase().trim() == caps["tag"].to_lowercase().trim())
+            .then(|| caps["value"].trim().to_string())
     }
 
     pub fn extract_collection_attributes(
@@ -379,7 +369,7 @@ impl SokNotesTags {
     ) -> Result<bool, IoReadError> {
         let mut remaining_lines: Vec<NumberedLine> = Vec::new();
 
-        for line in dest.notes.iter_mut() {
+        for line in &mut dest.notes {
             if let Some(s) = self.get_tag_data(TITLE, &line.ln) {
                 dest.title = s;
             } else if let Some(s) = self.get_tag_data(AUTHOR, &line.ln) {
@@ -412,7 +402,7 @@ impl SokNotesTags {
         let mut remaining_lines: Vec<NumberedLine> = Vec::new();
         let mut tessellation: Option<Tessellation> = None;
 
-        for line in dest.notes.iter_mut() {
+        for line in &mut dest.notes {
             if let Some(s) = self.get_tag_data(TITLE, &line.ln) {
                 dest.title = s;
             } else if let Some(s) = self.get_tag_data(AUTHOR, &line.ln) {
@@ -449,7 +439,7 @@ impl SokNotesTags {
     pub fn extract_save_game_attributes(&self, dest: &mut SavedGameData) {
         let mut remaining_lines: Vec<NumberedLine> = Vec::new();
 
-        for line in dest.notes.iter_mut() {
+        for line in &mut dest.notes {
             if let Some(s) = self.get_tag_data(TITLE, &line.ln) {
                 dest.title = s;
             } else if let Some(s) = self.get_tag_data(AUTHOR, &line.ln) {
@@ -473,11 +463,10 @@ impl SokNotesTags {
     // then refuses to read back. Nothing fails until a round trip.
     fn parse_tessellation_str(ln_pos: usize, value: &str) -> Result<Tessellation, IoReadError> {
         match value.trim().to_lowercase().as_str() {
-            "sokoban" => Ok(Tessellation::Sokoban),
             "hexoban" => Ok(Tessellation::Hexoban),
             "octoban" => Ok(Tessellation::Octoban),
             "trioban" => Ok(Tessellation::Trioban),
-            "" => Ok(Tessellation::Sokoban),
+            "sokoban" | "" => Ok(Tessellation::Sokoban),
             _ => Err(IoReadError::new_unknown_tessellation_error(ln_pos, value)),
         }
     }

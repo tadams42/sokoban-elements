@@ -237,9 +237,7 @@ mod tests {
         board: &str, steps: &str,
     ) -> Result<SavedGameConversionErrorKind, Box<dyn Error>> {
         match converted(board, steps, Tessellation::Sokoban)? {
-            Ok(converted) => {
-                Err(format!("expected a failure, converted to {:?}", converted).into())
-            }
+            Ok(converted) => Err(format!("expected a failure, converted to {converted:?}").into()),
             Err(err) => Ok(*err.kind()),
         }
     }

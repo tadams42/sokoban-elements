@@ -85,13 +85,11 @@ impl Point2D {
     pub fn origin() -> Self { Self { x: 0, y: 0 } }
 
     /// Returns `true` if `self` is on board, given the board size.
-    #[inline(always)]
     pub fn is_on_board(&self, size: Size2D) -> bool { self.x < size.width && self.y < size.height }
 
     /// Converts `Point2D` into 1D array position.
     ///
     /// 1D index can be used to reference board positions for 2D boards stored as 1D array of tiles.
-    #[inline(always)]
     pub fn idx(&self, size: Size2D) -> usize {
         // Chosen for convenience. In real world there are no such large Sokoban boards
         // that coordinates don't fit into `usize`.

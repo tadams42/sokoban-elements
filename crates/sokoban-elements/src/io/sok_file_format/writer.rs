@@ -86,9 +86,7 @@ impl SokWriter {
             return Ok(());
         }
 
-        if !is_blank(&saved_game.title) {
-            writeln!(dest, "{}", saved_game.title)?;
-        } else {
+        if is_blank(&saved_game.title) {
             // The title needs only these two counts, both of which are facts about the step
             // sequence - so no board is involved and nothing has to be replayed.
             let pushes_count = saved_game.pushes_count();
@@ -98,6 +96,8 @@ impl SokWriter {
                 saved_game.moves_count() + pushes_count,
                 pushes_count
             )?;
+        } else {
+            writeln!(dest, "{}", saved_game.title)?;
         }
 
         let steps_str = saved_game.printed_steps();
@@ -109,17 +109,17 @@ impl SokWriter {
                 .chars()
                 .chunks(usize::from(self.settings.wrap_savegame_lines_at))
                 .into_iter()
-                .map(|c| c.collect::<String>())
+                .map(std::iter::Iterator::collect::<String>)
                 .join("\n")
         };
 
-        writeln!(dest, "{}", moves)?;
+        writeln!(dest, "{moves}")?;
         writeln!(dest)?;
 
         let mut written = false;
 
         if let Some(s) = Self::construct_tagged(SOLVER, &saved_game.solved_by) {
-            writeln!(dest, "{}", s)?;
+            writeln!(dest, "{s}")?;
             written = true;
         }
 
@@ -154,10 +154,10 @@ impl SokWriter {
             return Ok(());
         }
 
-        if !is_blank(&puzzle.title) {
-            writeln!(dest, "{}", puzzle.title)?;
-        } else {
+        if is_blank(&puzzle.title) {
             writeln!(dest, "Level {}", puzzle_idx + 1)?;
+        } else {
+            writeln!(dest, "{}", puzzle.title)?;
         }
         writeln!(dest)?;
 
@@ -178,7 +178,7 @@ impl SokWriter {
                 && let Some(s) =
                     Self::construct_tagged(VARIANT, variant_name(puzzle.board.tessellation()))
             {
-                writeln!(dest, "{}", s)?;
+                writeln!(dest, "{s}")?;
                 written = true;
             }
 
@@ -186,17 +186,17 @@ impl SokWriter {
                 && !sokoban_plus.is_empty()
             {
                 if let Some(s) = Self::construct_tagged(BOXORDER, &sokoban_plus.boxorder()) {
-                    writeln!(dest, "{}", s)?;
+                    writeln!(dest, "{s}")?;
                 }
                 if let Some(s) = Self::construct_tagged(GOALORDER, &sokoban_plus.goalorder()) {
-                    writeln!(dest, "{}", s)?;
+                    writeln!(dest, "{s}")?;
                 }
                 written = true;
             }
 
             if write_author {
                 if let Some(s) = Self::construct_tagged(AUTHOR, &puzzle.author) {
-                    writeln!(dest, "{}", s)?;
+                    writeln!(dest, "{s}")?;
                 }
                 written = true;
             }
@@ -219,11 +219,7 @@ impl SokWriter {
     }
 
     fn construct_tagged(tag: &str, data: &str) -> Option<String> {
-        if !is_blank(tag) && !is_blank(data) {
-            Some(format!("{}: {}", tag.trim(), data.trim()))
-        } else {
-            None
-        }
+        (!is_blank(tag) && !is_blank(data)).then(|| format!("{}: {}", tag.trim(), data.trim()))
     }
 
     fn write_collection_header<W>(
@@ -237,18 +233,18 @@ impl SokWriter {
         }
 
         for line in SOK_HEADER.lines() {
-            writeln!(dest, "{}", line)?
+            writeln!(dest, "{line}")?;
         }
 
         let mut some_written = false;
 
         if let Some(s) = Self::construct_tagged(DATE_CREATED, &collection.created_at) {
-            writeln!(dest, "{}", s)?;
+            writeln!(dest, "{s}")?;
             some_written = true;
         }
 
         if let Some(s) = Self::construct_tagged(DATE_OF_LAST_CHANGE, &collection.updated_at) {
-            writeln!(dest, "{}", s)?;
+            writeln!(dest, "{s}")?;
             some_written = true;
         }
 
@@ -259,12 +255,12 @@ impl SokWriter {
         some_written = false;
 
         if let Some(s) = Self::construct_tagged(COLLECTION, &collection.title) {
-            writeln!(dest, "{}", s)?;
+            writeln!(dest, "{s}")?;
             some_written = true;
         }
 
         if let Some(s) = Self::construct_tagged(AUTHOR, &collection.author) {
-            writeln!(dest, "{}", s)?;
+            writeln!(dest, "{s}")?;
             some_written = true;
         }
 

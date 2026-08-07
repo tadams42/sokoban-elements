@@ -46,13 +46,13 @@ impl Direction {
         Direction::NorthWest,
     ];
 
-    #[allow(clippy::as_conversions)]
+    #[expect(clippy::as_conversions)]
     pub fn opposite(&self) -> Direction { OPPOSITES[usize::from(*self as u8)] }
 }
 
 impl Display for Direction {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Direction::{:?}", self)
+        write!(f, "Direction::{self:?}")
     }
 }
 
@@ -116,17 +116,17 @@ pub struct DirectionsSet(u8);
 impl DirectionsSet {
     pub fn is_empty(&self) -> bool { self.0 == EMPTY }
 
-    #[allow(clippy::as_conversions)]
+    #[expect(clippy::as_conversions)]
     pub fn contains(&self, direction: Direction) -> bool {
         self.0 & DIRECTIONS_FLAGS[usize::from(direction as u8)] != 0
     }
 
-    pub fn iter(&self) -> DirectionsSetIter { DirectionsSetIter::new(self) }
+    pub fn iter(&self) -> DirectionsSetIter { DirectionsSetIter::new(*self) }
 }
 
 impl Display for DirectionsSet {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{{{}}}", self.iter().map(|d| format!("{}", d)).join(", "))
+        write!(f, "{{{}}}", self.iter().map(|d| format!("{d}")).join(", "))
     }
 }
 
@@ -142,7 +142,7 @@ pub struct DirectionsSetIter {
 }
 
 impl DirectionsSetIter {
-    fn new(src: &DirectionsSet) -> DirectionsSetIter {
+    fn new(src: DirectionsSet) -> DirectionsSetIter {
         DirectionsSetIter {
             src:     src.0,
             current: 0,
@@ -169,14 +169,14 @@ impl IntoIterator for &DirectionsSet {
     type Item = Direction;
     type IntoIter = DirectionsSetIter;
 
-    fn into_iter(self) -> Self::IntoIter { DirectionsSetIter::new(self) }
+    fn into_iter(self) -> Self::IntoIter { DirectionsSetIter::new(*self) }
 }
 
 impl IntoIterator for DirectionsSet {
     type Item = Direction;
     type IntoIter = DirectionsSetIter;
 
-    fn into_iter(self) -> Self::IntoIter { DirectionsSetIter::new(&self) }
+    fn into_iter(self) -> Self::IntoIter { DirectionsSetIter::new(self) }
 }
 
 impl<const N: usize> From<&[Direction; N]> for DirectionsSet {
@@ -200,11 +200,11 @@ impl From<&mut [Direction]> for DirectionsSet {
 }
 
 impl FromIterator<Direction> for DirectionsSet {
-    #[allow(clippy::as_conversions)]
+    #[expect(clippy::as_conversions)]
     fn from_iter<I: IntoIterator<Item = Direction>>(iter: I) -> Self {
         let mut retv = EMPTY;
         for d in iter {
-            retv |= DIRECTIONS_FLAGS[usize::from(d as u8)]
+            retv |= DIRECTIONS_FLAGS[usize::from(d as u8)];
         }
         Self(retv)
     }

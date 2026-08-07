@@ -78,7 +78,7 @@ struct HexobanHelper {}
 
 impl HexobanHelper {
     pub fn normalize_width(lines: &mut ParsedBoard, fill_chr: TileKind) {
-        let max_width = lines.iter().map(|s| s.len()).max().unwrap_or(0);
+        let max_width = lines.iter().map(std::vec::Vec::len).max().unwrap_or(0);
         for line in lines {
             let len = line.len();
             if len < max_width {
@@ -88,7 +88,7 @@ impl HexobanHelper {
     }
 
     fn width_height(body: &ParsedBoard) -> (usize, usize) {
-        (if !body.is_empty() { body[0].len() } else { 0 }, body.len())
+        (if body.is_empty() { 0 } else { body[0].len() }, body.len())
     }
 
     pub fn convert_to_external(body: &ParsedBoard) -> ParsedBoard {
@@ -109,7 +109,7 @@ impl HexobanHelper {
                 line.push(*tile);
             }
 
-            retv.push(line)
+            retv.push(line);
         }
 
         Self::normalize_width(&mut retv, TileKind::Floor);
@@ -121,8 +121,8 @@ impl HexobanHelper {
         retv
     }
 
-    #[allow(clippy::needless_range_loop)]
-    pub fn convert_to_internal(parsed: ParsedBoard) -> Result<ParsedBoard, BoardSyntaxError> {
+    #[expect(clippy::needless_range_loop)]
+    pub fn convert_to_internal(parsed: &ParsedBoard) -> Result<ParsedBoard, BoardSyntaxError> {
         let mut parsed = parsed.clone();
 
         // Converts textual Hexoban into 2D array and validates textual layout
@@ -289,7 +289,7 @@ impl HexobanHelper {
     /// scheme2 boards depend on their content: `"#-#-"` derives parities from the tile in column
     /// 2 and parses, while `"#-"` finds nothing, falls back to scheme1, and is then rejected for
     /// holding a tile where scheme1 wants layout. See module docs.
-    #[allow(clippy::needless_range_loop)]
+    #[expect(clippy::needless_range_loop)]
     fn find_first_non_floor(body: &ParsedBoard) -> Option<usize> {
         assert_width_normalized(body);
 
@@ -329,7 +329,7 @@ impl HexobanHelper {
         }
     }
 
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+    #[expect(clippy::cast_possible_truncation, clippy::as_conversions)]
     fn analyze_cell_position(
         cell: TileKind, x: usize, y: usize, odd_row_x_parity: i8, even_row_x_parity: i8,
     ) -> (bool, bool) {
@@ -375,7 +375,7 @@ impl HexobanHelper {
         (layout_ok, should_copy_cell)
     }
 
-    #[allow(clippy::needless_range_loop)]
+    #[expect(clippy::needless_range_loop)]
     fn pre_process(body: &mut ParsedBoard) -> (usize, usize, i8, i8) {
         let (mut width, height) = Self::width_height(body);
 
@@ -391,7 +391,7 @@ impl HexobanHelper {
                     break;
                 }
                 has_non_floor_left_in_odd_row =
-                    has_non_floor_left_in_odd_row || ((i % 2 == 1) && !body[i][0].is_empty_floor())
+                    has_non_floor_left_in_odd_row || ((i % 2 == 1) && !body[i][0].is_empty_floor());
             }
 
             if has_non_floor_left_in_odd_row {
@@ -400,7 +400,7 @@ impl HexobanHelper {
             }
 
             // Calculate parities
-            #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+            #[expect(clippy::as_conversions, clippy::cast_possible_truncation)]
             if let Some(first_cell) = Self::find_first_non_floor(body) {
                 let x = index_x(first_cell, width);
                 let y = index_y(first_cell, width);
@@ -516,10 +516,14 @@ impl BoardParser for HexobanBoardParser {
         .trim_start_matches('\n')
         .trim_end()
         .split('\n')
-        .map(|s| s.to_string())
+        .map(str::to_owned)
         .collect();
 
-        let max_width = lines.iter().map(|s| s.len()).max().unwrap_or(0);
+        let max_width = lines
+            .iter()
+            .map(std::string::String::len)
+            .max()
+            .unwrap_or(0);
 
         let mut body: ParsedBoard = Vec::with_capacity(lines.len());
         for (row_idx, line) in lines.iter().enumerate() {
@@ -532,7 +536,7 @@ impl BoardParser for HexobanBoardParser {
 
         HexobanHelper::normalize_width(&mut body, TileKind::Floor);
 
-        HexobanHelper::convert_to_internal(body)
+        HexobanHelper::convert_to_internal(&body)
     }
 }
 
@@ -640,7 +644,7 @@ mod tests {
         use super::*;
 
         #[test]
-        fn it_errors_on_illegal_scheme() -> Result<(), BoardSyntaxError> {
+        fn it_errors_on_illegal_scheme() {
             let illegal_scheme1 = indoc! {"--#-##-#-----------
                                        -#-@-----#---------
                                        #-------#----------
@@ -672,8 +676,6 @@ mod tests {
                 err.kind(),
                 BoardSyntaxErrorKind::InvalidHexobanLayout { .. }
             ));
-
-            Ok(())
         }
 
         /// The eight `scheme<N>_type<T>` tests below are two boards, each written four ways. See
@@ -2090,7 +2092,7 @@ mod tests {
         }
 
         #[test]
-        fn hexoban_odd_top_removal_preserves_retained_adjacency() -> Result<(), BoardSyntaxError> {
+        fn hexoban_odd_top_removal_preserves_retained_adjacency() {
             let markers = [
                 TileKind::Wall,
                 TileKind::Pusher,
@@ -2112,8 +2114,6 @@ mod tests {
             assert_eq!(board[(0, 0)], TileKind::Floor);
             assert_eq!(board[(1, 0)], markers[0]);
             assert_eq!(board[(0, 1)], markers[3]);
-
-            Ok(())
         }
 
         #[test]

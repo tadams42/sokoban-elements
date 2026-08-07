@@ -13,10 +13,10 @@ pub enum Step {
 impl Step {
     pub fn direction(&self) -> Direction {
         match *self {
-            Step::Move(direction) => direction,
-            Step::PushOrPull(direction) => direction,
-            Step::PusherChange(direction) => direction,
-            Step::Jump(direction) => direction,
+            Step::Move(direction)
+            | Step::PushOrPull(direction)
+            | Step::PusherChange(direction)
+            | Step::Jump(direction) => direction,
         }
     }
 }

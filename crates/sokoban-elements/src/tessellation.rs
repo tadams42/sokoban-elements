@@ -160,7 +160,7 @@ impl Tessellation {
     }
 
     /// `true` if translation by `(dx, dy)` preserves the tiling.
-    pub(crate) fn is_rigid_translation(&self, dx: i64, dy: i64) -> bool {
+    pub(crate) fn is_rigid_translation(self, dx: i64, dy: i64) -> bool {
         match self {
             Tessellation::Sokoban => sokoban::is_rigid_translation(dx, dy),
             Tessellation::Hexoban => hexoban::is_rigid_translation(dx, dy),
@@ -170,7 +170,7 @@ impl Tessellation {
     }
 
     /// Result of applying `transform` to `(x, y)`.
-    pub(crate) fn transformed_raw(&self, transform: BoardTransform, x: i64, y: i64) -> (i64, i64) {
+    pub(crate) fn transformed_raw(self, transform: BoardTransform, x: i64, y: i64) -> (i64, i64) {
         match self {
             Tessellation::Sokoban => sokoban::transformed_raw(transform, x, y),
             Tessellation::Hexoban => hexoban::transformed_raw(transform, x, y),
@@ -241,15 +241,13 @@ impl Tessellation {
     pub fn neighbor_directions(
         &self, x: usize, y: usize, width: usize, height: usize,
     ) -> Option<DirectionsSet> {
-        if x < width && y < height {
-            Some(DirectionsSet::from_iter(
+        (x < width && y < height).then(|| {
+            DirectionsSet::from_iter(
                 self.known_directions()
                     .iter()
                     .filter_map(|d| self.neighbor(x, y, *d, width, height).map(|_| *d)),
-            ))
-        } else {
-            None
-        }
+            )
+        })
     }
 }
 
@@ -306,21 +304,14 @@ mod tests {
                 assert_eq!(
                     tessellation.tile_shape_from_pos(x, y),
                     tile_shape,
-                    "{:?} tile shape at ({}, {})",
-                    tessellation,
-                    x,
-                    y
+                    "{tessellation:?} tile shape at ({x}, {y})"
                 );
 
                 for (direction, expected) in Direction::ALL.into_iter().zip(neighbors) {
                     assert_eq!(
                         tessellation.neighbor(x, y, direction, WIDTH, HEIGHT),
                         expected,
-                        "{:?} neighbor of ({}, {}) to {}",
-                        tessellation,
-                        x,
-                        y,
-                        direction
+                        "{tessellation:?} neighbor of ({x}, {y}) to {direction}"
                     );
                 }
             }
@@ -377,10 +368,7 @@ mod tests {
                 assert_eq!(
                     tessellation.neighbor_directions(x, y, WIDTH, HEIGHT),
                     Some(expected),
-                    "{:?} neighbor directions at ({}, {})",
-                    tessellation,
-                    x,
-                    y
+                    "{tessellation:?} neighbor directions at ({x}, {y})"
                 );
             }
         }
@@ -445,31 +433,23 @@ mod tests {
             assert_eq!(
                 tessellation.known_directions(),
                 module.known_directions,
-                "{:?}",
-                tessellation
+                "{tessellation:?}"
             );
-            assert_eq!(tessellation.tile_shapes(), module.tile_shapes, "{:?}", tessellation);
+            assert_eq!(tessellation.tile_shapes(), module.tile_shapes, "{tessellation:?}");
 
             for y in 0..HEIGHT {
                 for x in 0..WIDTH {
                     assert_eq!(
                         tessellation.tile_shape_from_pos(x, y),
                         (module.tile_shape_from_pos)(x, y),
-                        "{:?} tile shape at ({}, {})",
-                        tessellation,
-                        x,
-                        y
+                        "{tessellation:?} tile shape at ({x}, {y})"
                     );
 
                     for direction in Direction::ALL {
                         assert_eq!(
                             tessellation.neighbor(x, y, direction, WIDTH, HEIGHT),
                             (module.neighbor_checked)(x, y, direction, WIDTH, HEIGHT).ok(),
-                            "{:?} neighbor of ({}, {}) to {}",
-                            tessellation,
-                            x,
-                            y,
-                            direction
+                            "{tessellation:?} neighbor of ({x}, {y}) to {direction}"
                         );
                     }
                 }
@@ -512,13 +492,8 @@ mod tests {
                                 HEIGHT
                             ),
                             Some((x, y)),
-                            "{:?}: ({}, {}) to {} lands on ({}, {}), which does not step back to it",
-                            tessellation,
-                            x,
-                            y,
-                            direction,
-                            neighbor_x,
-                            neighbor_y
+                            "{tessellation:?}: ({x}, {y}) to {direction} lands on \
+                            ({neighbor_x}, {neighbor_y}), which does not step back to it"
                         );
                     }
                 }

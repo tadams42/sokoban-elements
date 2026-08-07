@@ -167,10 +167,10 @@ impl CollectionData {
             puzzles:    Vec::new(),
         };
 
-        for puzzle_data in self.puzzles.iter_mut() {
+        for puzzle_data in &mut self.puzzles {
             let mut puzzle =
                 puzzle_data.create_puzzle(legacy_sokoban_plus, puzzle_data.tessellation)?;
-            for saved_game_data in puzzle_data.saved_games.iter_mut() {
+            for saved_game_data in &mut puzzle_data.saved_games {
                 let saved_game = saved_game_data.create_saved_game(puzzle_data.tessellation)?;
                 puzzle.saved_games.push(saved_game);
             }

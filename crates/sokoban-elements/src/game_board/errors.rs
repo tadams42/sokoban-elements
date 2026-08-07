@@ -82,19 +82,18 @@ impl Display for BoardSyntaxError {
             BoardSyntaxErrorKind::IllegalCharacter { input: value, x, y } => {
                 write!(
                     f,
-                    "parsing game board encountered invalid character '{}' in row {} at col {}",
-                    value, y, x
+                    "parsing game board encountered invalid character '{value}' in \
+                    row {y} at col {x}"
                 )
             }
 
             BoardSyntaxErrorKind::InvalidHexobanLayout { x, y } => {
                 write!(
                     f,
-                    "invalid Hexoban textual board layout. Character at ({}, {}) is not \
+                    "invalid Hexoban textual board layout. Character at ({x}, {y}) is not \
                     consistent with the rest of the board. Hexoban boards represent each tile \
                     with two characters, either space+tile or tile+space. This encoding scheme \
-                    must be used for the whole board consistently.",
-                    x, y
+                    must be used for the whole board consistently."
                 )
             }
 
@@ -105,8 +104,8 @@ impl Display for BoardSyntaxError {
             } => {
                 write!(
                     f,
-                    "length of input 1D sequence of tiles ({}) doesn't match declared 2D board W x H ({} x {})",
-                    input, declared_width, declared_height
+                    "length of input 1D sequence of tiles ({input}) doesn't match declared 2D \
+                    board W x H ({declared_width} x {declared_height})"
                 )
             }
 

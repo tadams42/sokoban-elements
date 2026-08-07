@@ -88,24 +88,21 @@ impl Display for SavedGameConversionError {
             SavedGameConversionErrorKind::MultiplePushers { pushers_count } => {
                 write!(
                     f,
-                    "converting a reverse game is implemented for boards with a single pusher, this one has {}",
-                    pushers_count
+                    "converting a reverse game is implemented for boards with a single pusher, this one has {pushers_count}"
                 )
             }
 
             SavedGameConversionErrorKind::JumpInsideSolution { position } => {
                 write!(
                     f,
-                    "jump at step {} comes after the first pull, and has no forward counterpart",
-                    position
+                    "jump at step {position} comes after the first pull, and has no forward counterpart"
                 )
             }
 
             SavedGameConversionErrorKind::PusherCannotReach { from, to } => {
                 write!(
                     f,
-                    "pusher standing on {} cannot walk to {}, where the converted game has to start",
-                    from, to
+                    "pusher standing on {from} cannot walk to {to}, where the converted game has to start"
                 )
             }
 

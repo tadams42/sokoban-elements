@@ -255,6 +255,7 @@ impl SokobanPlus {
         Self::parsed_impl(boxorder, goalorder, false)
     }
 
+    #[expect(clippy::map_err_ignore)]
     fn parsed_impl(
         boxorder: &str, goalorder: &str, treat_99_as_plus_id: bool,
     ) -> Result<Self, SokobanPlusSyntaxError> {
@@ -482,11 +483,8 @@ impl SokobanPlus {
     fn parse_ids(
         data: &str, kind: SokobanPlusInputKind, treat_99_as_plus_id: bool,
     ) -> Result<Vec<Option<PlusID>>, SokobanPlusSyntaxError> {
-        let re = match Regex::new(r"[ \t,:;]+") {
-            Ok(r) => r,
-            Err(_) => {
-                unreachable!("internal bug, failed to create Regex instance from valid regex")
-            }
+        let Ok(re) = Regex::new(r"[ \t,:;]+") else {
+            unreachable!("internal bug, failed to create Regex instance from valid regex")
         };
 
         let mut retv: Vec<Option<PlusID>> = Vec::default();

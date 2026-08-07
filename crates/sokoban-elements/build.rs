@@ -36,7 +36,7 @@ fn main() {
     }
 }
 
-/// `(crate root, directory that doc images are copied into)`
+/// `(crate root, directory that doc images are copied into)`.
 ///
 /// Images end up in `<target>/doc/static.files/<crate name>/`, which is what the `../static.files/`
 /// links in doc comments resolve to. rustdoc writes its own assets into `static.files/` but doesn't
@@ -69,9 +69,8 @@ fn root_dirs() -> (PathBuf, PathBuf) {
 fn cargo_target_dir() -> PathBuf {
     let out_dir: PathBuf = env::var("OUT_DIR").unwrap().into();
 
-    out_dir
-        .ancestors()
-        .nth(4)
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| panic!("can't derive target dir from OUT_DIR=\"{}\"", out_dir.display()))
+    out_dir.ancestors().nth(4).map_or_else(
+        || panic!("can't derive target dir from OUT_DIR=\"{}\"", out_dir.display()),
+        Path::to_path_buf,
+    )
 }

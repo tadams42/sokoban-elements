@@ -23,18 +23,10 @@ pub(super) fn direction_to_char(direction: Direction, is_box_pushed: bool) -> Op
 
 pub(super) fn char_to_direction(move_char: char) -> Option<Direction> {
     match move_char {
-        Parser::UPPER_L => Some(Direction::Left),
-        Parser::LOWER_L => Some(Direction::Left),
-
-        Parser::UPPER_U => Some(Direction::Up),
-        Parser::LOWER_U => Some(Direction::Up),
-
-        Parser::UPPER_R => Some(Direction::Right),
-        Parser::LOWER_R => Some(Direction::Right),
-
-        Parser::UPPER_D => Some(Direction::Down),
-        Parser::LOWER_D => Some(Direction::Down),
-
+        Parser::UPPER_L | Parser::LOWER_L => Some(Direction::Left),
+        Parser::UPPER_U | Parser::LOWER_U => Some(Direction::Up),
+        Parser::UPPER_R | Parser::LOWER_R => Some(Direction::Right),
+        Parser::UPPER_D | Parser::LOWER_D => Some(Direction::Down),
         _ => None,
     }
 }

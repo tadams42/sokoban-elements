@@ -55,7 +55,7 @@ mod tests {
         if let Some(sp) = &puzzle.sokoban_plus {
             assert_eq!(sp.boxorder(), "1 2 3 4 5 6");
             assert_eq!(sp.goalorder(), "6 5 4 3 2 1");
-        };
+        }
 
         let board = indoc! {"    #####
                                  #   #

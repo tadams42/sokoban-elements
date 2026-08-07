@@ -29,24 +29,12 @@ pub(super) fn direction_to_char(direction: Direction, is_box_pushed: bool) -> Op
 
 pub(super) fn char_to_direction(move_char: char) -> Option<Direction> {
     match move_char {
-        Parser::UPPER_L => Some(Direction::Left),
-        Parser::LOWER_L => Some(Direction::Left),
-
-        Parser::UPPER_R => Some(Direction::Right),
-        Parser::LOWER_R => Some(Direction::Right),
-
-        Parser::UPPER_U => Some(Direction::NorthWest),
-        Parser::LOWER_U => Some(Direction::NorthWest),
-
-        Parser::UPPER_D => Some(Direction::SouthEast),
-        Parser::LOWER_D => Some(Direction::SouthEast),
-
-        Parser::UPPER_N => Some(Direction::NorthEast),
-        Parser::LOWER_N => Some(Direction::NorthEast),
-
-        Parser::UPPER_S => Some(Direction::SouthWest),
-        Parser::LOWER_S => Some(Direction::SouthWest),
-
+        Parser::UPPER_L | Parser::LOWER_L => Some(Direction::Left),
+        Parser::UPPER_R | Parser::LOWER_R => Some(Direction::Right),
+        Parser::UPPER_U | Parser::LOWER_U => Some(Direction::NorthWest),
+        Parser::UPPER_D | Parser::LOWER_D => Some(Direction::SouthEast),
+        Parser::UPPER_N | Parser::LOWER_N => Some(Direction::NorthEast),
+        Parser::UPPER_S | Parser::LOWER_S => Some(Direction::SouthWest),
         _ => None,
     }
 }

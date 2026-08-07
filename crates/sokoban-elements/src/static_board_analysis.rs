@@ -354,7 +354,7 @@ impl StaticBoardAnalysis {
     pub fn corners(&self) -> BoardArea {
         let mut retv = BoardArea::new(self.size);
 
-        for pos in self.playable_area().iter() {
+        for pos in self.playable_area() {
             if !self.walls_positions.contains(pos) && self.is_corner(pos) {
                 retv.add_point(pos);
             }
@@ -519,7 +519,7 @@ impl StaticBoardAnalysis {
             }
         }
 
-        for pos in retv.iter() {
+        for pos in &retv {
             playable_area.add_point(pos);
         }
 
@@ -543,7 +543,7 @@ impl StaticBoardAnalysis {
     ) -> BoardArea {
         let mut retv = BoardArea::new(self.size);
 
-        for pos in to_check.iter() {
+        for pos in to_check {
             if pos
                 .neighbors(self.tessellation, self.size)
                 .map_or(0, |nps| nps.filter(|(_d, p)| found_so_far.contains(*p)).count())
@@ -580,7 +580,7 @@ impl StaticBoardAnalysis {
         // area and if between those 2 walls there is no  wall, then this corner should also be
         // marked as belonging to significant walls
 
-        for pos in to_check.iter() {
+        for pos in to_check {
             let l = pos.neighbor(self.tessellation, Direction::Left, self.size);
             let u = pos.neighbor(self.tessellation, Direction::Up, self.size);
             let r = pos.neighbor(self.tessellation, Direction::Right, self.size);

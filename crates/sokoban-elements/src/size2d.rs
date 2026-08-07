@@ -13,7 +13,6 @@ impl Size2D {
     pub fn new(width: usize, height: usize) -> Self { Self { width, height } }
 
     /// Returns the total number of cells in the board.
-    #[inline(always)]
     pub fn size(&self) -> usize {
         // Having this method return `usize` instead of Option<usize> is deliberate
         // choice of convenience. This is meant to measure sizes of Sokoban boards and,

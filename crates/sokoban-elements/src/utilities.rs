@@ -1,5 +1,5 @@
 /// `true` if the line is empty or contains only whitespace characters.
-pub(crate) fn is_blank(line: &str) -> bool { line.chars().all(|c| c.is_whitespace()) }
+pub(crate) fn is_blank(line: &str) -> bool { line.chars().all(char::is_whitespace) }
 
 /// x coordinate of a 1D index in a 2D array with the given width.
 #[inline(always)]
