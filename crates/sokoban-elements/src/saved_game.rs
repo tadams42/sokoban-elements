@@ -228,8 +228,8 @@ impl SavedGame {
     /// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     /// ```
     ///
-    /// - [Moves grammar](../static.files/sokoban-elements/img/saved_game_text_grammar.svg)
-    /// - [RLE grammar](../static.files/sokoban-elements/img/rle_grammar.svg)
+    /// - [Moves grammar](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/saved_game_text_grammar.svg)
+    /// - [RLE grammar](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/rle_grammar.svg)
     pub fn parsed(data: &str, tessellation: Tessellation) -> Result<Self, SavedGameSyntaxError> {
         let (steps, is_reverse, current_idx) = Parser::parse(data, tessellation)?;
 

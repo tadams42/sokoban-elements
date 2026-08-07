@@ -31,7 +31,7 @@ pub enum Tessellation {
     ///
     /// Example board
     ///
-    /// ![Classic sokoban board](../static.files/sokoban-elements/img/classic_sokoban_board.png)
+    /// ![Classic sokoban board](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/classic_sokoban_board.png)
     #[default]
     Sokoban,
 
@@ -39,7 +39,7 @@ pub enum Tessellation {
     ///
     /// Game board is grid of vertical, equilateral hexagons with following coordinate system:
     ///
-    /// ![Hexoban coordinates](../static.files/sokoban-elements/img/hexoban_coordinates.png)
+    /// ![Hexoban coordinates](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/hexoban_coordinates.png)
     ///
     /// Textual representation uses two characters for each hexagon. This allows different encoding
     /// schemes.
@@ -48,8 +48,8 @@ pub enum Tessellation {
     /// | -------------------- | -------------------- |
     /// | ![][hexoban_scheme1] | ![][hexoban_scheme2] |
     ///
-    /// [hexoban_scheme1]: ../static.files/sokoban-elements/img/hexoban_scheme1.png
-    /// [hexoban_scheme2]: ../static.files/sokoban-elements/img/hexoban_scheme2.png
+    /// [hexoban_scheme1]: https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/hexoban_scheme1.png
+    /// [hexoban_scheme2]: https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/hexoban_scheme2.png
     ///
     /// As long as encoding of single board is consistent, all methods handle any scheme
     /// transparently - parsing of board strings 'Just Works ™'.
@@ -67,7 +67,7 @@ pub enum Tessellation {
     ///
     /// Example board
     ///
-    /// ![Hexoban puzzle](../static.files/sokoban-elements/img/hexoban_example_board.png)
+    /// ![Hexoban puzzle](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/hexoban_example_board.png)
     Hexoban,
 
     /// Trioban game variant.
@@ -76,7 +76,7 @@ pub enum Tessellation {
     ///
     /// Depending on pusher position, not all move directions are allowed on all board positions:
     ///
-    /// ![Trioban movement](../static.files/sokoban-elements/img/trioban_am.png)
+    /// ![Trioban movement](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/trioban_am.png)
     ///
     /// [`Direction`](crate::Direction) <-> character mapping:
     ///
@@ -91,7 +91,7 @@ pub enum Tessellation {
     ///
     /// Example board
     ///
-    /// ![Trioban puzzle](../static.files/sokoban-elements/img/trioban_example_board.png)
+    /// ![Trioban puzzle](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/trioban_example_board.png)
     Trioban,
 
     /// Octoban game variant.
@@ -99,7 +99,7 @@ pub enum Tessellation {
     /// Game board is grid of alternating squares and octagons with origin of coordinate system
     /// being octagon.
     ///
-    /// ![Octoban coordinates](../static.files/sokoban-elements/img/octoban_coordinates.png)
+    /// ![Octoban coordinates](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/octoban_coordinates.png)
     ///
     /// This game variant allows usage of all 8 directions of movement from
     /// [`Direction`](crate::Direction). Depending on current pusher position, some of these
@@ -121,7 +121,7 @@ pub enum Tessellation {
     ///
     /// Example board
     ///
-    /// ![Octoban puzzle](../static.files/sokoban-elements/img/octoban_example_board.png)
+    /// ![Octoban puzzle](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/octoban_example_board.png)
     Octoban,
 }
 

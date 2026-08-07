@@ -65,6 +65,56 @@ above that heading, check that this prints nothing:
 diff <(sed '/^## Examples/q' README.md) <(sed '/^## Examples/q' crates/sokoban-elements/src/lib.rs.md)
 ```
 
+## Doc images
+
+Doc comments link images by absolute URL to `doc/img/` on `main`:
+
+```text
+https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/<name>
+```
+
+This is the only mechanism docs.rs supports. Shipping images inside the crate does not work: docs.rs
+rewrites rustdoc's own assets to a global `/-/rustdoc.static/` path and does not serve a crate's
+`static.files/` directory at all, so relative links to bundled images 404 once published, however
+correct they look locally.
+
+Images are committed at full size and served as-is - there is no derived or resized copy, and no
+build step. `doc/img/**` is `exclude`d from the published crate, since nothing reads it from there;
+that is what keeps the package at 244KiB rather than 6.4MiB.
+
+**Never rename or delete a file in `doc/img/`.** Those names are live URLs in the documentation of
+every published version. Replacing a file's contents is fine, and is the point of linking `main`:
+
+### Changing an existing image
+
+1. Replace the file in `doc/img/`, keeping the **same filename**.
+2. Commit and push:
+
+   ```sh
+   git add crates/sokoban-elements/doc/img
+   git commit -m "docs: updated <name> diagram"
+   git push origin main
+   ```
+
+That is the whole procedure. No release is needed - docs.rs pages fetch images when a reader opens
+them, so every published version picks up the new file, including versions already built. A rename
+or a delete breaks published pages silently instead: nothing builds, nothing fails, the image is
+simply gone.
+
+### Adding a new image
+
+Add the file to `doc/img/` and link it from a doc comment with the URL form above. Then push, and
+only then sweep the URLs - they point at `main`, so a new one 404s until it is pushed:
+
+```sh
+grep -rhoE 'https://raw\.githubusercontent\.com/[^ )"]+' crates/ --include='*.rs' | sort -u \
+  | xargs -I{} sh -c 'printf "%s %s\n" "$(curl -sS -o /dev/null -w "%{http_code}" "{}")" "{}"' \
+  | grep -v '^200 ' || echo "all image URLs OK"
+```
+
+`cargo doc` will not catch a broken image URL - rustdoc validates intra-doc links, not images - so
+this sweep is the check.
+
 ## Releasing
 
 Only `sokoban-elements` is published; `manyban-engine` is `publish = false` and stays unpublished.

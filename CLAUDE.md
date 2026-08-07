@@ -521,19 +521,50 @@ comment block above the `mod` list in `src/lib.rs`, with the placement half in `
 Board text is full of `#`, and edition 2024 reserves `"#` inside raw strings — JSON fixtures
 containing boards need `r##"..."##`, not `r#"..."#`.
 
-## Doc assets via build.rs
+## Doc images are hosted, not shipped
 
-`build.rs` copies `doc/img` and `doc/puzzles` into `<target>/doc/static.files/sokoban-elements/`, so doc
-comments can link them as `../static.files/sokoban-elements/img/foo.png`. The directory is the package
-name **verbatim, with the hyphen** — `sokoban_elements` (underscore) 404s. Every such link in `src/`
-currently uses the hyphen and resolves to a real file under `doc/img` (29 links over 28 distinct
-files — `rle_grammar.svg` is linked twice — spread across `tessellation.rs`,
-`static_board_analysis.rs`, `game_board.rs`, `saved_game.rs` and `piece.rs`). `doc/puzzles` holds
-real `.sok` files; nothing in `src/` currently reads them.
+Doc comments link images by absolute URL:
 
-Neither `README.md` nor `src/lib.rs.md` references an image, so this applies only to `///` comments.
-Note `RUSTDOCFLAGS="-D warnings" cargo doc` does **not** catch a broken asset link — rustdoc checks
-intra-doc links, not image paths — so check new links by opening the page.
+```text
+https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/foo.png
+```
+
+29 such links over 28 distinct files (`rle_grammar.svg` is linked twice), in `tessellation.rs`,
+`static_board_analysis.rs`, `game_board.rs`, `saved_game.rs` and `piece/piece_id.rs`. Neither
+`README.md` nor `src/lib.rs.md` references an image, so this is a `///` comment concern only.
+
+**This is the only mechanism docs.rs supports, and the obvious alternative provably does not work.**
+Until v0.2.0 a `build.rs` copied `doc/img` into `<target>/doc/static.files/sokoban-elements/` and the
+links were relative `../static.files/…` paths. That works locally and was verified locally — and
+every image still 404'd on docs.rs, because docs.rs rewrites rustdoc's own assets to a global
+`/-/rustdoc.static/` path and does not serve a crate's `static.files/` directory at all. The images
+were in the `.crate` and rustdoc did emit them; nothing was missing. Do not reintroduce that
+approach, and do not "fix" it by adjusting the relative path — the directory is not served. The
+`build.rs` and its `fs_extra` build-dependency are gone; it also copied `doc/puzzles`, which nothing
+in `src/` ever read.
+
+Images are committed at full size in `doc/img` and served as-is. **There is deliberately no derived,
+resized or recompressed copy.** Both a quantized-palette and a JPEG pipeline were built and thrown
+away: they existed to fit the crates.io 10MiB limit, and that constraint disappeared the moment
+`doc/img/**` was `exclude`d from the package (6.4MiB → 244KiB). What remained was a lossy re-encode
+and a build step to save roughly a third of a megabyte on the heaviest page, plus a second copy of
+every image in git history forever. Not worth it — if image weight ever becomes a real problem,
+shrink the originals rather than reintroducing a derived tree.
+
+**Filenames in `doc/img/` are a public URL surface.** The links point at `main`, deliberately: a
+wrong diagram can then be corrected for every published version by pushing a new file, with no
+release. The cost is that renaming or deleting one breaks every already-published docs.rs page,
+silently — no build fails and no test fails. Replace contents freely; never rename or delete.
+
+`RUSTDOCFLAGS="-D warnings" cargo doc` does **not** validate an image URL any more than it validated
+the old asset path — rustdoc checks intra-doc links only. After adding or renaming a link, sweep the
+URLs, and note they resolve only once the image is **pushed**, since they point at `main`:
+
+```sh
+grep -rhoE 'https://raw\.githubusercontent\.com/[^ )"]+' crates/ --include='*.rs' | sort -u \
+  | xargs -I{} sh -c 'printf "%s %s\n" "$(curl -sS -o /dev/null -w "%{http_code}" "{}")" "{}"' \
+  | grep -v '^200 ' || echo "all image URLs OK"
+```
 
 ## Ignored directories
 

@@ -337,7 +337,7 @@ impl GameBoard {
     /// ::   omitted.                                             ::
     /// ```
     ///
-    /// - [RLE grammar](../static.files/sokoban-elements/img/rle_grammar.svg)
+    /// - [RLE grammar](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/rle_grammar.svg)
     pub fn parsed(
         printed_board: &str, tessellation: Tessellation,
     ) -> Result<Self, BoardSyntaxError> {
@@ -1063,11 +1063,11 @@ impl GameBoard {
     ///
     /// A board with no [`Pusher`] has no play area to normalize around, and is left untouched.
     ///
-    /// ![](../static.files/sokoban-elements/img/playable_area2.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/playable_area2.png)
     ///
     /// becomes
     ///
-    /// ![](../static.files/sokoban-elements/img/normalized_board.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/normalized_board.png)
     ///
     /// # Todo
     ///
