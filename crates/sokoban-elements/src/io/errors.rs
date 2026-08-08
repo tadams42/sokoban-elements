@@ -1,7 +1,6 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 
-use crate::rle::RleSyntaxError;
 use crate::utilities::is_blank;
 use crate::{BoardSyntaxError, SavedGameSyntaxError, SokobanPlusSyntaxError, Tessellation};
 
@@ -187,7 +186,6 @@ impl From<std::io::Error> for IoReadError {
 /// Variants of [`IoWriteError`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum IoWriteErrorKind {
-    RleEncodingFailed,
     IoError,
     VariantNotAllowedByFileFormat { variant: Tessellation },
     InvalidFileExtension { ext: String },
@@ -210,14 +208,6 @@ impl IoWriteError {
     pub(in crate::io) fn new_io_error(source: std::io::Error, puzzle_idx: usize) -> Self {
         Self(Box::new(IoWriteErrorPayload {
             kind: IoWriteErrorKind::IoError,
-            puzzle_idx,
-            source: Some(Box::new(source)),
-        }))
-    }
-
-    pub(in crate::io) fn new_rle_encoding_error(source: RleSyntaxError, puzzle_idx: usize) -> Self {
-        Self(Box::new(IoWriteErrorPayload {
-            kind: IoWriteErrorKind::RleEncodingFailed,
             puzzle_idx,
             source: Some(Box::new(source)),
         }))
@@ -247,10 +237,6 @@ impl Display for IoWriteError {
         match &self.0.kind {
             IoWriteErrorKind::IoError => {
                 write!(f, "I/O error while writing Sokoban data")
-            }
-
-            IoWriteErrorKind::RleEncodingFailed => {
-                write!(f, "failed to RLE encode Sokoban data before writing it")
             }
 
             IoWriteErrorKind::VariantNotAllowedByFileFormat { variant } => {

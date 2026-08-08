@@ -159,6 +159,13 @@ is the normal way to unblock engine work — the edge that does not exist is the
 Run-length encoding (`Rle`) is a preprocessing step shared by board and saved-game parsing. Both RLE
 and saved-game syntax are PEG grammars parsed with `peginator`.
 
+**`Rle` decodes only, on purpose.** RLE output was a SokobanYASC authoring feature; `Rle::encode()`
+and `WriterSettings::rle_encode` were removed, and the emitted `SOK_HEADER` no longer advertises RLE.
+Nothing signals a regression here — an encoder can be re-added and every test still passes — so the
+rule is: this crate reads RLE and never writes it. Reader-side docs on `GameBoard::parsed()` and
+`SavedGame::parsed()` still document RLE as accepted input, which is why `doc/img/rle_grammar.svg`
+is still linked.
+
 `src/rle/grammar.rs` and `src/saved_game/grammar.rs` are **generated — never edit them by hand**.
 Edit the corresponding `grammar.peg` and regenerate; the exact commands (including the railroad-
 diagram SVG for the docs) are recorded at the top of `src/rle/parser.rs` and
@@ -417,10 +424,14 @@ never reformats a string literal's contents.
 
 ### Public API stability
 
-No version of this crate has ever been published, so there are no downstream users and no
-compatibility surface to protect. Breaking a public API needs no deprecation period, no migration
-shim and no `#[deprecated]` ceremony — rename it, change its signature, or delete it. Mark the
-commit subject (`feat!:`/`refactor!:`) and move on.
+`sokoban-elements` **is published on crates.io** — `v0.2.0` and `v0.2.1` are live, and their
+docs.rs pages are public. It is nonetheless pre-1.0 and has no known downstream users, so breaking a
+public API needs no deprecation period, no migration shim and no `#[deprecated]` ceremony — rename
+it, change its signature, or delete it. Mark the commit subject (`feat!:`/`refactor!:`) and move on.
+
+The one thing being published does change: under cargo's semver rules a `0.x` **minor** bump is the
+breaking one, so a release carrying a `!` commit goes `0.2.x → 0.3.0`, never `0.2.x → 0.2.(x+1)`.
+`manyban-engine` is `publish = false` but shares the version, so it moves in lockstep regardless.
 
 ### Git
 

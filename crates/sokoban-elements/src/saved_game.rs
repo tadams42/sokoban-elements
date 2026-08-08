@@ -205,25 +205,26 @@ impl SavedGame {
     /// ::   non-digit character. Spaces between moves are        ::
     /// ::   allowed.                                             ::
     /// ::                                                        ::
-    /// ::   Jumps and pulls: Only in reverse mode saved games    ::
-    /// ::   and solutions.                                       ::
+    /// ::   Jumps and pulls appear only in reverse mode saved    ::
+    /// ::   games and solutions. Jumps are used to move the      ::
+    /// ::   pusher to the desired location before the reverse    ::
+    /// ::   mode game begins.                                    ::
     /// ::                                                        ::
-    /// ::   Reverse mode saved games and solutions must begin    ::
-    /// ::   with a jump, even if it is empty. An example:        ::
-    /// ::   "[]U[rr]d".                                          ::
+    /// ::   Reverse mode saved games and solutions must start    ::
+    /// ::   with a jump, even if it is empty, e.g., "[]Urrd".    ::
     /// ::                                                        ::
-    /// ::   Pusher changes: Only in puzzles with multiple        ::
-    /// ::   pushers, e.g., Multiban. Moves inside the braces     ::
-    /// ::   depict the relative movement to get from the         ::
-    /// ::   currently active pusher to the next active pusher.   ::
-    /// ::   At game start, a "{...}" sequence activates the      ::
-    /// ::   pusher relative to the top-left pusher. An example:  ::
-    /// ::   "{rddd}Urr{uul}uLU". If the top-left pusher is the   ::
-    /// ::   first active pusher, then the empty "{}" can be      ::
-    /// ::   omitted.                                             ::
+    /// ::   Pusher changes apply only to puzzles with multiple   ::
+    /// ::   pushers, such as Multiban. Moves inside the braces   ::
+    /// ::   indicate the relative movement needed to switch from ::
+    /// ::   the currently active pusher to the next active       ::
+    /// ::   pusher. At the start of a game, a "{...}" sequence   ::
+    /// ::   activates the pusher relative to the top-left        ::
+    /// ::   pusher. For example: "{rddd}Urr{uul}uLU". If the     ::
+    /// ::   top-left pusher is the first active pusher, the      ::
+    /// ::   empty "{}" can be omitted.                           ::
     /// ::                                                        ::
-    /// ::   The current position is optional and defaults to the ::
-    /// ::   position after the last move.                        ::
+    /// ::   The current position marker is optional and defaults ::
+    /// ::   to the position after the last move.                 ::
     /// ::                                                        ::
     /// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     /// ```

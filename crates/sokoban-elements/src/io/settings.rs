@@ -20,10 +20,6 @@ pub struct WriterSettings {
     /// behave as if this option was `true`.
     pub print_visible_floor: bool,
 
-    /// Some file formats support RLE compressed game boards and saved games. Where applicable, use
-    /// `true` to produce this kind of output.
-    pub rle_encode: bool,
-
     pub wrap_savegame_lines_at: u8,
 }
 
@@ -32,7 +28,6 @@ impl Default for WriterSettings {
         Self {
             file_format:            FileFormat::SokobanYASC,
             print_visible_floor:    false,
-            rle_encode:             false,
             wrap_savegame_lines_at: 70,
         }
     }

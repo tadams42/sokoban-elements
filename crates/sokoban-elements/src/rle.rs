@@ -10,7 +10,9 @@ use std::fmt::{Display, Formatter};
 
 use parser::Parser;
 
-/// String run-length encoding and decoding specialized for game boards and saved games.
+/// String run-length decoding specialized for game boards and saved games.
+///
+/// Decoding only: this crate reads run-length encoded data but never writes it.
 ///
 /// ```sok_file_format
 /// ::   Boards may be run-length encoded (RLE), e.g.,        ::
@@ -55,67 +57,11 @@ impl Rle {
     pub fn decode(input: &str, drop_spaces: bool) -> Result<String, RleSyntaxError> {
         Parser::parse(input, drop_spaces)
     }
-
-    /// Simple run-length encoding for game board strings and save game strings
-    ///
-    /// # Arguments
-    ///
-    /// - `input`
-    ///   - can't contain digits
-    ///   - whitespace is not skipped, it is treated as any other character
-    pub fn encode(input: &str) -> Result<String, RleSyntaxError> {
-        if input.chars().any(|chr| chr.is_ascii_digit()) {
-            return Err(RleSyntaxError(RleSyntaxErrorKind::DigitsInEncoderInput));
-        }
-
-        // C/P from https://rosettacode.org/wiki/Run-length_encoding#Rust :-)
-        Ok(input
-            .chars()
-            .map(|c| if c == '\n' { Self::EOL } else { c })
-            // wrap all values in Option::Some
-            .map(Some)
-            // add an Option::None onto the iterator to clean the pipeline at the end
-            .chain(std::iter::once(None))
-            .scan((0_usize, '\0'), |(n, c), elem| {
-                match elem {
-                    Some(elem) if *n == 0 || *c == elem => {
-                        // the run continues or starts here
-                        *n += 1;
-                        *c = elem;
-                        // this will not have an effect on the final string because it is empty
-                        Some(String::new())
-                    }
-                    Some(elem) => {
-                        // the run ends here
-                        let run = if *n > 1 {
-                            format!("{n}{c}")
-                        } else {
-                            format!("{c}")
-                        };
-
-                        *n = 1;
-                        *c = elem;
-                        Some(run)
-                    }
-                    None => {
-                        // the string ends here
-                        Some(if *n > 1 {
-                            format!("{n}{c}")
-                        } else {
-                            format!("{c}")
-                        })
-                    }
-                }
-            })
-            // concatenate together all sub results
-            .collect())
-    }
 }
 
 #[derive(Debug, Clone)]
 enum RleSyntaxErrorKind {
     DecodingFailure { position: usize, input: String },
-    DigitsInEncoderInput,
 }
 
 #[derive(Debug, Clone)]
@@ -131,47 +77,8 @@ impl Display for RleSyntaxError {
                     '(' are correctly closed with ')', at {position}, in \"{input}\""
                 )
             }
-            RleSyntaxErrorKind::DigitsInEncoderInput => {
-                write!(f, "run length encoder input can't contain any digits")
-            }
         }
     }
 }
 
 impl Error for RleSyntaxError {}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_rle_encodes_strings() -> Result<(), RleSyntaxError> {
-        for (input, output) in [
-            ("aaaabbbbccdeee", "4a4b2cd3e"),
-            ("aaaabbbbccdeeefghij", "4a4b2cd3efghij"),
-            ("aaaabbbbccdeeef", "4a4b2cd3ef"),
-            ("aaaabbfbbccdeee", "4a2bf2b2cd3e"),
-            ("aaaabbfghijbbccdeee", "4a2bfghij2b2cd3e"),
-            (" aaaaaaaaaa   ", " 10a3 "),
-            ("   ", "3 "),
-        ] {
-            assert_eq!(Rle::encode(input)?, output);
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn when_rle_encoding_replaces_newline_with_rle_newline() -> Result<(), RleSyntaxError> {
-        let input = "aaaa\nbbbbccdeee";
-        let output = "4a|4b2cd3e";
-        assert_eq!(Rle::encode(input)?, output);
-        Ok(())
-    }
-
-    #[test]
-    fn it_refuses_to_encode_strings_having_any_digits() {
-        for input_string in ["sdfdfsg2dsfsdf", "0123456789"] {
-            assert!(Rle::encode(input_string).is_err());
-        }
-    }
-}

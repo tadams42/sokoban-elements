@@ -207,7 +207,7 @@ use crate::{
 /// Deserialization goes through [`parsed()`](GameBoard::parsed()), so a document can never produce
 /// a board that violates the width-normalization invariant. Unknown fields are rejected. The board
 /// text is accepted in any form [`parsed()`](GameBoard::parsed()) accepts, run-length encoding
-/// included, but is always written out uncompressed with visible floors.
+/// included, but is always written out with visible floors.
 ///
 /// ```rust
 /// use sokoban_elements::*;
@@ -322,9 +322,9 @@ impl GameBoard {
     /// ::                                                        ::
     /// :: Remarks:                                               ::
     /// ::                                                        ::
-    /// ::   The first and the last non-empty square in each row  ::
-    /// ::   must be a wall or a box on a goal. An empty interior ::
-    /// ::   row is written with at least one "-" or "_".         ::
+    /// ::   The first and last non-empty square in each row must ::
+    /// ::   be a wall or a box on a goal. An empty interior row  ::
+    /// ::   must be written with at least one "-" or "_".        ::
     /// ::                                                        ::
     /// ::   Boards may be run-length encoded (RLE), e.g.,        ::
     /// ::   "###----p.#" may be encoded as "3#4-p.#", and        ::

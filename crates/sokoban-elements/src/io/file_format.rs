@@ -147,7 +147,7 @@ pub enum FileFormat {
     /// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     /// ::         Sokoban (c) by Falcon Co., Ltd., Japan         ::
     /// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-    /// ::                    File Format 0.17                    ::
+    /// ::                    File Format 0.20                    ::
     /// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     /// ::                                                        ::
     /// :: File Notes                                  Optional   ::
@@ -168,34 +168,33 @@ pub enum FileFormat {
     /// ::                                                        ::
     /// :: File Notes                                             ::
     /// ::   File notes consist of unstructured text and          ::
-    /// ::   key/value properties, such as "Author: Name". Lines  ::
-    /// ::   beginning with "::" are comments meant to be read    ::
-    /// ::   only by a person examining the file in a text        ::
-    /// ::   editor, and should not be displayed by the Sokoban   ::
-    /// ::   program.                                             ::
+    /// ::   key/value properties, such as "Author: Name".        ::
+    /// ::                                                        ::
+    /// ::   Lines beginning with "::" are comments intended only ::
+    /// ::   for someone examining the file in a text editor and  ::
+    /// ::   should not be displayed by the Sokoban program.      ::
     /// ::                                                        ::
     /// ::   The optional but recommended property                ::
     /// ::   "Collection: Name" assigns a name to the puzzle      ::
-    /// ::   collection. When a collection is copied from the     ::
-    /// ::   internet, for example, and pasted into a Sokoban     ::
-    /// ::   program, this information allows the collection to   ::
-    /// ::   be saved with the proper name.                       ::
+    /// ::   collection. This helps to preserve the collection's  ::
+    /// ::   name when copied from a source, such as the          ::
+    /// ::   internet, and pasted into a Sokoban program.         ::
     /// ::                                                        ::
     /// :: Titles                                                 ::
     /// ::   A title line is the last non-blank text line before  ::
-    /// ::   a board, a saved game, or a solution, provided the   ::
-    /// ::   line is preceded  by a blank line or it is the only  ::
-    /// ::   text line at this position in the file.              ::
+    /// ::   a board, saved game, or solution, provided the line  ::
+    /// ::   is either preceded by a blank line or is the only    ::
+    /// ::   text line in that position in the file.              ::
     /// ::                                                        ::
-    /// ::   Title lines are optional unless a single or a last   ::
+    /// ::   Title lines are optional unless a single or last     ::
     /// ::   text line from a preceding puzzle, saved game,       ::
-    /// ::   solution, or file header can be mistaken for a title ::
+    /// ::   solution, or file notes can be mistaken for a title  ::
     /// ::   line.                                                ::
     /// ::                                                        ::
     /// :: Puzzle Notes                                           ::
     /// ::   Two special key/value pairs are supported in puzzle  ::
-    /// ::   notes: "Title" and "Author", hence, titles can       ::
-    /// ::   either come from a title line or from a key/value    ::
+    /// ::   notes: "Title" and "Author", hence, titles can be    ::
+    /// ::   specified either in a title line or as a key/value   ::
     /// ::   pair.                                                ::
     /// ::                                                        ::
     /// ::::::::::::::::::::::::::: Board ::::::::::::::::::::::::::
@@ -208,23 +207,14 @@ pub enum FileFormat {
     /// :: Box on goal square.....: B  * :.....Box on goal square ::
     /// :: Goal square............: .  . :............Goal square ::
     /// :: Floor..................:      :..................Floor ::
-    /// :: Floor..................: -  _ :..................Floor ::
+    /// :: Floor..................: -    :..................Floor ::
+    /// :: Floor..................: _    :..................Floor ::
     /// ::                                                        ::
     /// :: Remarks:                                               ::
     /// ::                                                        ::
-    /// ::   The first and the last non-empty square in each row  ::
-    /// ::   must be a wall or a box on a goal. An empty interior ::
-    /// ::   row is written with at least one "-" or "_".         ::
-    /// ::                                                        ::
-    /// ::   Boards may be run-length encoded (RLE), e.g.,        ::
-    /// ::   "###----p.#" may be encoded as "3#4-p.#", and        ::
-    /// ::   "#-#-#-##-#-#-#" may be encoded as "2(3(#-)#)".      ::
-    /// ::   A row cannot be split over multiple lines.           ::
-    /// ::                                                        ::
-    /// ::   Rows may be combined on a single line by using "|"   ::
-    /// ::   as a row separator, e.g., "--3#|3#-#|#pb.#|5#".      ::
-    /// ::   A "|" at the end of a line is optional and may be    ::
-    /// ::   omitted.                                             ::
+    /// ::   The first and last non-empty square in each row must ::
+    /// ::   be a wall or a box on a goal. An empty interior row  ::
+    /// ::   must be written with at least one "-" or "_".        ::
     /// ::                                                        ::
     /// ::::::::::::::::::::::::::: Moves ::::::::::::::::::::::::::
     /// :: Legend.................:      :.................Legend ::
@@ -239,31 +229,26 @@ pub enum FileFormat {
     /// ::                                                        ::
     /// :: Remarks:                                               ::
     /// ::                                                        ::
-    /// ::   Moves may be run-length encoded, e.g., "3r4U" means  ::
-    /// ::   "rrrUUUU", and "2(3(dr)R)" means "drdrdrRdrdrdrR".   ::
-    /// ::   Each line must, however, have at least one proper    ::
-    /// ::   non-digit character. Spaces between moves are        ::
-    /// ::   allowed.                                             ::
+    /// ::   Jumps and pulls appear only in reverse mode saved    ::
+    /// ::   games and solutions. Jumps are used to move the      ::
+    /// ::   pusher to the desired location before the reverse    ::
+    /// ::   mode game begins.                                    ::
     /// ::                                                        ::
-    /// ::   Jumps and pulls: Only in reverse mode saved games    ::
-    /// ::   and solutions.                                       ::
+    /// ::   Reverse mode saved games and solutions must start    ::
+    /// ::   with a jump, even if it is empty, e.g., "[]Urrd".    ::
     /// ::                                                        ::
-    /// ::   Reverse mode saved games and solutions must begin    ::
-    /// ::   with a jump, even if it is empty. An example:        ::
-    /// ::   "[]U[rr]d".                                          ::
+    /// ::   Pusher changes apply only to puzzles with multiple   ::
+    /// ::   pushers, such as Multiban. Moves inside the braces   ::
+    /// ::   indicate the relative movement needed to switch from ::
+    /// ::   the currently active pusher to the next active       ::
+    /// ::   pusher. At the start of a game, a "{...}" sequence   ::
+    /// ::   activates the pusher relative to the top-left        ::
+    /// ::   pusher. For example: "{rddd}Urr{uul}uLU". If the     ::
+    /// ::   top-left pusher is the first active pusher, the      ::
+    /// ::   empty "{}" can be omitted.                           ::
     /// ::                                                        ::
-    /// ::   Pusher changes: Only in puzzles with multiple        ::
-    /// ::   pushers, e.g., Multiban. Moves inside the braces     ::
-    /// ::   depict the relative movement to get from the         ::
-    /// ::   currently active pusher to the next active pusher.   ::
-    /// ::   At game start, a "{...}" sequence activates the      ::
-    /// ::   pusher relative to the top-left pusher. An example:  ::
-    /// ::   "{rddd}Urr{uul}uLU". If the top-left pusher is the   ::
-    /// ::   first active pusher, then the empty "{}" can be      ::
-    /// ::   omitted.                                             ::
-    /// ::                                                        ::
-    /// ::   The current position is optional and defaults to the ::
-    /// ::   position after the last move.                        ::
+    /// ::   The current position marker is optional and defaults ::
+    /// ::   to the position after the last move.                 ::
     /// ::                                                        ::
     /// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     /// ```
@@ -284,9 +269,9 @@ pub enum FileFormat {
     ///
     /// Unlike the other formats, this one has no options:
     ///
-    /// - [`WriterSettings::print_visible_floor`], [`WriterSettings::rle_encode`] and
-    ///   [`WriterSettings::wrap_savegame_lines_at`] are ignored. `print_visible_floor` *has* to be:
-    ///   boards are always serialized with visible floors, because trimming them loses board width.
+    /// - [`WriterSettings::print_visible_floor`] and [`WriterSettings::wrap_savegame_lines_at`] are
+    ///   ignored. `print_visible_floor` *has* to be: boards are always serialized with visible
+    ///   floors, because trimming them loses board width.
     /// - [`ReaderSettings::legacy_sokoban_plus`] is ignored. `Sokoban+` is stored as typed arrays
     ///   rather than as text, so it has no `99` marker to reinterpret.
     ///
