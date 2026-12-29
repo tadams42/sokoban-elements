@@ -9,12 +9,6 @@
 
 Can we reconstruct game board by replaying that `SavedGame`?
 
-## Regenerate `octoban_corners.png`
-
-It marks the octagon at `(10, 6)` as a corner. That was a bug in `StaticBoardAnalysis::corners()`: a
-box can still be pushed away from there diagonally. Keep the file name, since published docs link to
-it.
-
 ## Duplicate board checker?
 
 Detects that ie. all following boards are 100% similar
