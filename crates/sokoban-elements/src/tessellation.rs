@@ -179,6 +179,18 @@ impl Tessellation {
         }
     }
 
+    /// Offsets of tiles that share a vertex with tile at `(x, y)`, but don't share an edge with it.
+    ///
+    /// Tiles that share an edge are the ones [`Self::neighbor()`] finds. `Hexoban` and `Octoban`
+    /// have no offsets here: three tiles meet in every vertex, so any two of them share an edge.
+    pub(crate) fn vertex_only_offsets(self, x: usize, y: usize) -> &'static [(isize, isize)] {
+        match self {
+            Tessellation::Sokoban => &sokoban::VERTEX_ONLY_OFFSETS,
+            Tessellation::Trioban => trioban::vertex_only_offsets(x, y),
+            Tessellation::Hexoban | Tessellation::Octoban => &[],
+        }
+    }
+
     /// Slice of all directions that are supported by this tessellation.
     pub fn known_directions(&self) -> &'static [Direction] {
         match self {

@@ -29,6 +29,11 @@ use crate::{
 /// - **Corner**: a playable position from which a box can never be pushed, because walls or the
 ///   board edge block at least one side of every push direction. See
 ///   [`corners()`](Self::corners()).
+/// - **Touching**: two positions touch when they share an edge or a vertex. In `Hexoban` and
+///   `Octoban` tiles that share a vertex always share an edge too. In `Sokoban` and `Trioban` they
+///   don't have to.
+/// - **Significant wall**: a non-playable position that touches the playable area. See
+///   [`significant_walls()`](Self::significant_walls()).
 ///
 /// # Todo
 ///
@@ -472,7 +477,11 @@ impl StaticBoardAnalysis {
             .any(|direction| is_free(*direction) && is_free(direction.opposite()))
     }
 
-    /// All board positions that are touching active [`playable_area()`](Self::playable_area()).
+    /// All non-playable positions that touch the [`playable_area()`](Self::playable_area()).
+    ///
+    /// Touching means sharing an edge or a vertex. Walls that share an edge keep pushers in, and
+    /// walls that share only a vertex fill the outline where it bends. Position is included even if
+    /// it holds no wall, which is how a missing wall is detected.
     ///
     /// In following image, tiles that are not greyed out are positions returned by this method.
     /// Notice how it also correctly detects a missing wall tile (circled in red).
@@ -480,112 +489,22 @@ impl StaticBoardAnalysis {
     /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/significant_walls.png)
     /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/hexoban_significant_walls.png)
     /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/trioban_significant_walls.png)
+    ///
+    /// # Usage
+    ///
+    /// [`GameBoard::normalize()`](crate::GameBoard::normalize()) keeps these walls, builds the
+    /// missing ones and removes all others. Counting vertices is not needed to keep pushers in, but
+    /// without it normalized boards would have holes in the corners of their outline. In `Trioban`
+    /// that includes the triangle on the opposite side of a vertex.
     pub fn significant_walls(&self) -> BoardArea {
-        let mut playable_area = self.playable_area();
-
-        let mut non_area = BoardArea::new(self.size);
-        for y in 0..self.size.height {
-            for x in 0..self.size.width {
-                let pos = Point2D::new(x, y);
-                if !playable_area.contains(pos) {
-                    non_area.add_point(pos);
-                }
-            }
-        }
-
-        // Add any position that directly touches area
-        let mut retv = BoardArea::new(self.size);
-        let mut remainder = BoardArea::new(self.size);
-        for pos in non_area {
-            if pos
-                .neighbors(self.tessellation, self.size)
-                .is_some_and(|mut iter_neigh| iter_neigh.any(|(_d, p)| playable_area.contains(p)))
-            {
-                retv.add_point(pos);
-            } else {
-                remainder.add_point(pos);
-            }
-        }
-
-        for pos in &retv {
-            playable_area.add_point(pos);
-        }
-
-        if self.tessellation == Tessellation::Sokoban {
-            for pos in self.additional_sig_walls_squares(&playable_area, &remainder) {
-                retv.add_point(pos);
-            }
-        }
-        if self.tessellation == Tessellation::Trioban {
-            for pos in self.additional_sig_walls_triangles(&playable_area, &remainder) {
-                retv.add_point(pos);
-            }
-        }
-
-        retv
-    }
-
-    /// Additional significant walls for Trioban tessellation.
-    fn additional_sig_walls_triangles(
-        &self, found_so_far: &BoardArea, to_check: &BoardArea,
-    ) -> BoardArea {
+        let playable_area = self.playable_area();
         let mut retv = BoardArea::new(self.size);
 
-        for pos in to_check {
-            if pos
-                .neighbors(self.tessellation, self.size)
-                .map_or(0, |nps| nps.filter(|(_d, p)| found_so_far.contains(*p)).count())
-                > 1
-            {
-                retv.add_point(pos);
-            }
-        }
-
-        retv
-    }
-
-    /// Additional significant walls for Sokoban tessellation.
-    fn additional_sig_walls_squares(
-        &self, found_so_far: &BoardArea, to_check: &BoardArea,
-    ) -> BoardArea {
-        let mut retv = BoardArea::new(self.size);
-
-        let neighbor = |p: Option<Point2D>, d: Direction| -> Option<Point2D> {
-            if let Some(p1) = p {
-                p1.neighbor(self.tessellation, d, self.size)
-            } else {
-                None
-            }
-        };
-
-        let is_in_area =
-            |p: Option<Point2D>| -> bool { p.is_some_and(|pp| found_so_far.contains(pp)) };
-
-        let is_wall =
-            |p: Option<Point2D>| -> bool { p.is_some_and(|pp| self.walls_positions.contains(pp)) };
-
-        // If `pos` is corner wall position and it has two neighbor walls that are already in play
-        // area and if between those 2 walls there is no  wall, then this corner should also be
-        // marked as belonging to significant walls
-
-        for pos in to_check {
-            let l = pos.neighbor(self.tessellation, Direction::Left, self.size);
-            let u = pos.neighbor(self.tessellation, Direction::Up, self.size);
-            let r = pos.neighbor(self.tessellation, Direction::Right, self.size);
-            let d = pos.neighbor(self.tessellation, Direction::Down, self.size);
-
-            let ne = neighbor(u, Direction::Right);
-            let se = neighbor(d, Direction::Right);
-            let sw = neighbor(d, Direction::Left);
-            let nw = neighbor(u, Direction::Left);
-
-            if (is_wall(u) && is_wall(r) && is_in_area(u) && is_in_area(r) && !is_wall(ne))
-                || (is_wall(r) && is_wall(d) && is_in_area(r) && is_in_area(d) && !is_wall(se))
-                || (is_wall(d) && is_wall(l) && is_in_area(d) && is_in_area(l) && !is_wall(sw))
-                || (is_wall(l) && is_wall(u) && is_in_area(l) && is_in_area(u) && !is_wall(nw))
-            {
-                retv.add_point(pos);
-            }
+        for pos in &playable_area {
+            retv.extend(
+                pos.touching(self.tessellation, self.size)
+                    .filter(|touching| !playable_area.contains(*touching)),
+            );
         }
 
         retv
@@ -925,6 +844,123 @@ mod tests {
                     );
                 }
             }
+            Ok(())
+        }
+    }
+
+    mod test_significant_walls {
+        use super::*;
+
+        fn analyzed(
+            tiles: Vec<TileKind>, size: Size2D, tessellation: Tessellation,
+        ) -> Result<StaticBoardAnalysis, BoardSyntaxError> {
+            StaticBoardAnalysis::new(tiles.into_iter(), size, tessellation, None)
+        }
+
+        /// One playable position with walls everywhere else, so significant walls are exactly the
+        /// positions that touch it.
+        #[test]
+        fn it_finds_everything_that_touches_a_single_position() -> Result<(), BoardSyntaxError> {
+            let size = Size2D::new(7, 7);
+
+            for (tessellation, at, expected) in [
+                (Tessellation::Sokoban, (3_usize, 3_usize), 8_usize),
+                (Tessellation::Hexoban, (3, 2), 6),
+                (Tessellation::Hexoban, (3, 3), 6),
+                // triangle pointing down and up
+                (Tessellation::Trioban, (3, 3), 12),
+                (Tessellation::Trioban, (2, 3), 12),
+                // octagon and square
+                (Tessellation::Octoban, (3, 3), 8),
+                (Tessellation::Octoban, (2, 3), 4),
+            ] {
+                let mut tiles = vec![TileKind::Wall; size.size()];
+                tiles[Point2D::from(at).idx(size)] = TileKind::Pusher;
+                assert_eq!(
+                    analyzed(tiles, size, tessellation)?
+                        .significant_walls()
+                        .len(),
+                    expected,
+                    "{tessellation:?} {at:?}"
+                );
+            }
+            Ok(())
+        }
+
+        #[test]
+        fn trioban_includes_triangles_that_share_only_a_vertex() -> Result<(), BoardSyntaxError> {
+            let size = Size2D::new(7, 7);
+            let mut tiles = vec![TileKind::Wall; size.size()];
+            tiles[Point2D::new(3, 3).idx(size)] = TileKind::Pusher;
+            let walls = analyzed(tiles, size, Tessellation::Trioban)?.significant_walls();
+
+            // (3, 3) points down. These are straight across its left, right and bottom vertex.
+            for pos in [(1_usize, 2_usize), (5, 2), (3, 4)] {
+                assert!(walls.contains(pos.into()), "{pos:?}");
+            }
+            Ok(())
+        }
+
+        #[test]
+        fn touching_is_symmetric() {
+            let size = Size2D::new(6, 6);
+            for tessellation in Tessellation::ALL {
+                for from in (0..size.size()).map(|idx| Point2D::new_from_idx(idx, &size)) {
+                    for to in from.touching(tessellation, size) {
+                        assert_ne!(from, to);
+                        assert!(
+                            to.touching(tessellation, size).any(|pos| pos == from),
+                            "{tessellation:?} {from} touches {to}, but not the other way around"
+                        );
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn it_detects_a_missing_corner_wall() -> Result<(), BoardSyntaxError> {
+            let board = GameBoard::parsed(
+                indoc! {"
+                    -###
+                    #@-#
+                    ####"},
+                Tessellation::Sokoban,
+            )?;
+            let walls = analyzed(
+                board.iter().map(|(_, tile)| tile).collect(),
+                board.size(),
+                board.tessellation(),
+            )?
+            .significant_walls();
+            assert!(walls.contains(Point2D::new(0, 0)));
+            Ok(())
+        }
+
+        /// (6, 5) shares edges with two significant walls and a vertex with floor at (5, 4), but no
+        /// pusher can reach that floor.
+        #[test]
+        fn walls_next_to_unreachable_floor_are_not_significant() -> Result<(), BoardSyntaxError> {
+            let board = GameBoard::parsed(
+                indoc! {"
+                    ########
+                    ##-#-#-#
+                    #--#---#
+                    #-#@-#-#
+                    ##--#-##
+                    ###--#-#
+                    ########"},
+                Tessellation::Sokoban,
+            )?;
+            let analysis = analyzed(
+                board.iter().map(|(_, tile)| tile).collect(),
+                board.size(),
+                board.tessellation(),
+            )?;
+            let playable = analysis.playable_area();
+            let walls = analysis.significant_walls();
+
+            assert!(!playable.contains(Point2D::new(5, 4)));
+            assert!(!walls.contains(Point2D::new(6, 5)));
             Ok(())
         }
     }

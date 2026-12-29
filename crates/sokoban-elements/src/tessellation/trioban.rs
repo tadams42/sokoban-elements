@@ -26,6 +26,41 @@ pub const fn tile_shape_from_pos(x: usize, y: usize) -> TileShape {
     }
 }
 
+/// See [`Tessellation::vertex_only_offsets()`]
+///
+/// Six triangles meet in every vertex, so a triangle touches 12 others: 3 across its edges and
+/// these 9. The row next to its horizontal edge holds 4 of them, the row next to its tip holds 3.
+pub const fn vertex_only_offsets(x: usize, y: usize) -> &'static [(isize, isize)] {
+    match tile_shape_from_pos(x, y) {
+        TileShape::TriangleDown => {
+            &[
+                (-2, -1),
+                (-1, -1),
+                (1, -1),
+                (2, -1),
+                (-2, 0),
+                (2, 0),
+                (-1, 1),
+                (0, 1),
+                (1, 1),
+            ]
+        }
+        _ => {
+            &[
+                (-1, -1),
+                (0, -1),
+                (1, -1),
+                (-2, 0),
+                (2, 0),
+                (-2, 1),
+                (-1, 1),
+                (1, 1),
+                (2, 1),
+            ]
+        }
+    }
+}
+
 pub const fn is_rigid_translation(dx: i64, dy: i64) -> bool { (dx + dy).rem_euclid(2) == 0 }
 
 fn mirror_vertical(x: i64, y: i64) -> (i64, i64) { (-x - 2, y) }

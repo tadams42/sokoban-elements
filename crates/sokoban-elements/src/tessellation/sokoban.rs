@@ -12,6 +12,8 @@ pub static KNOWN_DIRECTIONS: [Direction; 4] = [
     Direction::Down,
 ];
 pub static TILE_SHAPES: [TileShape; 1] = [TileShape::Square];
+/// See [`Tessellation::vertex_only_offsets()`]
+pub static VERTEX_ONLY_OFFSETS: [(isize, isize); 4] = [(-1, -1), (1, -1), (-1, 1), (1, 1)];
 pub const ROTATION_STEP_DEGREES: u16 = 90;
 
 pub const fn tile_shape_from_pos() -> TileShape { TileShape::Square }

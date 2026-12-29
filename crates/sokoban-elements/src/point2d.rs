@@ -114,6 +114,30 @@ impl Point2D {
         IterNeighbors::new(tessellation, *self, size)
     }
 
+    /// On-board positions that share an edge or a vertex with `self`.
+    ///
+    /// Positions may repeat, because `Trioban` reports each neighbor under two directions.
+    pub(crate) fn touching(
+        self, tessellation: Tessellation, size: Size2D,
+    ) -> impl Iterator<Item = Self> {
+        let across_edges = self
+            .neighbors(tessellation, size)
+            .into_iter()
+            .flatten()
+            .map(|(_, pos)| pos);
+
+        let across_vertices = tessellation
+            .vertex_only_offsets(self.x, self.y)
+            .iter()
+            .filter_map(move |(dx, dy)| {
+                let pos =
+                    Self::new(self.x.checked_add_signed(*dx)?, self.y.checked_add_signed(*dy)?);
+                pos.is_on_board(size).then_some(pos)
+            });
+
+        across_edges.chain(across_vertices)
+    }
+
     /// See [`Tessellation::neighbor_directions()`].
     pub fn neighbor_directions(
         &self, tessellation: Tessellation, size: Size2D,
