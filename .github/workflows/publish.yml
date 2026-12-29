@@ -1,12 +1,15 @@
 name: Publish
 
-# Publishing is driven by *publishing a GitHub release*, not by pushing the tag. The tag is
-# created locally by `cargo release` and pushed on its own; the release is then created from that
-# tag, and publishing it is what triggers this workflow. The `/release` skill in
-# `.claude/skills/release/SKILL.md` does all of that.
+# Pushing a `v*` tag releases that version: the crate is uploaded to crates.io, then the GitHub
+# release is created from the version's section in `CHANGELOG.md`. The tag is created locally by
+# `cargo release` and pushed by the `/release` skill, `.claude/skills/release/SKILL.md`, once CI has
+# passed on `main`. This workflow does not check CI itself.
+#
+# Both steps are in one workflow on purpose. GitHub starts no workflows from a release created with
+# the built-in `GITHUB_TOKEN`, so a separate workflow triggered by the release would never run.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   # Lets the whole path - OIDC handshake, packaging, verification - be exercised without
   # publishing anything. Defaults to a dry run precisely so a stray manual trigger cannot
   # publish by accident.
@@ -19,15 +22,17 @@ on:
 
 permissions:
   contents: read
-  # Required for crates.io trusted publishing: this is what lets the job mint a GitHub OIDC
-  # token, which `crates-io-auth-action` exchanges for a short-lived crates.io token. Without
-  # it the auth step fails with a permissions error rather than anything descriptive.
-  id-token: write
 
 jobs:
   publish:
     name: publish sokoban-elements
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Required for crates.io trusted publishing: this is what lets the job mint a GitHub OIDC
+      # token, which `crates-io-auth-action` exchanges for a short-lived crates.io token. Without
+      # it the auth step fails with a permissions error rather than anything descriptive.
+      id-token: write
     steps:
       - uses: actions/checkout@v5
 
@@ -35,20 +40,20 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # A GitHub release can be created from any tag, including one whose commit carries a
-      # different version. Publishing that would put a version on crates.io that no `v*` tag
-      # points at, and crates.io versions cannot be replaced - only yanked. So refuse early.
-      - name: Check the tag matches the crate version
-        if: github.event_name == 'release'
+      # A tag can be pushed on any commit, including one that carries a different version. Publishing
+      # that would put a version on crates.io that no `v*` tag points at, and crates.io versions
+      # cannot be replaced - only yanked. So refuse early, and also when the changelog has no
+      # entries to make the release notes from.
+      - name: Check the tag, crate version and changelog
         run: |
           manifest_version="$(cargo metadata --format-version 1 --no-deps \
             | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "sokoban-elements"))')"
-          tag_version="${GITHUB_REF_NAME#v}"
-          echo "tag=${tag_version} manifest=${manifest_version}"
-          if [ "${tag_version}" != "${manifest_version}" ]; then
+          echo "ref=${GITHUB_REF_NAME} manifest=${manifest_version}"
+          if [ "${GITHUB_EVENT_NAME}" = push ] && [ "${GITHUB_REF_NAME}" != "v${manifest_version}" ]; then
             echo "::error::tag ${GITHUB_REF_NAME} does not match crate version ${manifest_version}"
             exit 1
           fi
+          python3 scripts/release_notes.py "${manifest_version}"
 
       # Exchanges the job's OIDC identity for a short-lived crates.io token. The action's post
       # step revokes it when the job ends, so nothing long-lived is ever stored in the repo.
@@ -63,3 +68,22 @@ jobs:
         run: cargo publish --package sokoban-elements --locked ${{ inputs.dry_run && '--dry-run' || '' }}
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  # A job of its own, so that "Re-run failed jobs" can repeat it without uploading the crate again,
+  # and so that only this job can write to the repository.
+  github-release:
+    name: create GitHub release
+    needs: publish
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Create the release
+        run: |
+          python3 scripts/release_notes.py "${GITHUB_REF_NAME}" > "${RUNNER_TEMP}/notes.md"
+          gh release create "${GITHUB_REF_NAME}" --verify-tag --title "${GITHUB_REF_NAME}" \
+            --notes-file "${RUNNER_TEMP}/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

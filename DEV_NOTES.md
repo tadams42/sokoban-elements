@@ -146,16 +146,20 @@ To release, run this in Claude Code:
 /release 0.4.0    # or patch, minor, major
 ```
 
-It checks the tree, completes the changelog, bumps, tags, pushes, creates the GitHub release and
-confirms the upload to crates.io, without asking for confirmation. The steps are in
+It checks the tree, completes the changelog, bumps, tags, pushes `main`, waits for CI, pushes
+the tag and confirms the release, without asking for confirmation. The steps are in
 `.claude/skills/release/SKILL.md`, and all of them can also be run by hand.
 
+**Pushing a `v*` tag is what releases.** It starts `.github/workflows/publish.yml`, which uploads
+the crate to crates.io and then creates the GitHub release, with the version's section of
+`CHANGELOG.md` as the notes. The workflow does not check CI, so when releasing by hand, push `main`
+first and push the tag only after CI has passed.
+
 `cargo release` itself never uploads or pushes, because `[workspace.metadata.release]` in the root
-`Cargo.toml` sets `publish = false` and `push = false`. The upload is done by
-`.github/workflows/publish.yml`, which runs when the GitHub release is published. It uses
+`Cargo.toml` sets `publish = false` and `push = false`. The workflow uses
 [trusted publishing](https://crates.io/docs/trusted-publishing) - a short-lived OIDC token, no API
-token stored in the repository - and refuses to publish if the tag does not match the version in
-`Cargo.toml`.
+token stored in the repository. It refuses to publish if the tag does not match the version in
+`Cargo.toml`, or if `CHANGELOG.md` has no entries for that version.
 
 `workflow_dispatch` on `publish.yml` runs the whole path as a dry run, which is the way to check
 the crates.io side without publishing anything.

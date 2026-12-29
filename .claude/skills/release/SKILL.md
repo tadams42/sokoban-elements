@@ -1,9 +1,9 @@
 ---
 name: release
-description: Release sokoban-elements. Check the tree, finish the changelog, bump, tag, push, create the GitHub release and confirm the crates.io upload.
+description: Release sokoban-elements. Check the tree, finish the changelog, bump, tag, push, and confirm the crates.io upload and the GitHub release.
 argument-hint: "patch | minor | major | X.Y.Z (default: chosen from CHANGELOG.md)"
 disable-model-invocation: true
-allowed-tools: Bash(cargo release *), Bash(cargo publish --dry-run *), Bash(gh run list *), Bash(gh run watch *), Bash(gh run view *), Bash(gh release view *), Bash(gh release create *), Bash(typos), Bash(python3 scripts/check_doc_images.py)
+allowed-tools: Bash(cargo release *), Bash(cargo publish --dry-run *), Bash(gh run list *), Bash(gh run watch *), Bash(gh run view *), Bash(gh release view *), Bash(typos), Bash(python3 scripts/check_doc_images.py), Bash(python3 scripts/release_notes.py *)
 ---
 
 Release `sokoban-elements`. Argument: `$ARGUMENTS`
@@ -12,8 +12,8 @@ Do the steps in order, from the workspace root. Running this command is the go-a
 them, including `git push` and the crates.io upload, so don't ask for confirmation. Stop and report
 only where a step says **stop**.
 
-Step 6 can't be undone: a version on crates.io can be yanked but never replaced. Everything that can
-fail is checked before it.
+Pushing the tag in step 6 can't be undone: it uploads the crate, and a version on crates.io can be
+yanked but never replaced. Everything that can fail is checked before it.
 
 ## 1. Pre-flight
 
@@ -77,7 +77,10 @@ lightweight tag `vX.Y.Z`.
 `crates/manyban-engine/Cargo.toml` and `crates/sokoban-elements/src/lib.rs.md`. If it doesn't,
 **stop**. Nothing is pushed yet, so the commit and tag can be redone.
 
-## 5. Push `main`, wait for CI, push the tag
+`python3 scripts/release_notes.py X.Y.Z` prints the notes the GitHub release will get. Check that
+they hold this version's entries and nothing else.
+
+## 5. Push `main` and wait for CI
 
 ```sh
 git push origin main
@@ -93,7 +96,9 @@ with `git tag -f vX.Y.Z`, push `main` and wait for CI again. If the cause isn't 
 tag isn't pushed yet, so nothing is released.
 
 When CI passes, sweep the doc image URLs with the `curl` command from `DEV_NOTES.md`, "Adding a new
-image". It must print `all image URLs OK`. Then:
+image". It must print `all image URLs OK`.
+
+## 6. Push the tag
 
 ```sh
 git push origin vX.Y.Z
@@ -101,36 +106,23 @@ git push origin vX.Y.Z
 
 Push the tag by name. `--follow-tags` skips lightweight tags. Never use `--force` or `--tags`.
 
-## 6. Create the GitHub release
+This starts `.github/workflows/publish.yml`. It uploads the crate to crates.io, then creates the
+GitHub release from the changelog section. Don't create the release yourself.
 
-The notes are the changelog section, with its headings moved up one level:
-
-```sh
-version=X.Y.Z
-awk -v h="## v$version (" 'index($0, h) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md \
-  | sed 's/^###/##/' > target/release-notes.md
-cat target/release-notes.md
-gh release create "v$version" --verify-tag --title "v$version" --notes-file target/release-notes.md
-```
-
-Read the notes before running the last line. If they are empty or have entries from another version,
-fix the extraction first.
-
-This starts `.github/workflows/publish.yml`, which uploads the crate to crates.io.
-
-## 7. Confirm the upload
+## 7. Confirm the release
 
 ```sh
-gh run list --workflow publish.yml --event release --limit 1 --json databaseId,headBranch,status
+gh run list --workflow publish.yml --event push --limit 1 --json databaseId,headBranch,status
 gh run watch <databaseId> --exit-status
 curl -sS https://index.crates.io/so/ko/sokoban-elements | jq -r .vers | tail -1
+gh release view vX.Y.Z --json url,name,body
 ```
 
-`headBranch` must be `vX.Y.Z`, and the last command must print `X.Y.Z`. The index can lag by a
-minute.
+`headBranch` must be `vX.Y.Z`. The run can take a few seconds to appear. The `curl` command must
+print `X.Y.Z`, but the index can lag by a minute.
 
-If the workflow fails before the upload for a temporary reason, use `gh run rerun <databaseId>`.
-Otherwise **stop** and report the log. Don't upload from this machine.
+If a job fails for a temporary reason, use `gh run rerun <databaseId> --failed`. It doesn't repeat
+an upload that succeeded. Otherwise **stop** and report the log. Don't upload from this machine.
 
 Don't wait for docs.rs. Its build queue can take days, and step 3 already built the docs.
 

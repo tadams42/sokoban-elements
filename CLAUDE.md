@@ -464,12 +464,18 @@ Two workflows in `.github/workflows/`. `ci.yml` runs on push and PR and is the r
 checks; it tracks floating `stable` deliberately, so a Rust release that widens a lint turns CI red
 on an unrelated commit — the standing decision is to fix the code, not pin the toolchain.
 
-`publish.yml` uploads `sokoban-elements` to crates.io when a **GitHub release is published** — not
-when the tag is pushed — authenticating with trusted publishing (OIDC), so no API token is stored in
-the repository. Two things that are easy to break: crates.io ties the trusted-publisher config to
-**this repository and this workflow's filename**, so renaming the file breaks publishing until
-crates.io is updated; and the job refuses to publish when the tag does not match the version in
-`Cargo.toml`. `workflow_dispatch` runs the same path as a dry run.
+`publish.yml` runs when a **`v*` tag is pushed**: it uploads `sokoban-elements` to crates.io, then
+creates the GitHub release from the version's section in `CHANGELOG.md`. So **never push a tag
+outside `/release`** — an upload can't be undone. It authenticates with trusted publishing (OIDC),
+so no API token is stored in the repository. Two things that are easy to break:
+
+- crates.io ties the trusted-publisher config to **this repository and this workflow's filename**,
+  so renaming the file breaks publishing until crates.io is updated.
+- Uploading and creating the release have to stay in one workflow. A release created with the
+  built-in `GITHUB_TOKEN` starts no other workflow, so a `release:`-triggered upload never runs.
+
+The job refuses to publish when the tag does not match the version in `Cargo.toml` or the changelog
+has no entries for it. `workflow_dispatch` runs the upload path as a dry run and creates no release.
 
 Version bumps are `cargo release` (config in the root `Cargo.toml`), set to `publish = false` and
 `push = false` — it bumps, updates the changelog heading, commits and tags only. Both crates share

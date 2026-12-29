@@ -22,7 +22,7 @@ categories = ["games"]
 
 [workspace.metadata.release]
 # `cargo release` bumps and commits and tags, but does not publish and does not push:
-# publishing is done by `.github/workflows/publish.yml` when a GitHub release is published, and
+# publishing is done by `.github/workflows/publish.yml` when a `v*` tag is pushed, and
 # pushing is a separate step of the `/release` skill, `.claude/skills/release/SKILL.md`.
 publish = false
 push = false
