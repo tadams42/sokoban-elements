@@ -253,6 +253,12 @@ impl StaticBoardAnalysis {
     /// #########      #########
     /// ```
     ///
+    /// In following images, tiles that are not greyed out are positions returned by this method.
+    ///
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/enclosed_area.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/hexoban_enclosed_area.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/octoban_enclosed_area.png)
+    ///
     /// # Usage
     ///
     /// Renderers can draw all of these as the top of a wall. That way a block looks solid, and a
@@ -498,6 +504,16 @@ impl StaticBoardAnalysis {
     /// #########      OOOOOOOOO
     /// ```
     ///
+    /// In following images, tiles that are not greyed out are positions returned by this method.
+    /// Notice the room at the top right of the first two images. No pusher can reach it and it
+    /// isn't enclosed by the playable area, so it belongs to the outer area and walls facing it are
+    /// outer.
+    ///
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/outer_walls.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/hexoban_outer_walls.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/trioban_outer_walls.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/octoban_outer_walls.png)
+    ///
     /// # Usage
     ///
     /// Renderers can draw a shadow around the outline of the board, and leave it out on walls
@@ -535,6 +551,13 @@ impl StaticBoardAnalysis {
     /// [`outer_walls()`](Self::outer_walls()).
     ///
     /// These are free-standing blocks, and walls that stick out from the outline into the board.
+    ///
+    /// In following images, tiles that are not greyed out are positions returned by this method.
+    ///
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/inner_walls.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/hexoban_inner_walls.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/trioban_inner_walls.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/octoban_inner_walls.png)
     pub fn inner_walls(&self) -> BoardArea {
         let mut retv = self.significant_walls();
         for pos in self.outer_walls() {
