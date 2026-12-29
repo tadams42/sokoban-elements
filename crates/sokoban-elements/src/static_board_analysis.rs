@@ -34,6 +34,14 @@ use crate::{
 ///   don't have to.
 /// - **Significant wall**: a non-playable position that touches the playable area. See
 ///   [`significant_walls()`](Self::significant_walls()).
+/// - **Outer area**: positions outside of the board outline. See
+///   [`outer_area()`](Self::outer_area()).
+/// - **Enclosed area**: walls and floors that no pusher can reach or touch, but which are still
+///   inside of the board outline. Renderers may know these as "wall tops". See
+///   [`enclosed_area()`](Self::enclosed_area()).
+///
+/// Every position on board belongs to exactly one of: playable area, significant walls, outer area
+/// or enclosed area.
 ///
 /// # Todo
 ///
@@ -191,56 +199,72 @@ impl StaticBoardAnalysis {
     /// See also: [`GameBoard::pushers()`](crate::GameBoard::pushers())
     pub fn pushers(&self) -> &[Pusher] { &self.pushers }
 
-    /// All board positions that are not part of playable area and are not significant walls.
+    /// All positions outside of the board outline.
+    ///
+    /// These are reachable from the board edge without crossing
+    /// [`playable_area()`](Self::playable_area()) or
+    /// [`significant_walls()`](Self::significant_walls()). They can hold floors, and also walls when
+    /// the outline is more than one wall thick.
+    ///
+    /// Positions that are cut off from the board edge are in
+    /// [`enclosed_area()`](Self::enclosed_area()) instead.
     pub fn outer_area(&self) -> BoardArea {
-        let play_area = self.playable_area();
-        let significant_walls = self.significant_walls();
-
-        let is_candidate =
-            |pos: Point2D| -> bool { !significant_walls.contains(pos) && !play_area.contains(pos) };
-
-        let mut candidates: Vec<Point2D> = Vec::with_capacity(
-            self.size
-                .width
-                .saturating_mul(2)
-                .saturating_add(self.size.height.saturating_mul(2)),
-        );
-        for x in 0..self.size.width {
-            let pos = Point2D::new(x, 0);
-            if is_candidate(pos) {
-                candidates.push(pos);
-            }
-            let pos = Point2D::new(x, self.size.height - 1);
-            if is_candidate(pos) {
-                candidates.push(pos);
-            }
-        }
-        for y in 0..self.size.height {
-            let pos = Point2D::new(0, y);
-            if is_candidate(pos) {
-                candidates.push(pos);
-            }
-            let pos = Point2D::new(self.size.width - 1, y);
-            if is_candidate(pos) {
-                candidates.push(pos);
-            }
-        }
-
-        let is_border = |pos: Point2D| -> bool { significant_walls.contains(pos) };
+        let mut inside = self.significant_walls();
+        inside.extend(self.playable_area());
 
         let mut retv = BoardArea::new(self.size);
 
-        for candidate in candidates {
-            if !retv.contains(candidate)
-                && let Some(neighbor_outers) =
-                    Self::flood_fill(candidate, is_border, self.size, self.tessellation)
+        for pos in self.positions().filter(|pos| self.is_on_board_edge(*pos)) {
+            if !inside.contains(pos)
+                && !retv.contains(pos)
+                && let Some(area) = Self::flood_fill(
+                    pos,
+                    |neighbor| inside.contains(neighbor),
+                    self.size,
+                    self.tessellation,
+                )
             {
-                neighbor_outers.into_iter().for_each(|pos| {
-                    retv.add_point(pos);
-                });
+                retv.extend(area);
             }
         }
 
+        retv
+    }
+
+    /// All positions inside of the board outline that are neither playable nor
+    /// [`significant_walls()`](Self::significant_walls()).
+    ///
+    /// These are the insides of thick wall blocks, together with any floor that is walled in there.
+    /// In following board they are marked with `E`:
+    ///
+    /// ```text
+    /// #########      #########
+    /// #@      #      #@      #
+    /// # ##### #      # ##### #
+    /// # ### # #      # #EEE# #
+    /// # ##### #      # ##### #
+    /// #       #      #       #
+    /// #########      #########
+    /// ```
+    ///
+    /// # Usage
+    ///
+    /// Renderers can draw all of these as the top of a wall. That way a block looks solid, and a
+    /// floor that no pusher can reach doesn't look like a part of the puzzle.
+    ///
+    /// Both walls and floors are included, since both should look the same. That means a position
+    /// found here doesn't have to be a wall. Compare with
+    /// [`walls_positions()`](Self::walls_positions()) where the difference matters. Unreachable
+    /// boxes and goals are included too.
+    pub fn enclosed_area(&self) -> BoardArea {
+        let mut others = self.significant_walls();
+        others.extend(self.playable_area());
+        others.extend(self.outer_area());
+
+        let mut retv = BoardArea::new(self.size);
+        // Without playable area there is no outline, so nothing can be inside of it. The outer area
+        // then covers the whole board and this stays empty.
+        retv.extend(self.positions().filter(|pos| !others.contains(*pos)));
         retv
     }
 
@@ -451,6 +475,17 @@ impl StaticBoardAnalysis {
             x,
             y,
         })
+    }
+
+    fn positions(&self) -> impl Iterator<Item = Point2D> {
+        (0..self.size.size()).map(|idx| Point2D::new_from_idx(idx, &self.size))
+    }
+
+    fn is_on_board_edge(&self, pos: Point2D) -> bool {
+        pos.x == 0
+            || pos.y == 0
+            || pos.x.saturating_add(1) == self.size.width
+            || pos.y.saturating_add(1) == self.size.height
     }
 
     /// Is the given position a corner, ie. would a box placed there be stuck forever?
@@ -961,6 +996,116 @@ mod tests {
 
             assert!(!playable.contains(Point2D::new(5, 4)));
             assert!(!walls.contains(Point2D::new(6, 5)));
+            Ok(())
+        }
+    }
+
+    mod test_areas {
+        use super::*;
+
+        fn analyzed(
+            text: &str, tessellation: Tessellation,
+        ) -> Result<StaticBoardAnalysis, BoardSyntaxError> {
+            // `Hexoban` text uses two characters per tile, so build all boards from tiles
+            let source = GameBoard::parsed(text, Tessellation::Sokoban)?;
+            StaticBoardAnalysis::new(
+                source.iter().map(|(_, tile)| tile),
+                source.size(),
+                tessellation,
+                None,
+            )
+        }
+
+        const BLOCKS: &str = indoc! {"
+            ###############
+            #@  #         #
+            #   #  #####  #
+            #      #   #  #
+            #  ### # # #  #
+            #  ### #   #  #
+            #  ### #####  #
+            #             #
+            ###############"};
+
+        const THICK_OUTLINE: &str = indoc! {"
+            ########
+            ########
+            ##@   ##
+            ##    ##
+            ##    ##
+            ########
+            ########"};
+
+        const OPEN: &str = indoc! {"
+            #   #
+            # @ #
+            #####"};
+
+        #[test]
+        fn enclosed_area_has_walls_and_floors() -> Result<(), BoardSyntaxError> {
+            let analysis = analyzed(BLOCKS, Tessellation::Sokoban)?;
+            let enclosed = analysis.enclosed_area();
+
+            // middle of the solid block, and everything inside of the hollow one
+            let mut expected = BoardArea::new(analysis.size());
+            expected.add_point(Point2D::new(4, 5));
+            for y in 3..=5 {
+                for x in 8..=10 {
+                    expected.add_point(Point2D::new(x, y));
+                }
+            }
+
+            assert_eq!(enclosed, expected);
+            assert!(analysis.walls_positions().contains(Point2D::new(9, 4)));
+            assert!(!analysis.walls_positions().contains(Point2D::new(8, 3)));
+            assert!(analysis.outer_area().is_empty());
+            assert!(enclosed.is_disjoint(&analysis.playable_area()));
+            Ok(())
+        }
+
+        #[test]
+        fn walls_behind_the_outline_are_outer_area() -> Result<(), BoardSyntaxError> {
+            let analysis = analyzed(THICK_OUTLINE, Tessellation::Sokoban)?;
+            assert_eq!(analysis.outer_area().len(), 26);
+            assert!(analysis.enclosed_area().is_empty());
+            Ok(())
+        }
+
+        #[test]
+        fn every_position_belongs_to_exactly_one_area() -> Result<(), BoardSyntaxError> {
+            for tessellation in Tessellation::ALL {
+                for text in [BLOCKS, THICK_OUTLINE, OPEN, "", "###\n# #\n###"] {
+                    let analysis = analyzed(text, tessellation)?;
+                    let areas = [
+                        analysis.playable_area(),
+                        analysis.significant_walls(),
+                        analysis.outer_area(),
+                        analysis.enclosed_area(),
+                    ];
+                    for pos in analysis.positions() {
+                        assert_eq!(
+                            areas.iter().filter(|area| area.contains(pos)).count(),
+                            1,
+                            "{tessellation:?} {pos}\n{text}"
+                        );
+                    }
+                }
+            }
+            Ok(())
+        }
+
+        #[test]
+        fn when_one_dimension_is_zero_all_areas_are_empty() -> Result<(), BoardSyntaxError> {
+            for size in [Size2D::new(3, 0), Size2D::new(0, 3)] {
+                let analysis = StaticBoardAnalysis::new(
+                    std::iter::empty(),
+                    size,
+                    Tessellation::Sokoban,
+                    None,
+                )?;
+                assert!(analysis.outer_area().is_empty());
+                assert!(analysis.enclosed_area().is_empty());
+            }
             Ok(())
         }
     }
