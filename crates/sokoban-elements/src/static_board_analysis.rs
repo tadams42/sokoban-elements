@@ -74,6 +74,11 @@ impl StaticBoardAnalysis {
     ///
     /// That way it is decoupled from [`GameBoard`](crate::GameBoard), with no loss of
     /// functionality.
+    ///
+    /// `board` has to yield exactly as many tiles as `size` declares, otherwise this returns
+    /// [`InputSizeNotMatchedByDeclaredSize`](crate::BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize).
+    /// Tiles missing from a scan that is too short would be treated as floors, and the analysis
+    /// would describe a different board.
     pub fn new<I>(
         board: I, size: Size2D, tessellation: Tessellation, sokoban_plus: Option<&SokobanPlus>,
     ) -> Result<Self, BoardSyntaxError>
@@ -91,15 +96,19 @@ impl StaticBoardAnalysis {
         let mut pushers: Vec<Pusher> = Vec::default();
         let mut goals: Vec<Goal> = Vec::default();
 
+        let size_mismatch = |input: usize| {
+            BoardSyntaxError::new(BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize {
+                input,
+                declared_width: size.width,
+                declared_height: size.height,
+            })
+        };
+        let mut tiles_count: usize = 0;
+
         for (idx, tile) in board.enumerate() {
-            if idx >= expected_len {
-                return Err(BoardSyntaxError::new(
-                    BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize {
-                        input:           idx.checked_add(1).unwrap_or(idx),
-                        declared_width:  size.width,
-                        declared_height: size.height,
-                    },
-                ));
+            tiles_count = idx.saturating_add(1);
+            if tiles_count > expected_len {
+                return Err(size_mismatch(tiles_count));
             }
 
             let pos = Point2D::new_from_idx(idx, &size);
@@ -125,6 +134,10 @@ impl StaticBoardAnalysis {
                 goals_pos.add_point(pos);
                 goals.push(g);
             }
+        }
+
+        if tiles_count < expected_len {
+            return Err(size_mismatch(tiles_count));
         }
 
         Ok(Self {
@@ -1263,6 +1276,29 @@ mod tests {
                 assert!(analysis.enclosed_area().is_empty());
             }
             Ok(())
+        }
+    }
+
+    #[test]
+    fn when_number_of_tiles_does_not_match_size_it_errors() {
+        let size = Size2D::new(3, 3);
+        for count in [0_usize, 8, 10] {
+            let result = StaticBoardAnalysis::new(
+                std::iter::repeat_n(TileKind::Floor, count),
+                size,
+                Tessellation::Sokoban,
+                None,
+            );
+            assert!(
+                result.is_err_and(|e| {
+                    matches!(
+                        e.kind(),
+                        BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize { input, .. }
+                            if *input == count
+                    )
+                }),
+                "{count}"
+            );
         }
     }
 }
