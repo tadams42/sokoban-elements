@@ -24,7 +24,10 @@ use crate::{
 /// - construct and test more pathological cases for Trioban / Hexoban / Octoban (play area,
 ///   significant walls, corners, ...)
 /// - wall surrounded by walls in play area?
-/// - in Sokoban this wall should not be marked as playable, neither should floors in same position
+///   - in Sokoban this wall should not be marked as playable, neither should floors in same
+///     position
+///   - when rendering game boards, these walls and floors should be rendered as wall-top tile which
+///     means it should be possible to signal the renderer their positions
 pub struct StaticBoardAnalysis {
     tessellation: Tessellation,
     size:         Size2D,

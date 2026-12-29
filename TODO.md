@@ -11,8 +11,8 @@ Can we reconstruct game board by replaying that `SavedGame`?
 
 ## Static analysis - outer walls?
 
-- it is useful to distinguish between inner and outer walls
-- when rendering boards, inner walls can have shadow rendered
+- it is useful to distinguish between inner and outer walls: when rendering boards, inner walls can
+  have shadow rendered
 
 ## Static analysis - corners?
 
@@ -22,9 +22,10 @@ pathological edge cases for tessellations other than `Sokoban`. And tests...
 > Note that a corner is defined by its two direct neighbours, a position `(x, y)` is a bottom-left
 > corner if positions `(x − 1, y)` and `(x, y − 1)` are walls.
 
-Detecting corners is again one of those things that solvers can use - it improves deadlock
-detection. For our static, non game engine use cases, detecting corners is interesting as another
-layer that sokoban puzzle editing can render while designing puzzles.
+Detecting corners is again one of those things that solvers can use - it improves deadlock detection
+by trimming some of the search space branches. For our static, non game engine use cases, detecting
+corners is interesting as another layer that sokoban puzzle editing can render while designing
+puzzles.
 
 ## Duplicate board checker?
 
