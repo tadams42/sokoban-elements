@@ -439,8 +439,9 @@ Conventional-commit subjects (`feat:`, `fix:`, `refact:`, `docs:`) with type nam
 `main` tracks `origin/main`.
 
 - Committing straight onto `main` is fine — no branch and no PR for ordinary work.
-- **Do not push to `origin`.** Publishing the branch is the user's call, not part of finishing a
-  task. The one exception is `/release`, which pushes `main` and the tag.
+- Pushing `main` to `origin` is fine without asking: the user is the sole maintainer. Wait until the
+  commits are settled and need no more amends or rebases. Tags are different: only `/release` pushes
+  them (see "CI and releasing").
 
 ### Changelog
 
