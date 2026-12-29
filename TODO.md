@@ -1,13 +1,5 @@
 # TODO
 
-## SokobanYASC board conditions
-
-They probably exist for a reason, but we are not currently checking them... On the other hand, that
-reasoning may be needed only when game session starts (out of scope for this crate) and may be
-completely irrelevant when editing boards (which is actually in scope of this crate).
-
-- allow empty rows / cols
-
 ## Reconstructing the board from `SavedGame`?
 
 - `SavedGame` should be full solution, and verifying this is not in the scope - we should just

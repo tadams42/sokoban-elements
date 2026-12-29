@@ -3,7 +3,7 @@
 Various parts and pieces that are useful in context of
 [Sokoban](https://en.wikipedia.org/wiki/Sokoban) game engines and solvers.
 
-I might become full game engine in the future, but for now it is just a dumping ground for code that
+It might become full game engine in the future, but for now it is just a dumping ground for code that
 is useful, but doesn't fit in the scope of
 [sokoban-elements crate](https://github.com/tadams42/sokoban-elements) crate.
 
