@@ -253,7 +253,7 @@ crate. This crate parses and prints saved games; it does not play them.
 
 ```toml
 [dependencies]
-sokoban-elements = { version = "0.2.1", features = ["json"] }
+sokoban-elements = { version = "0.3.0", features = ["json"] }
 ```
 
 `serde` alone pulls in no JSON parser, so it stays useful for compact formats like `bincode` or
