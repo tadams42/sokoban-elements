@@ -257,6 +257,7 @@ impl StaticBoardAnalysis {
     ///
     /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/enclosed_area.png)
     /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/hexoban_enclosed_area.png)
+    /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/trioban_enclosed_area.png)
     /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/octoban_enclosed_area.png)
     ///
     /// # Usage
