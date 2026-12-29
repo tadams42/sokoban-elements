@@ -2,7 +2,7 @@ use std::collections::{HashMap, VecDeque};
 
 use crate::{
     BoardArea, BoardSyntaxError, BoardSyntaxErrorKind, BoxID, Boxbox, Direction, Goal, GoalID,
-    Point2D, Pusher, PusherID, Size2D, SokobanPlus, Tessellation, TileKind, TileShape,
+    Point2D, Pusher, PusherID, Size2D, SokobanPlus, Tessellation, TileKind,
 };
 
 /// Static analysis of game boards (outer walls, corners, play area...)
@@ -18,6 +18,17 @@ use crate::{
 ///
 /// This kind of analysis only makes sense when applied to finalized board designs, ie. a
 /// [`GameBoard`](crate::GameBoard) that is no longer being edited.
+///
+/// # Glossary
+///
+/// All terms mean the same thing in every [`Tessellation`].
+///
+/// - **Playable area**: every position any pusher could reach if there were no boxes and no other
+///   pushers on board. See [`playable_area()`](Self::playable_area()).
+/// - **Blocked**: a position that is a wall or is off the board. Nothing can ever stand there.
+/// - **Corner**: a playable position from which a box can never be pushed, because walls or the
+///   board edge block at least one side of every push direction. See
+///   [`corners()`](Self::corners()).
 ///
 /// # Todo
 ///
@@ -350,6 +361,30 @@ impl StaticBoardAnalysis {
 
     /// Corners in playable area.
     ///
+    /// To push a box, the pusher has to stand on one side of it and the opposite side has to be
+    /// free. A corner is a playable position where no direction offers both, so a box that gets
+    /// there stays there. Only walls and the board edge are considered. Boxes and pushers can move
+    /// away, so they never make a corner.
+    ///
+    /// How many walls that takes depends on the number of push axes through a tile. One wall per
+    /// axis is needed, and the walls don't have to be next to each other:
+    ///
+    /// | Tile                              | Push axes | Walls needed                     |
+    /// | --------------------------------- | --------- | -------------------------------- |
+    /// | `Sokoban` and `Octoban` square    | 2         | 2                                |
+    /// | `Hexoban` hexagon                 | 3         | 3                                |
+    /// | `Trioban` triangle                | 3         | 2, each wall lies on two axes    |
+    /// | `Octoban` octagon                 | 4         | 4                                |
+    ///
+    /// # Usage
+    ///
+    /// - Puzzle editors can highlight corners while a board is being designed.
+    /// - Solvers can reject any push that leaves a box in a corner without a goal. Corners that
+    ///   hold a goal are included here, because a box is just as stuck there. A solver has to
+    ///   subtract [`goals_positions()`](Self::goals_positions()) before it treats a corner as a
+    ///   deadlock, or it will reject valid solutions.
+    /// - This doesn't apply to reverse solving mode. Pulling a box out of a corner is possible.
+    ///
     /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/corners_in_playable_area.png)
     /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/hexoban_corners.png)
     /// ![](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/trioban_corners.png)
@@ -358,7 +393,7 @@ impl StaticBoardAnalysis {
         let mut retv = BoardArea::new(self.size);
 
         for pos in self.playable_area() {
-            if !self.walls_positions.contains(pos) && self.is_corner(pos) {
+            if self.is_corner(pos) {
                 retv.add_point(pos);
             }
         }
@@ -413,78 +448,28 @@ impl StaticBoardAnalysis {
         })
     }
 
-    /// Is the given position a corner, ie. is it adjacent to walls in such a way that a box placed
-    /// there would be stuck?
+    /// Is the given position a corner, ie. would a box placed there be stuck forever?
     fn is_corner(&self, at: Point2D) -> bool {
-        let is_wall =
-            |p: Option<Point2D>| -> bool { p.is_some_and(|pp| self.walls_positions.contains(pp)) };
+        // `neighbor()` returns `None` in two cases, and both have to count as blocked:
+        //
+        // - Off-board position. Neither a box nor a pusher can leave the board, and `flood_fill()`
+        //   stops at the board edge for the same reason. Boards that are not closed therefore have
+        //   corners along their edge.
+        // - Direction that doesn't exist for a tile, ie. diagonals of `Octoban` squares. Nothing
+        //   can be pushed that way. This is why squares and octagons need no separate handling.
+        let is_free = |to: Direction| -> bool {
+            at.neighbor(self.tessellation, to, self.size)
+                .is_some_and(|pos| !self.walls_positions.contains(pos))
+        };
 
-        match self.tessellation {
-            Tessellation::Sokoban => {
-                let l = at.neighbor(self.tessellation, Direction::Left, self.size);
-                let u = at.neighbor(self.tessellation, Direction::Up, self.size);
-                let r = at.neighbor(self.tessellation, Direction::Right, self.size);
-                let d = at.neighbor(self.tessellation, Direction::Down, self.size);
-
-                (is_wall(l) && is_wall(u))
-                    || (is_wall(u) && is_wall(r))
-                    || (is_wall(r) && is_wall(d))
-                    || (is_wall(d) && is_wall(l))
-            }
-
-            Tessellation::Hexoban => {
-                let l = at.neighbor(self.tessellation, Direction::Left, self.size);
-                let r = at.neighbor(self.tessellation, Direction::Right, self.size);
-                let nw = at.neighbor(self.tessellation, Direction::NorthWest, self.size);
-                let ne = at.neighbor(self.tessellation, Direction::NorthEast, self.size);
-                let sw = at.neighbor(self.tessellation, Direction::SouthWest, self.size);
-                let se = at.neighbor(self.tessellation, Direction::SouthEast, self.size);
-
-                (is_wall(l) && is_wall(nw) && is_wall(ne))
-                    || (is_wall(nw) && is_wall(ne) && is_wall(r))
-                    || (is_wall(ne) && is_wall(r) && is_wall(se))
-                    || (is_wall(r) && is_wall(se) && is_wall(sw))
-                    || (is_wall(se) && is_wall(sw) && is_wall(l))
-                    || (is_wall(sw) && is_wall(l) && is_wall(nw))
-            }
-
-            Tessellation::Trioban => {
-                at.neighbors(self.tessellation, self.size)
-                    .map_or(0, |iter_neighbors| {
-                        iter_neighbors.filter(|(_d, p)| is_wall(Some(*p))).count()
-                    })
-                    >= 4
-            }
-
-            Tessellation::Octoban => {
-                if self.tessellation.tile_shape_from_pos(at.x, at.y) == TileShape::Octagon {
-                    let l = at.neighbor(self.tessellation, Direction::Left, self.size);
-                    let u = at.neighbor(self.tessellation, Direction::Up, self.size);
-                    let r = at.neighbor(self.tessellation, Direction::Right, self.size);
-                    let d = at.neighbor(self.tessellation, Direction::Down, self.size);
-                    let nw = at.neighbor(self.tessellation, Direction::NorthWest, self.size);
-                    let ne = at.neighbor(self.tessellation, Direction::NorthEast, self.size);
-                    let sw = at.neighbor(self.tessellation, Direction::SouthWest, self.size);
-                    let se = at.neighbor(self.tessellation, Direction::SouthEast, self.size);
-
-                    (is_wall(l) && is_wall(nw) && is_wall(u))
-                        || (is_wall(u) && is_wall(ne) && is_wall(r))
-                        || (is_wall(r) && is_wall(se) && is_wall(d))
-                        || (is_wall(d) && is_wall(sw) && is_wall(l))
-                } else {
-                    // if at.tile_shape() == TileShape::Square {
-                    let l = at.neighbor(self.tessellation, Direction::Left, self.size);
-                    let u = at.neighbor(self.tessellation, Direction::Up, self.size);
-                    let r = at.neighbor(self.tessellation, Direction::Right, self.size);
-                    let d = at.neighbor(self.tessellation, Direction::Down, self.size);
-
-                    (is_wall(l) && is_wall(u))
-                        || (is_wall(u) && is_wall(r))
-                        || (is_wall(r) && is_wall(d))
-                        || (is_wall(d) && is_wall(l))
-                }
-            }
-        }
+        // Don't replace this with counting walls or looking for consecutive ones. `Hexoban` walls
+        // at `Left`, `NorthEast` and `SouthEast` make a corner without touching each other, while
+        // `Octoban` walls at `Left`, `NorthWest` and `Up` still leave one diagonal open.
+        !self
+            .tessellation
+            .known_directions()
+            .iter()
+            .any(|direction| is_free(*direction) && is_free(direction.opposite()))
     }
 
     /// All board positions that are touching active [`playable_area()`](Self::playable_area()).
@@ -731,5 +716,216 @@ mod tests {
         );
 
         Ok(())
+    }
+
+    mod test_corners {
+        use super::*;
+        use crate::{MirrorAxis, Rotation};
+
+        fn analyzed(board: &GameBoard) -> Result<StaticBoardAnalysis, BoardSyntaxError> {
+            StaticBoardAnalysis::new(
+                board.iter().map(|(_, tile)| tile),
+                board.size(),
+                board.tessellation(),
+                None,
+            )
+        }
+
+        /// Puts a pusher on `at`, surrounds it with every possible combination of walls and returns
+        /// `(corners, combinations)` counts.
+        fn count_corners(
+            at: Point2D, tessellation: Tessellation,
+        ) -> Result<(usize, u32), BoardSyntaxError> {
+            let size = Size2D::new(7, 7);
+            // `Trioban` reports each neighbor under two directions
+            let neighbors: HashSet<Point2D> = at
+                .neighbors(tessellation, size)
+                .into_iter()
+                .flatten()
+                .map(|(_, pos)| pos)
+                .collect();
+
+            let combinations = 1_u32 << neighbors.len();
+            let mut corners: usize = 0;
+
+            for combination in 0..combinations {
+                let mut tiles = vec![TileKind::Floor; size.size()];
+                tiles[at.idx(size)] = TileKind::Pusher;
+                for (bit, pos) in neighbors.iter().enumerate() {
+                    if combination & (1_u32 << bit) != 0 {
+                        tiles[pos.idx(size)] = TileKind::Wall;
+                    }
+                }
+
+                let analysis =
+                    StaticBoardAnalysis::new(tiles.into_iter(), size, tessellation, None)?;
+                if analysis.corners().contains(at) {
+                    corners += 1;
+                }
+            }
+
+            Ok((corners, combinations))
+        }
+
+        /// Expected counts are worked out by hand. Two opposite neighbors can be walls in 4 ways
+        /// and 3 of them block the axis, so `n` independent axes give `3^n` corners. `Trioban`
+        /// triangle has 3 neighbors and any 2 of them are enough: 3 pairs and 1 triple.
+        #[test]
+        fn it_finds_corners_for_every_combination_of_walls() -> Result<(), BoardSyntaxError> {
+            for (tessellation, at, expected) in [
+                (Tessellation::Sokoban, (3_usize, 3_usize), (9, 16)),
+                // even and odd rows are offset differently
+                (Tessellation::Hexoban, (3, 2), (27, 64)),
+                (Tessellation::Hexoban, (3, 3), (27, 64)),
+                // triangle pointing down and up
+                (Tessellation::Trioban, (3, 3), (4, 8)),
+                (Tessellation::Trioban, (2, 3), (4, 8)),
+                // octagon and square
+                (Tessellation::Octoban, (3, 3), (81, 256)),
+                (Tessellation::Octoban, (2, 3), (9, 16)),
+            ] {
+                assert_eq!(
+                    count_corners(at.into(), tessellation)?,
+                    expected,
+                    "{tessellation:?} {at:?}"
+                );
+            }
+            Ok(())
+        }
+
+        fn is_corner_with_walls_at(
+            directions: &[Direction], tessellation: Tessellation,
+        ) -> Result<bool, BoardSyntaxError> {
+            let size = Size2D::new(7, 7);
+            let at = Point2D::new(3, 3);
+            let mut tiles = vec![TileKind::Floor; size.size()];
+            tiles[at.idx(size)] = TileKind::Pusher;
+            for direction in directions {
+                if let Some(pos) = at.neighbor(tessellation, *direction, size) {
+                    tiles[pos.idx(size)] = TileKind::Wall;
+                }
+            }
+            Ok(StaticBoardAnalysis::new(tiles.into_iter(), size, tessellation, None)?
+                .corners()
+                .contains(at))
+        }
+
+        #[test]
+        fn when_hexoban_walls_alternate_it_is_a_corner() -> Result<(), BoardSyntaxError> {
+            for walls in [
+                [Direction::Left, Direction::NorthEast, Direction::SouthEast],
+                [Direction::Right, Direction::NorthWest, Direction::SouthWest],
+            ] {
+                assert!(is_corner_with_walls_at(&walls, Tessellation::Hexoban)?);
+            }
+            Ok(())
+        }
+
+        #[test]
+        fn when_octoban_diagonal_is_open_it_is_not_a_corner() -> Result<(), BoardSyntaxError> {
+            let mut walls = vec![Direction::Left, Direction::NorthWest, Direction::Up];
+            assert!(!is_corner_with_walls_at(&walls, Tessellation::Octoban)?);
+
+            walls.push(Direction::SouthWest);
+            assert!(is_corner_with_walls_at(&walls, Tessellation::Octoban)?);
+            Ok(())
+        }
+
+        #[test]
+        fn board_edge_blocks_a_box() -> Result<(), BoardSyntaxError> {
+            let size = Size2D::new(3, 3);
+            let mut tiles = vec![TileKind::Floor; size.size()];
+            tiles[4] = TileKind::Pusher;
+            let corners =
+                StaticBoardAnalysis::new(tiles.into_iter(), size, Tessellation::Sokoban, None)?
+                    .corners();
+
+            assert_eq!(
+                Vec::from_iter(&corners),
+                [(0_usize, 0_usize), (2, 0), (0, 2), (2, 2)].map(Point2D::from)
+            );
+            Ok(())
+        }
+
+        #[test]
+        fn it_ignores_boxes_and_keeps_corners_with_goals() -> Result<(), BoardSyntaxError> {
+            let board = GameBoard::parsed(
+                indoc! {"
+                    #####
+                    #.$@#
+                    #####"},
+                Tessellation::Sokoban,
+            )?;
+            assert_eq!(
+                Vec::from_iter(&analyzed(&board)?.corners()),
+                [(1_usize, 1_usize), (3, 1)].map(Point2D::from)
+            );
+            Ok(())
+        }
+
+        #[test]
+        fn when_there_is_no_pusher_there_are_no_corners() -> Result<(), BoardSyntaxError> {
+            for text in ["", "###\n# #\n###"] {
+                let board = GameBoard::parsed(text, Tessellation::Sokoban)?;
+                assert!(analyzed(&board)?.corners().is_empty());
+            }
+            Ok(())
+        }
+
+        /// Marks all corners with goals. Goals move together with the board, so after a transform
+        /// they have to match corners found from scratch.
+        #[test]
+        fn corners_follow_mirroring_and_rotation() -> Result<(), BoardSyntaxError> {
+            let text = indoc! {"
+                ##########
+                #@  #    #
+                #      # #
+                #  #     #
+                # ##  #  #
+                #     ## #
+                #  #     #
+                ##########"};
+
+            // `Hexoban` text uses two characters per tile, so build all boards from tiles
+            let source = GameBoard::parsed(text, Tessellation::Sokoban)?;
+            let tiles = Vec::from_iter(source.iter().map(|(_, tile)| tile));
+
+            for tessellation in Tessellation::ALL {
+                let mut board = GameBoard::parsed_from_tiles(
+                    &tiles,
+                    source.width(),
+                    source.height(),
+                    tessellation,
+                )?;
+                let corners = analyzed(&board)?.corners();
+                assert!(!corners.is_empty(), "{tessellation:?}");
+                for pos in &corners {
+                    let at = (pos.x, pos.y);
+                    board[at] = if board[at] == TileKind::Pusher {
+                        TileKind::PusherOnGoal
+                    } else {
+                        TileKind::Goal
+                    };
+                }
+
+                let mut mirrored = board.clone();
+                mirrored.mirror(MirrorAxis::Horizontal);
+                let mut flipped = board.clone();
+                flipped.mirror(MirrorAxis::Vertical);
+                let mut rotated = board.clone();
+                rotated.rotate(Rotation::Clockwise);
+
+                for transformed in [mirrored, flipped, rotated] {
+                    let analysis = analyzed(&transformed)?;
+                    assert_eq!(
+                        &analysis.corners(),
+                        analysis.goals_positions(),
+                        "{tessellation:?}\n{}",
+                        transformed.printed(true)
+                    );
+                }
+            }
+            Ok(())
+        }
     }
 }
