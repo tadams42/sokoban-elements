@@ -36,12 +36,15 @@ use crate::{
 ///   [`significant_walls()`](Self::significant_walls()).
 /// - **Outer area**: positions outside of the board outline. See
 ///   [`outer_area()`](Self::outer_area()).
+/// - **Outer wall**: a significant wall that touches the outer area, touches a gap in the outline
+///   or lies on the board edge. See [`outer_walls()`](Self::outer_walls()).
+/// - **Inner wall**: any other significant wall. See [`inner_walls()`](Self::inner_walls()).
 /// - **Enclosed area**: walls and floors that no pusher can reach or touch, but which are still
 ///   inside of the board outline. Renderers may know these as "wall tops". See
 ///   [`enclosed_area()`](Self::enclosed_area()).
 ///
-/// Every position on board belongs to exactly one of: playable area, significant walls, outer area
-/// or enclosed area.
+/// Every position on board belongs to exactly one of: playable area, outer walls, inner walls,
+/// outer area or enclosed area.
 ///
 /// # Todo
 ///
@@ -475,6 +478,66 @@ impl StaticBoardAnalysis {
             x,
             y,
         })
+    }
+
+    /// The part of [`significant_walls()`](Self::significant_walls()) that forms the board outline.
+    ///
+    /// These are the ones that touch [`outer_area()`](Self::outer_area()) or lie on the board edge.
+    /// Gaps in the outline, where a significant wall is missing, are included and also count as
+    /// outside. All others are [`inner_walls()`](Self::inner_walls()). In following board, `O` marks
+    /// outer and `I` marks inner walls:
+    ///
+    /// ```text
+    /// #########      OOOOOOOOO
+    /// #@  #   #      O@  I   O
+    /// #   #   #      O   I   O
+    /// #     # #      O     I O
+    /// #########      OOOOOOOOO
+    /// ```
+    ///
+    /// # Usage
+    ///
+    /// Renderers can draw a shadow around the outline of the board, and leave it out on walls
+    /// inside of the board. A wall that sticks out from the outline into the board is an inner wall
+    /// for that reason, even though it is connected to outer walls. Don't expect inner walls to be
+    /// only free-standing blocks.
+    pub fn outer_walls(&self) -> BoardArea {
+        let significant_walls = self.significant_walls();
+        let mut outside = self.outer_area();
+
+        // A wall on the board edge faces the outside, but has no on-board outer area next to it.
+        let faces = |pos: Point2D, outside: &BoardArea| -> bool {
+            self.is_on_board_edge(pos)
+                || pos
+                    .touching(self.tessellation, self.size)
+                    .any(|touching| outside.contains(touching))
+        };
+
+        // Significant walls include positions where a wall is missing. Those on the outline are
+        // gaps that show the outside, so real walls behind them are still outer walls. Without
+        // this, a floor column added next to a `Trioban` outline (which mirroring does) would turn
+        // some walls of that outline into inner ones.
+        let gaps: Vec<Point2D> = significant_walls
+            .iter()
+            .filter(|pos| !self.walls_positions.contains(*pos) && faces(*pos, &outside))
+            .collect();
+        outside.extend(gaps);
+
+        let mut retv = BoardArea::new(self.size);
+        retv.extend(significant_walls.iter().filter(|pos| faces(*pos, &outside)));
+        retv
+    }
+
+    /// The part of [`significant_walls()`](Self::significant_walls()) that is not in
+    /// [`outer_walls()`](Self::outer_walls()).
+    ///
+    /// These are free-standing blocks, and walls that stick out from the outline into the board.
+    pub fn inner_walls(&self) -> BoardArea {
+        let mut retv = self.significant_walls();
+        for pos in self.outer_walls() {
+            retv.remove_point(pos);
+        }
+        retv
     }
 
     fn positions(&self) -> impl Iterator<Item = Point2D> {
@@ -1002,6 +1065,7 @@ mod tests {
 
     mod test_areas {
         use super::*;
+        use crate::{MirrorAxis, Rotation};
 
         fn analyzed(
             text: &str, tessellation: Tessellation,
@@ -1072,13 +1136,39 @@ mod tests {
         }
 
         #[test]
+        fn walls_that_stick_into_the_board_are_inner() -> Result<(), BoardSyntaxError> {
+            let analysis = analyzed(BLOCKS, Tessellation::Sokoban)?;
+            let inner = analysis.inner_walls();
+
+            // connected to the top outer wall, which itself stays outer
+            assert!(inner.contains(Point2D::new(4, 1)));
+            assert!(inner.contains(Point2D::new(4, 2)));
+            assert!(analysis.outer_walls().contains(Point2D::new(4, 0)));
+
+            // 2 of those, 8 around the solid block and 16 around the hollow one
+            assert_eq!(inner.len(), 26);
+            assert_eq!(analysis.outer_walls().len(), 44);
+            Ok(())
+        }
+
+        #[test]
+        fn when_outline_is_thick_walls_facing_the_outside_are_outer() -> Result<(), BoardSyntaxError>
+        {
+            let analysis = analyzed(THICK_OUTLINE, Tessellation::Sokoban)?;
+            assert_eq!(analysis.outer_walls(), analysis.significant_walls());
+            assert!(analysis.inner_walls().is_empty());
+            Ok(())
+        }
+
+        #[test]
         fn every_position_belongs_to_exactly_one_area() -> Result<(), BoardSyntaxError> {
             for tessellation in Tessellation::ALL {
                 for text in [BLOCKS, THICK_OUTLINE, OPEN, "", "###\n# #\n###"] {
                     let analysis = analyzed(text, tessellation)?;
                     let areas = [
                         analysis.playable_area(),
-                        analysis.significant_walls(),
+                        analysis.outer_walls(),
+                        analysis.inner_walls(),
                         analysis.outer_area(),
                         analysis.enclosed_area(),
                     ];
@@ -1088,6 +1178,72 @@ mod tests {
                             1,
                             "{tessellation:?} {pos}\n{text}"
                         );
+                    }
+                }
+            }
+            Ok(())
+        }
+
+        /// Marks walls of an area with goals on an otherwise empty board of the same size. That
+        /// board transforms the same way, so its goals have to match the area found from scratch.
+        ///
+        /// Compares only positions that hold walls. Transforms can add floors around the board, and
+        /// some of those are then detected as missing walls.
+        #[test]
+        fn walls_follow_mirroring_and_rotation() -> Result<(), BoardSyntaxError> {
+            let source = GameBoard::parsed(BLOCKS, Tessellation::Sokoban)?;
+            let tiles = Vec::from_iter(source.iter().map(|(_, tile)| tile));
+            let size = source.size();
+            let transforms: [fn(&mut GameBoard); 3] = [
+                |board| board.mirror(MirrorAxis::Horizontal),
+                |board| board.mirror(MirrorAxis::Vertical),
+                |board| board.rotate(Rotation::Clockwise),
+            ];
+            let areas: [fn(&StaticBoardAnalysis) -> Option<BoardArea>; 3] = [
+                |a| a.outer_walls().intersection(a.walls_positions()),
+                |a| a.inner_walls().intersection(a.walls_positions()),
+                |a| a.enclosed_area().intersection(a.walls_positions()),
+            ];
+
+            for tessellation in Tessellation::ALL {
+                for area in areas {
+                    let analysis =
+                        StaticBoardAnalysis::new(tiles.iter().copied(), size, tessellation, None)?;
+                    let mut marks = vec![TileKind::Floor; size.size()];
+                    for pos in area(&analysis).into_iter().flatten() {
+                        marks[pos.idx(size)] = TileKind::Goal;
+                    }
+
+                    for transform in transforms {
+                        let mut board = GameBoard::parsed_from_tiles(
+                            &tiles,
+                            size.width,
+                            size.height,
+                            tessellation,
+                        )?;
+                        let mut marked = GameBoard::parsed_from_tiles(
+                            &marks,
+                            size.width,
+                            size.height,
+                            tessellation,
+                        )?;
+                        transform(&mut board);
+                        transform(&mut marked);
+
+                        let found = StaticBoardAnalysis::new(
+                            board.iter().map(|(_, tile)| tile),
+                            board.size(),
+                            tessellation,
+                            None,
+                        )?;
+                        let expected = BoardArea::from_points(
+                            marked.size(),
+                            marked
+                                .iter()
+                                .filter(|(_, tile)| tile.has_goal())
+                                .map(|((x, y), _)| Point2D::new(x, y)),
+                        );
+                        assert_eq!(area(&found), Some(expected), "{tessellation:?}");
                     }
                 }
             }
