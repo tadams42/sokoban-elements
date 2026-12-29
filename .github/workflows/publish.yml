@@ -1,8 +1,9 @@
 name: Publish
 
 # Publishing is driven by *publishing a GitHub release*, not by pushing the tag. The tag is
-# created locally by `cargo release` and pushed by hand; the release is then created from that
-# tag in the GitHub UI, and publishing it is what triggers this workflow.
+# created locally by `cargo release` and pushed on its own; the release is then created from that
+# tag, and publishing it is what triggers this workflow. The `/release` skill in
+# `.claude/skills/release/SKILL.md` does all of that.
 on:
   release:
     types: [published]

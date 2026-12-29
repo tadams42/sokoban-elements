@@ -30,9 +30,11 @@ rustdoc-args = ["-D", "warnings"]
 [package.metadata.release]
 # The `## Feature flags` section of the crate docs shows a `[dependencies]` snippet with a
 # version in it, which is exactly the kind of thing that silently rots one release after it is
-# written. `cargo release` rewrites it as part of the version bump instead.
+# written. `cargo release` rewrites it as part of the version bump instead. It also turns the
+# `## unreleased` section of the changelog into the section of the new version.
 pre-release-replacements = [
     { file = "src/lib.rs.md", search = 'sokoban-elements = \{ version = "[^"]+"', replace = 'sokoban-elements = { version = "{{version}}"', exactly = 1 },
+    { file = "../../CHANGELOG.md", search = '^## unreleased$', replace = "## unreleased\n\n## v{{version}} ({{date}})", exactly = 1 },
 ]
 
 [features]

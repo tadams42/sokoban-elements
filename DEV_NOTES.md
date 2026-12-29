@@ -137,45 +137,27 @@ Only `sokoban-elements` is published; `manyban-engine` is `publish = false` and 
 Both crates share one version and move in lockstep, and the release is cut from `main` - there is no
 release branch.
 
-1. Bump, commit and tag, with [`cargo-release`](https://github.com/crate-ci/cargo-release):
+Changes are recorded by hand in `CHANGELOG.md`, under `## unreleased`, as they are made.
 
-   ```sh
-   cargo release version 0.2.0 --workspace            # dry run, shows what would change
-   cargo release version 0.2.0 --workspace --execute  # bumps both manifests
-   cargo release replace --workspace --execute        # rewrites the version in the docs
-   cargo release commit --execute                     # "build: bumped version to v0.2.0"
-   cargo release tag --execute                        # unannotated tag `v0.2.0`
-   ```
+To release, run this in Claude Code:
 
-   `replace` is a separate step and takes no version argument - it reads the version already in
-   the manifest, so it has to run *after* `version`. Skipping it leaves the `[dependencies]`
-   snippet in `src/lib.rs.md` advertising the previous release.
+```text
+/release          # version chosen from the changelog
+/release 0.4.0    # or patch, minor, major
+```
 
-   `[workspace.metadata.release]` in the root `Cargo.toml` sets `publish = false` and `push =
-   false`, so `cargo release` never uploads anything and never pushes. Both remain deliberate
-   manual steps.
+It checks the tree, completes the changelog, bumps, tags, pushes, creates the GitHub release and
+confirms the upload to crates.io, without asking for confirmation. The steps are in
+`.claude/skills/release/SKILL.md`, and all of them can also be run by hand.
 
-2. Push the commit and the tag:
+`cargo release` itself never uploads or pushes, because `[workspace.metadata.release]` in the root
+`Cargo.toml` sets `publish = false` and `push = false`. The upload is done by
+`.github/workflows/publish.yml`, which runs when the GitHub release is published. It uses
+[trusted publishing](https://crates.io/docs/trusted-publishing) - a short-lived OIDC token, no API
+token stored in the repository - and refuses to publish if the tag does not match the version in
+`Cargo.toml`.
 
-   ```sh
-   git push origin main
-   git push origin v0.2.0
-   ```
-
-   **Not `--follow-tags`.** That pushes annotated tags only, and `tag-message = ""` makes
-   `cargo release` produce a *lightweight* tag - so `--follow-tags` silently pushes the commit
-   and leaves the tag behind, and the GitHub release then has no tag to be created from. Check
-   with `git ls-remote --tags origin`.
-
-3. Create the GitHub release from that tag in the GitHub UI.
-
-4. Publishing the GitHub release triggers `.github/workflows/publish.yml`, which uploads
-   `sokoban-elements` to crates.io using
-   [trusted publishing](https://crates.io/docs/trusted-publishing) - a short-lived OIDC token, no
-   API token stored in the repository. The workflow refuses to publish if the tag does not match
-   the version in `Cargo.toml`.
-
-`workflow_dispatch` on that workflow runs the whole path as a dry run, which is the way to check
+`workflow_dispatch` on `publish.yml` runs the whole path as a dry run, which is the way to check
 the crates.io side without publishing anything.
 
 Trusted publishing is configured on crates.io against **this repository and this workflow's

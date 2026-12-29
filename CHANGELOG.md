@@ -1,0 +1,26 @@
+# Changelog
+
+Notable changes to `sokoban-elements`.
+
+## unreleased
+
+## v0.3.0 (2026-12-29)
+
+### Breaking changes
+
+- `StaticBoardAnalysis::new()` returns `InputSizeNotMatchedByDeclaredSize` when it gets too few tiles. Before, only too many tiles were an error.
+- `StaticBoardAnalysis::significant_walls()` returns every non-playable position that shares an edge or a vertex with the playable area. Trioban results now include triangles that touch it only at a point. Sokoban results no longer include positions next to unreachable floors. `GameBoard::normalize()` keeps these walls, so its results can change too.
+- Writing run-length encoded data is no longer supported. `WriterSettings::rle_encode` is removed. Reading it still works.
+
+### Added
+
+- `StaticBoardAnalysis::enclosed_area()` returns walls and floors inside of the board outline that no pusher can reach or touch. Renderers can draw them as wall tops.
+- `StaticBoardAnalysis::outer_walls()` and `inner_walls()` split significant walls into the board outline and everything inside of it.
+- A glossary of board analysis terms, and more example images, in the `StaticBoardAnalysis` docs.
+
+### Fixed
+
+- `StaticBoardAnalysis::corners()` finds Hexoban corners whose walls are not next to each other.
+- `StaticBoardAnalysis::corners()` no longer reports Octoban octagons that a box can still leave diagonally, and finds ones it used to miss.
+- `StaticBoardAnalysis::corners()` treats the board edge as blocking a box, which matters for boards that are not closed.
+- `StaticBoardAnalysis::outer_area()` no longer panics when only one board dimension is zero.

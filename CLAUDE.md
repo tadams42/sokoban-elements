@@ -16,8 +16,8 @@ A `cargo` workspace with two members:
 Bare `src/…` and `doc/…` paths below are relative to **`crates/sokoban-elements/`**; the engine's
 own `CLAUDE.md` resolves them against its own crate root. Commands run from the **workspace root**,
 which is also where
-`Cargo.lock`, `target/`, `README.md`, `TODO.md`, `LICENSE` and every dotfile sit. `/target` and
-`/scratchpad` in `.gitignore` are root-anchored.
+`Cargo.lock`, `target/`, `README.md`, `CHANGELOG.md`, `TODO.md`, `LICENSE` and every dotfile sit.
+`/target` and `/scratchpad` in `.gitignore` are root-anchored.
 
 **The dependency edge is one-way: `manyban-engine → sokoban-elements`.** Nothing in
 `sokoban-elements` may call into the engine, not even from a test — there is no dev-dependency back
@@ -440,7 +440,23 @@ Conventional-commit subjects (`feat:`, `fix:`, `refact:`, `docs:`) with type nam
 
 - Committing straight onto `main` is fine — no branch and no PR for ordinary work.
 - **Do not push to `origin`.** Publishing the branch is the user's call, not part of finishing a
-  task.
+  task. The one exception is `/release`, which pushes `main` and the tag.
+
+### Changelog
+
+`CHANGELOG.md` is written by hand, never generated from the commit log. A commit that changes
+something a user of `sokoban-elements` would notice adds its entry under `## unreleased` in the same
+commit. If the change alters something that is itself unreleased, edit the existing entry instead.
+
+- Subsections, in this order and only when needed: `### Breaking changes`, `### Added`,
+  `### Changed`, `### Fixed`. `/release` picks the version from them, so an entry in the wrong one
+  gives a wrong version number.
+- Entries are about `sokoban-elements` and don't say so. `manyban-engine` is unpublished and
+  normally gets none.
+- **Keep each entry on one line, however long.** The section becomes the GitHub release notes, and
+  GitHub shows a line break inside an entry as a line break.
+- **Don't rename the `## unreleased` heading**, and keep it when it is empty. `cargo release` finds
+  it by exact text and adds `## vX.Y.Z (YYYY-MM-DD)` below it.
 
 ### CI and releasing
 
@@ -456,7 +472,8 @@ crates.io is updated; and the job refuses to publish when the tag does not match
 `Cargo.toml`. `workflow_dispatch` runs the same path as a dry run.
 
 Version bumps are `cargo release` (config in the root `Cargo.toml`), set to `publish = false` and
-`push = false` — it bumps, commits and tags only. Both crates share one version and move in lockstep
-even though `manyban-engine` is `publish = false`, because `manyban-engine` declares
-`sokoban-elements = { version = "…", path = … }` and that string has to track. **The full procedure
-is `DEV_NOTES.md`, not here.**
+`push = false` — it bumps, updates the changelog heading, commits and tags only. Both crates share
+one version and move in lockstep even though `manyban-engine` is `publish = false`, because
+`manyban-engine` declares `sokoban-elements = { version = "…", path = … }` and that string has to
+track. **The full procedure is the `/release` skill, `.claude/skills/release/SKILL.md`, not here.**
+Only the user starts it.
