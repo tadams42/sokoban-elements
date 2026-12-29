@@ -9,23 +9,11 @@
 
 Can we reconstruct game board by replaying that `SavedGame`?
 
-## Static analysis - outer walls?
+## Regenerate `octoban_corners.png`
 
-- it is useful to distinguish between inner and outer walls: when rendering boards, inner walls can
-  have shadow rendered
-
-## Static analysis - corners?
-
-We already have rudimentary but somewhat convoluted implementation. What it is missing is more
-pathological edge cases for tessellations other than `Sokoban`. And tests...
-
-> Note that a corner is defined by its two direct neighbours, a position `(x, y)` is a bottom-left
-> corner if positions `(x − 1, y)` and `(x, y − 1)` are walls.
-
-Detecting corners is again one of those things that solvers can use - it improves deadlock detection
-by trimming some of the search space branches. For our static, non game engine use cases, detecting
-corners is interesting as another layer that sokoban puzzle editing can render while designing
-puzzles.
+It marks the octagon at `(10, 6)` as a corner. That was a bug in `StaticBoardAnalysis::corners()`: a
+box can still be pushed away from there diagonally. Keep the file name, since published docs link to
+it.
 
 ## Duplicate board checker?
 

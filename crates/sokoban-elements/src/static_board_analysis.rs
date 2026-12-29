@@ -45,16 +45,6 @@ use crate::{
 ///
 /// Every position on board belongs to exactly one of: playable area, outer walls, inner walls,
 /// outer area or enclosed area.
-///
-/// # Todo
-///
-/// - construct and test more pathological cases for Trioban / Hexoban / Octoban (play area,
-///   significant walls, corners, ...)
-/// - wall surrounded by walls in play area?
-///   - in Sokoban this wall should not be marked as playable, neither should floors in same
-///     position
-///   - when rendering game boards, these walls and floors should be rendered as wall-top tile which
-///     means it should be possible to signal the renderer their positions
 pub struct StaticBoardAnalysis {
     tessellation: Tessellation,
     size:         Size2D,
@@ -633,13 +623,8 @@ mod tests {
 
     #[test]
     fn it_calculates_playable_areas() -> Result<(), BoardSyntaxError> {
-        // Test data generated after visually inspecting it works. Probably should be
-        // split into multiple tests that each presents one pathological case
-        // from the following
-        //
-        // - corner wall in non playable area
-        // - missing corner wall is detected
-        // - walls fully surrounded by other walls should not be included
+        // Regression test on one big board, generated after visually inspecting that it works.
+        // Individual edge cases have their own tests in submodules below.
 
         let src = indoc! {"#####   ###########
                            #@  ######       ##
