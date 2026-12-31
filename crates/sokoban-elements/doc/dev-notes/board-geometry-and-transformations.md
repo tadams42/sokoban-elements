@@ -113,7 +113,7 @@ odd `y`, `NW = (x, y-1)` and `NE = (x+1, y-1)`. That is the odd-r convention. Ev
 
 > This describes the **internal** dense form, which is what all transforms operate on. Hexoban's
 > **external** text form (the interlocked `-#-#-` picture; see the module docs at the top of
-> `src/game_board/hexoban.rs`) is a separate encoding used only for parsing and printing.
+> `src/game_board/hexoban_board.rs`) is a separate encoding used only for parsing and printing.
 > The two differ by at least a global half-tile shift. Do not read the internal row-offset
 > convention off the external ASCII, and do not implement geometry through the external form —
 > that dance was removed precisely because it obscured this.
@@ -736,9 +736,9 @@ padding cells with no preimage that §5 calls "not a bug". Note the dimensions t
 *engine's*, computed from §4 plus the minimal-area rule — not the figures in the probe run above,
 which takes the first valid candidate instead.
 
-Board level: `game_board/sokoban.rs` asserts a full rotated board as text, and
-`game_board/{hexoban,trioban}.rs` mark one cell at a time and locate it after the turn — Part F's
-idiom — because Hexoban's printed form is a normalizing separate encoding (§2) and a Trioban turn
+Board level: `game_board/sokoban_board.rs` asserts a full rotated board as text, and
+`game_board/{hexoban,trioban}_board.rs` mark one cell at a time and locate it after the turn — Part
+F's idiom — because Hexoban's printed form is a normalizing separate encoding (§2) and a Trioban turn
 legitimately changes the text's shape.
 
 ### Full tests suite
