@@ -4,6 +4,18 @@ Notable changes to `sokoban-elements`.
 
 ## unreleased
 
+### Breaking changes
+
+- `SokobanPlus::parsed()` and `parsed_legacy()` return the new `SokobanPlusSyntaxErrorKind::InvalidPlusID` for a `Sokoban+ ID` larger than `PlusID::MAX`, with `PieceIdError` as its source. Before, they returned `ParseIntError`.
+
+### Added
+
+- `PlusID::MAX`, the largest valid `PlusID`. `BoxID`, `GoalID` and `PusherID` already had `MAX`.
+
+### Fixed
+
+- `SokobanPlusSyntaxErrorKind::TooManyPlusIDs` errors have `PieceIdError` as their source, and their message gives the correct maximum, 4096 instead of 4095.
+
 ## v0.3.0 (2026-12-29)
 
 ### Breaking changes

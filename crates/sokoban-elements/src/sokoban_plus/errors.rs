@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt::{Display, Formatter};
 use std::num::ParseIntError;
 
-use crate::sokoban_plus::BoxID;
+use crate::{BoxID, GoalID, PieceIdError};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub(super) enum SokobanPlusInputKind {
@@ -13,8 +13,28 @@ pub(super) enum SokobanPlusInputKind {
 /// Variants of input for [`SokobanPlusSyntaxError`]
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum SokobanPlusSyntaxErrorKind {
+    /// `Sokoban+ ID` is not a non-negative integer.
     ParseIntError,
+
+    /// `Sokoban+ ID` is larger than [`PlusID::MAX`](crate::PlusID::MAX).
+    InvalidPlusID,
+
+    /// There are more `Sokoban+ IDs` than a board can have boxes or goals.
     TooManyPlusIDs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum SokobanPlusSyntaxErrorSource {
+    ParseInt(ParseIntError),
+    PieceId(PieceIdError),
+}
+
+impl From<ParseIntError> for SokobanPlusSyntaxErrorSource {
+    fn from(value: ParseIntError) -> Self { Self::ParseInt(value) }
+}
+
+impl From<PieceIdError> for SokobanPlusSyntaxErrorSource {
+    fn from(value: PieceIdError) -> Self { Self::PieceId(value) }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,7 +42,7 @@ struct ErrorPayload {
     pos:        usize,
     input_kind: SokobanPlusInputKind,
     kind:       SokobanPlusSyntaxErrorKind,
-    source:     Option<ParseIntError>,
+    source:     SokobanPlusSyntaxErrorSource,
 }
 
 /// [`std::Error`](std::error::Error) when parsing [`SokobanPlus`](crate::SokobanPlus).
@@ -32,13 +52,13 @@ pub struct SokobanPlusSyntaxError(Box<ErrorPayload>);
 impl SokobanPlusSyntaxError {
     pub(super) fn new(
         pos: usize, input_kind: SokobanPlusInputKind, kind: SokobanPlusSyntaxErrorKind,
-        source: Option<ParseIntError>,
+        source: impl Into<SokobanPlusSyntaxErrorSource>,
     ) -> Self {
         Self(Box::new(ErrorPayload {
             pos,
             input_kind,
             kind,
-            source,
+            source: source.into(),
         }))
     }
 
@@ -61,16 +81,22 @@ impl Display for SokobanPlusSyntaxError {
                 )
             }
 
+            SokobanPlusSyntaxErrorKind::InvalidPlusID => {
+                write!(f, "Sokoban+ ID out of range in {} at {}", input_kind_s, self.0.pos)
+            }
+
             SokobanPlusSyntaxErrorKind::TooManyPlusIDs => {
+                let (pieces, max_id) = match self.0.input_kind {
+                    SokobanPlusInputKind::Boxorder => ("boxes", BoxID::MAX),
+                    SokobanPlusInputKind::Goalorder => ("goals", GoalID::MAX),
+                };
+
                 write!(
                     f,
                     "Sokoban+ {} can't assign more Sokoban+ IDs than maximum allowed number of {} ({})",
                     input_kind_s,
-                    match self.0.input_kind {
-                        SokobanPlusInputKind::Boxorder => "boxes",
-                        SokobanPlusInputKind::Goalorder => "goals",
-                    },
-                    BoxID::MAX
+                    pieces,
+                    u32::from(max_id) + 1
                 )
             }
         }
@@ -80,8 +106,8 @@ impl Display for SokobanPlusSyntaxError {
 impl Error for SokobanPlusSyntaxError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match &self.0.source {
-            Some(ref_box_dyn) => Some(ref_box_dyn),
-            None => None,
+            SokobanPlusSyntaxErrorSource::ParseInt(e) => Some(e),
+            SokobanPlusSyntaxErrorSource::PieceId(e) => Some(e),
         }
     }
 }

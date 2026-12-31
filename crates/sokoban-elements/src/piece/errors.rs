@@ -7,6 +7,7 @@ pub enum PieceIdErrorKind {
     InvalidBoxID,
     InvalidGoalID,
     InvalidPusherID,
+    /// Value is zero, negative or larger than [`PlusID::MAX`](crate::PlusID::MAX).
     InvalidPlusID,
 }
 
@@ -54,7 +55,7 @@ impl Display for PieceIdError {
             PieceIdErrorKind::InvalidPlusID => {
                 write!(
                     f,
-                    "invalid value {} for PlusID, must be in range 1 .. u16::MAX",
+                    "invalid value {} for PlusID, must be in range 1 .. PlusID::MAX",
                     self.value
                 )
             }

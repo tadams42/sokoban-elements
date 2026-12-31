@@ -8,6 +8,8 @@ use crate::{PieceIdError, PieceIdErrorKind};
 /// See [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID) and
 /// [`SokobanPlus`](crate::SokobanPlus) for more details.
 ///
+/// It can't be zero or larger than [`PlusID::MAX`].
+///
 /// # Serde
 ///
 /// With the `serde` feature, this serializes as a bare integer and deserializes through
@@ -21,6 +23,8 @@ use crate::{PieceIdError, PieceIdErrorKind};
 pub struct PlusID(NonZeroU16);
 
 impl PlusID {
+    pub const MAX: u16 = u16::MAX;
+
     pub fn new(id: u16) -> Result<Self, PieceIdError> { id.try_into() }
 }
 
@@ -181,7 +185,8 @@ mod tests {
     fn test_plus_id_is_value_constrained() {
         assert!(PlusID::new(0).is_err());
         assert!(PlusID::try_from(0_u8).is_err());
-        assert!(PlusID::try_from(usize::from(u16::MAX) + 1).is_err());
+        assert!(PlusID::try_from(PlusID::MAX).is_ok());
+        assert!(PlusID::try_from(usize::from(PlusID::MAX) + 1).is_err());
     }
 
     #[test]

@@ -1,6 +1,7 @@
 mod errors;
 mod plus_id;
 
+use std::num::IntErrorKind;
 use std::str::FromStr;
 
 use ahash::AHashMap;
@@ -10,7 +11,7 @@ use itertools::Itertools;
 pub use plus_id::PlusID;
 use regex::Regex;
 
-use crate::{BoxID, GoalID};
+use crate::{BoxID, GoalID, PieceIdError, PieceIdErrorKind};
 
 /// Data for `Sokoban+` variant of game rules.
 ///
@@ -255,7 +256,6 @@ impl SokobanPlus {
         Self::parsed_impl(boxorder, goalorder, false)
     }
 
-    #[expect(clippy::map_err_ignore)]
     fn parsed_impl(
         boxorder: &str, goalorder: &str, treat_99_as_plus_id: bool,
     ) -> Result<Self, SokobanPlusSyntaxError> {
@@ -275,22 +275,22 @@ impl SokobanPlus {
          -> Result<(), SokobanPlusSyntaxError> {
             for (idx, plus_id) in data.iter().enumerate() {
                 if input_kind == SokobanPlusInputKind::Boxorder {
-                    let box_id = BoxID::try_from(idx).map_err(|_| {
+                    let box_id = BoxID::try_from(idx).map_err(|e| {
                         SokobanPlusSyntaxError::new(
                             0,
                             input_kind,
                             SokobanPlusSyntaxErrorKind::TooManyPlusIDs,
-                            None,
+                            e,
                         )
                     })?;
                     retv.set_box_plus_id(box_id, *plus_id);
                 } else {
-                    let goal_id = GoalID::try_from(idx).map_err(|_| {
+                    let goal_id = GoalID::try_from(idx).map_err(|e| {
                         SokobanPlusSyntaxError::new(
                             0,
                             input_kind,
                             SokobanPlusSyntaxErrorKind::TooManyPlusIDs,
-                            None,
+                            e,
                         )
                     })?;
                     retv.set_goal_plus_id(goal_id, *plus_id);
@@ -531,13 +531,31 @@ impl SokobanPlus {
     fn parse_and_normalize_plus_id(
         data: &str, input_kind: SokobanPlusInputKind, treat_99_as_plus_id: bool, pos: usize,
     ) -> Result<Option<PlusID>, SokobanPlusSyntaxError> {
-        let raw_plus_id: u16 = u16::from_str(data).map_err(|e| {
+        let invalid_plus_id = |e: PieceIdError| {
             SokobanPlusSyntaxError::new(
                 pos,
                 input_kind,
-                SokobanPlusSyntaxErrorKind::ParseIntError,
-                Some(e),
+                SokobanPlusSyntaxErrorKind::InvalidPlusID,
+                e,
             )
+        };
+
+        let raw_plus_id: u16 = u16::from_str(data).map_err(|e| {
+            // A number too large for `u16` is also larger than `PlusID::MAX`. Reporting it from
+            // here, instead of parsing into a wider type, covers numbers of any length.
+            if *e.kind() == IntErrorKind::PosOverflow {
+                invalid_plus_id(PieceIdError {
+                    kind:  PieceIdErrorKind::InvalidPlusID,
+                    value: data.to_string(),
+                })
+            } else {
+                SokobanPlusSyntaxError::new(
+                    pos,
+                    input_kind,
+                    SokobanPlusSyntaxErrorKind::ParseIntError,
+                    e,
+                )
+            }
         })?;
 
         let normalized_raw_plus_id =
@@ -550,14 +568,9 @@ impl SokobanPlus {
         if normalized_raw_plus_id == Self::EXPLICIT_NO_PLUS_ID {
             Ok(None)
         } else {
-            match PlusID::new(normalized_raw_plus_id) {
-                Ok(new_plus_id) => Ok(Some(new_plus_id)),
-                Err(_) => {
-                    unreachable!(
-                        "internal bug, failed to create PlusID instance from already validated u16"
-                    )
-                }
-            }
+            PlusID::new(normalized_raw_plus_id)
+                .map(Some)
+                .map_err(invalid_plus_id)
         }
     }
 }
@@ -624,7 +637,6 @@ mod serde_impl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::PieceIdError;
 
     #[test]
     fn it_can_be_constructed_from_boxorder_and_goalorder() -> Result<(), SokobanPlusSyntaxError> {
@@ -708,6 +720,88 @@ mod tests {
         let result = SokobanPlus::parsed("", "")?;
         assert!(result.is_empty());
         Ok(())
+    }
+
+    mod test_parsing_errors {
+        use std::error::Error;
+
+        use super::*;
+
+        fn source_of(error: &SokobanPlusSyntaxError) -> Option<&PieceIdError> {
+            error.source()?.downcast_ref()
+        }
+
+        #[test]
+        fn when_a_plus_id_is_larger_than_max_it_errors_with_piece_id_error() {
+            let too_large = (u32::from(PlusID::MAX) + 1).to_string();
+
+            for value in [too_large.as_str(), "99999999999999999999999999"] {
+                let order = format!("1 {value}");
+
+                for result in [
+                    SokobanPlus::parsed(&order, ""),
+                    SokobanPlus::parsed("", &order),
+                    SokobanPlus::parsed_legacy(&order, ""),
+                ] {
+                    let error = result.unwrap_err();
+
+                    assert_eq!(error.kind(), SokobanPlusSyntaxErrorKind::InvalidPlusID);
+                    assert_eq!(
+                        source_of(&error),
+                        Some(&PieceIdError {
+                            kind:  PieceIdErrorKind::InvalidPlusID,
+                            value: value.to_string(),
+                        })
+                    );
+                }
+            }
+        }
+
+        #[test]
+        fn it_accepts_the_largest_plus_id() -> Result<(), SokobanPlusSyntaxError> {
+            let sokoban_plus = SokobanPlus::parsed(&PlusID::MAX.to_string(), "")?;
+
+            assert_eq!(sokoban_plus.box_plus_ids(), vec![PlusID::new(PlusID::MAX).ok()]);
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_a_plus_id_is_not_a_number_it_errors_with_parse_int_error() {
+            for value in ["x", "-1"] {
+                let error = SokobanPlus::parsed(value, "").unwrap_err();
+
+                assert_eq!(error.kind(), SokobanPlusSyntaxErrorKind::ParseIntError);
+                assert!(
+                    error
+                        .source()
+                        .is_some_and(<dyn Error>::is::<std::num::ParseIntError>)
+                );
+            }
+        }
+
+        #[test]
+        fn when_there_are_too_many_plus_ids_it_errors_with_piece_id_error()
+        -> Result<(), SokobanPlusSyntaxError> {
+            let max_count = usize::from(BoxID::MAX) + 1;
+            let largest_legal = "1 ".repeat(max_count);
+            let too_long = "1 ".repeat(max_count + 1);
+
+            SokobanPlus::parsed(&largest_legal, &largest_legal)?;
+
+            for (result, kind) in [
+                (SokobanPlus::parsed(&too_long, ""), PieceIdErrorKind::InvalidBoxID),
+                (SokobanPlus::parsed("", &too_long), PieceIdErrorKind::InvalidGoalID),
+            ] {
+                let error = result.unwrap_err();
+
+                assert_eq!(error.kind(), SokobanPlusSyntaxErrorKind::TooManyPlusIDs);
+                assert!(error.to_string().contains(&format!("({max_count})")));
+                assert_eq!(source_of(&error).map(PieceIdError::kind), Some(kind));
+            }
+
+            Ok(())
+        }
     }
 
     #[test]
