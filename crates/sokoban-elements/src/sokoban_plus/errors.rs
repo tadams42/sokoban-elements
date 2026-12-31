@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt::{Display, Formatter};
 use std::num::ParseIntError;
 
-use crate::{BoxID, GoalID, PieceIdError};
+use crate::PieceIdError;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub(super) enum SokobanPlusInputKind {
@@ -86,17 +86,15 @@ impl Display for SokobanPlusSyntaxError {
             }
 
             SokobanPlusSyntaxErrorKind::TooManyPlusIDs => {
-                let (pieces, max_id) = match self.0.input_kind {
-                    SokobanPlusInputKind::Boxorder => ("boxes", BoxID::MAX),
-                    SokobanPlusInputKind::Goalorder => ("goals", GoalID::MAX),
+                let (pieces, max_count) = match self.0.input_kind {
+                    SokobanPlusInputKind::Boxorder => ("boxes", "BoxID::MAX + 1"),
+                    SokobanPlusInputKind::Goalorder => ("goals", "GoalID::MAX + 1"),
                 };
 
                 write!(
                     f,
-                    "Sokoban+ {} can't assign more Sokoban+ IDs than maximum allowed number of {} ({})",
-                    input_kind_s,
-                    pieces,
-                    u32::from(max_id) + 1
+                    "Sokoban+ {input_kind_s} can't assign more Sokoban+ IDs than maximum allowed \
+                    number of {pieces} ({max_count})"
                 )
             }
         }

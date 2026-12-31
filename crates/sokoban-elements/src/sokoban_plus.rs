@@ -789,14 +789,22 @@ mod tests {
 
             SokobanPlus::parsed(&largest_legal, &largest_legal)?;
 
-            for (result, kind) in [
-                (SokobanPlus::parsed(&too_long, ""), PieceIdErrorKind::InvalidBoxID),
-                (SokobanPlus::parsed("", &too_long), PieceIdErrorKind::InvalidGoalID),
+            for (result, kind, limit) in [
+                (
+                    SokobanPlus::parsed(&too_long, ""),
+                    PieceIdErrorKind::InvalidBoxID,
+                    "(BoxID::MAX + 1)",
+                ),
+                (
+                    SokobanPlus::parsed("", &too_long),
+                    PieceIdErrorKind::InvalidGoalID,
+                    "(GoalID::MAX + 1)",
+                ),
             ] {
                 let error = result.unwrap_err();
 
                 assert_eq!(error.kind(), SokobanPlusSyntaxErrorKind::TooManyPlusIDs);
-                assert!(error.to_string().contains(&format!("({max_count})")));
+                assert!(error.to_string().contains(limit));
                 assert_eq!(source_of(&error).map(PieceIdError::kind), Some(kind));
             }
 
