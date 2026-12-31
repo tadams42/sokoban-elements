@@ -1573,6 +1573,26 @@ mod tests {
         }
 
         #[test]
+        fn when_board_has_more_boxes_or_goals_than_their_ids_can_represent_it_errors()
+        -> Result<(), BoardSyntaxError> {
+            let boxes = "$".repeat(usize::from(BoxID::MAX) + 2);
+            let error = GameBoard::parsed(&boxes, Tessellation::Sokoban)?
+                .boxes(None)
+                .unwrap_err();
+            assert!(matches!(error.kind(), BoardSyntaxErrorKind::TooManyBoxes));
+            assert!(error.to_string().contains("BoxID::MAX + 1"));
+
+            let goals = ".".repeat(usize::from(GoalID::MAX) + 2);
+            let error = GameBoard::parsed(&goals, Tessellation::Sokoban)?
+                .goals(None)
+                .unwrap_err();
+            assert!(matches!(error.kind(), BoardSyntaxErrorKind::TooManyGoals));
+            assert!(error.to_string().contains("GoalID::MAX + 1"));
+
+            Ok(())
+        }
+
+        #[test]
         fn when_board_has_more_pushers_than_pusher_id_can_represent_it_errors()
         -> Result<(), BoardSyntaxError> {
             let pushers_count = usize::from(PusherID::MAX) + 1;
@@ -1588,7 +1608,7 @@ mod tests {
                 assert!(matches!(err.kind(), BoardSyntaxErrorKind::TooManyPushers));
                 assert!(err.source().is_some(), "cause of TooManyPushers must be preserved");
                 assert!(
-                    err.to_string().contains(&pushers_count.to_string()),
+                    err.to_string().contains("PusherID::MAX + 1"),
                     "error message must state the supported maximum count: {err}"
                 );
             }

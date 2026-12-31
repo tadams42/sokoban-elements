@@ -12,6 +12,10 @@ Notable changes to `sokoban-elements`.
 
 - `PlusID::MAX`, the largest valid `PlusID`. `BoxID`, `GoalID` and `PusherID` already had `MAX`.
 
+### Changed
+
+- Messages of `TooManyBoxes`, `TooManyGoals` and `TooManyPushers` errors name the limit, like `BoxID::MAX + 1`, instead of printing it as a number.
+
 ### Fixed
 
 - `SokobanPlusSyntaxErrorKind::TooManyPlusIDs` errors have `PieceIdError` as their source, and their message gives the correct maximum, `BoxID::MAX + 1` or `GoalID::MAX + 1`. Before, it was one too low.

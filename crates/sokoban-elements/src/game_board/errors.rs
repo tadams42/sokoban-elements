@@ -1,8 +1,6 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 
-use crate::{BoxID, GoalID, PusherID};
-
 /// Variants of [`BoardSyntaxError`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BoardSyntaxErrorKind {
@@ -112,24 +110,21 @@ impl Display for BoardSyntaxError {
             BoardSyntaxErrorKind::TooManyBoxes => {
                 write!(
                     f,
-                    "game board contains more boxes than supported maximum of {}",
-                    u32::from(BoxID::MAX) + 1
+                    "game board contains more boxes than supported maximum of BoxID::MAX + 1"
                 )
             }
 
             BoardSyntaxErrorKind::TooManyGoals => {
                 write!(
                     f,
-                    "game board contains more goals than supported maximum of {}",
-                    u32::from(GoalID::MAX) + 1
+                    "game board contains more goals than supported maximum of GoalID::MAX + 1"
                 )
             }
 
             BoardSyntaxErrorKind::TooManyPushers => {
                 write!(
                     f,
-                    "game board contains more pushers than supported maximum of {}",
-                    u32::from(PusherID::MAX) + 1
+                    "game board contains more pushers than supported maximum of PusherID::MAX + 1"
                 )
             }
         }
