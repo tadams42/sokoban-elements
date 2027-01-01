@@ -36,6 +36,7 @@ Notable changes to `sokoban-elements`.
 - `GameBoard::enclose()` no longer makes the playable area larger. On Trioban, Hexoban and Octoban boards that are open on more than one edge, some of the added tiles stayed floor, and the board could stay open. Now all of them are walls.
 - Writing a puzzle that isn't Sokoban to `.slc` returns an error, as documented. Before, the puzzle was left out without an error.
 - `FileFormat::save_to_file()` keeps the existing file when the collection has a puzzle with a tessellation that the file format doesn't allow. Before, it returned an error, but the file was already overwritten. `FileFormat::write()` also writes nothing in that case.
+- Reading boards and saved games no longer panics on some run-length encoded data. Counts that are too large, like `99999999999999999999999#`, are an error, and so is anything that decodes to more than 16 MiB. Characters outside of ASCII can have a count.
 
 ## v0.3.0 (2026-12-29)
 

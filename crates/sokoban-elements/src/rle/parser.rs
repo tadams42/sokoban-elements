@@ -21,28 +21,21 @@
 
 use peginator::PegParser;
 
-use super::grammar::{CharsOrGroup, Group, Rle as RleGrammar, RleChunk, Section};
+use super::grammar::{CharsOrGroup, Rle as RleGrammar, RleChunk, Section};
 use super::{Rle, RleSyntaxError, RleSyntaxErrorKind};
 
 pub struct Parser {}
 
 impl Parser {
     pub fn parse(input: &str, drop_spaces: bool) -> Result<String, RleSyntaxError> {
-        let mut retv = String::new();
+        let rle = RleGrammar::parse(input).map_err(|e| {
+            RleSyntaxError(RleSyntaxErrorKind::DecodingFailure {
+                position: e.position,
+                input:    input.into(),
+            })
+        })?;
 
-        match RleGrammar::parse(input) {
-            Ok(rle) => {
-                for section in rle.sections {
-                    retv.push_str(&Self::process_section(&section));
-                }
-            }
-            Err(e) => {
-                return Err(RleSyntaxError(RleSyntaxErrorKind::DecodingFailure {
-                    position: e.position,
-                    input:    input.into(),
-                }));
-            }
-        }
+        let retv = Self::process_sections(&rle.sections)?;
 
         Ok(retv
             .chars()
@@ -57,38 +50,55 @@ impl Parser {
             .collect())
     }
 
-    fn process_section(section: &Section) -> String {
+    fn process_section(section: &Section) -> Result<String, RleSyntaxError> {
         match section {
-            Section::Chars(chars) => chars.clone(),
-            Section::Group(group) => Self::process_group(group),
+            Section::Chars(chars) => Ok(chars.clone()),
+            Section::Group(group) => Self::process_sections(group),
             Section::RleChunk(rle_chunk) => Self::process_rle_chunk(rle_chunk),
         }
     }
 
-    fn process_group(group: &Group) -> String {
-        let mut group_str = String::new();
-
-        for group_section in group {
-            group_str.push_str(&Self::process_section(group_section));
+    fn process_sections(sections: &[Section]) -> Result<String, RleSyntaxError> {
+        let mut retv = String::new();
+        for section in sections {
+            let decoded = Self::process_section(section)?;
+            Self::check_len(retv.len().checked_add(decoded.len()))?;
+            retv.push_str(&decoded);
         }
-        group_str
+
+        Ok(retv)
     }
 
-    fn process_rle_chunk(rle_chunk: &RleChunk) -> String {
+    fn process_rle_chunk(rle_chunk: &RleChunk) -> Result<String, RleSyntaxError> {
+        // Count has only digits, so parsing fails only when it is too large.
         let Ok(count) = rle_chunk.count.parse::<usize>() else {
-            unreachable!(
-                "internal bug, failed to convert already parsed RLE count sequence {}!",
-                rle_chunk.count
-            )
+            return Err(RleSyntaxError(RleSyntaxErrorKind::TooLong));
         };
 
         match &rle_chunk.data {
             CharsOrGroup::Chars(chars) => {
-                let mut first = chars[..1].to_string().repeat(count);
-                first.push_str(&chars[1..]);
-                first.clone()
+                // Count belongs only to the first character, which may be longer than one byte.
+                let first_len = chars.chars().next().map_or(0, char::len_utf8);
+                let (first, rest) = chars.split_at(first_len);
+                let mut retv = Self::repeated(first, count)?;
+                retv.push_str(rest);
+                Ok(retv)
             }
-            CharsOrGroup::Group(group) => Self::process_group(group).repeat(count),
+            CharsOrGroup::Group(group) => Self::repeated(&Self::process_sections(group)?, count),
+        }
+    }
+
+    fn repeated(data: &str, count: usize) -> Result<String, RleSyntaxError> {
+        Self::check_len(data.len().checked_mul(count))?;
+        Ok(data.repeat(count))
+    }
+
+    /// `None` is a length that doesn't fit in `usize`.
+    fn check_len(len: Option<usize>) -> Result<(), RleSyntaxError> {
+        if len.is_some_and(|len| len <= Rle::MAX_DECODED_LEN) {
+            Ok(())
+        } else {
+            Err(RleSyntaxError(RleSyntaxErrorKind::TooLong))
         }
     }
 }
@@ -153,5 +163,33 @@ mod tests {
     fn it_refuses_to_decode_only_digits() {
         assert!(Parser::parse("12345678", false).is_err());
         assert!(Parser::parse("  1 2  3  \t 45 \n \r678", false).is_err());
+    }
+
+    #[test]
+    fn count_applies_to_characters_longer_than_one_byte() -> Result<(), RleSyntaxError> {
+        assert_eq!(Parser::parse("3\u{e9}#", false)?, "\u{e9}\u{e9}\u{e9}#");
+        assert_eq!(Parser::parse("2\u{a0}#", false)?, "\u{a0}\u{a0}#");
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_decoded_data_would_be_too_long_it_is_an_error() -> Result<(), RleSyntaxError> {
+        let max = Rle::MAX_DECODED_LEN;
+        assert_eq!(Parser::parse(&format!("{max}#"), false)?.len(), max);
+
+        for input in [
+            format!("{}#", max + 1),
+            format!("{max}#2-"),
+            format!("2({max}#)"),
+            "9999(9999(9999(9999(9999(9999#)))))".to_string(),
+            // Largest count that fits in `usize`, and one that doesn't
+            format!("{}#", usize::MAX),
+            "99999999999999999999999#".to_string(),
+        ] {
+            assert!(Parser::parse(&input, false).is_err(), "{input}");
+        }
+
+        Ok(())
     }
 }

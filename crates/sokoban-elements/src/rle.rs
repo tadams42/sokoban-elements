@@ -42,6 +42,12 @@ impl Rle {
     pub const GROUP_END: char = ')';
     pub const EOL: char = '|';
 
+    /// Maximum length of decoded data, in bytes.
+    ///
+    /// A few characters are enough to encode more data than fits in memory, ie. `9999999999999#`.
+    /// Real boards and saved games are orders of magnitude smaller than this.
+    pub const MAX_DECODED_LEN: usize = 16 * 1024 * 1024;
+
     /// Decodes run-length encoded string.
     ///
     /// # Arguments
@@ -52,6 +58,7 @@ impl Rle {
     ///   - may contain recursive groups marked by [`GROUP_START`](Rle::GROUP_START) and
     ///     [`GROUP_END`](Rle::GROUP_END)
     ///   - whitespace is not skipped, it is treated as any other character
+    ///   - must not decode to more than [`MAX_DECODED_LEN`](Rle::MAX_DECODED_LEN) bytes
     /// - `drop_spaces`
     ///   - if true, filters decoded output dropping any ASCII whitespace
     pub fn decode(input: &str, drop_spaces: bool) -> Result<String, RleSyntaxError> {
@@ -62,6 +69,7 @@ impl Rle {
 #[derive(Debug, Clone)]
 enum RleSyntaxErrorKind {
     DecodingFailure { position: usize, input: String },
+    TooLong,
 }
 
 #[derive(Debug, Clone)]
@@ -75,6 +83,14 @@ impl Display for RleSyntaxError {
                     f,
                     "run length decoding syntax error, check that all pairs of opened parens \
                     '(' are correctly closed with ')', at {position}, in \"{input}\""
+                )
+            }
+
+            RleSyntaxErrorKind::TooLong => {
+                write!(
+                    f,
+                    "run length decoding error, decoded data would be longer than {} bytes",
+                    Rle::MAX_DECODED_LEN
                 )
             }
         }
