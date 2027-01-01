@@ -503,10 +503,7 @@ impl GameBoard {
         self.iter()
             .filter(|(_, tile)| tile.has_pusher())
             .enumerate()
-            .map(|(idx, ((x, y), _))| {
-                let p = StaticBoardAnalysis::build_pusher(idx, x, y)?;
-                Ok(p)
-            })
+            .map(|(idx, ((x, y), _))| Pusher::new(idx, x, y))
             .collect()
     }
 
@@ -586,10 +583,7 @@ impl GameBoard {
         self.iter()
             .filter(|(_, tile)| tile.has_box())
             .enumerate()
-            .map(|(idx, ((x, y), _))| {
-                let b = StaticBoardAnalysis::build_box(idx, x, y, sokoban_plus)?;
-                Ok(b)
-            })
+            .map(|(idx, ((x, y), _))| Boxbox::new(idx, x, y, sokoban_plus))
             .collect()
     }
 
@@ -641,10 +635,7 @@ impl GameBoard {
         self.iter()
             .filter(|(_, tile)| tile.has_goal())
             .enumerate()
-            .map(|(idx, ((x, y), _))| {
-                let g = StaticBoardAnalysis::build_goal(idx, x, y, sokoban_plus)?;
-                Ok(g)
-            })
+            .map(|(idx, ((x, y), _))| Goal::new(idx, x, y, sokoban_plus))
             .collect()
     }
 

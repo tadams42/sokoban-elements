@@ -1,8 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 
 use crate::{
-    BoardArea, BoardSyntaxError, BoardSyntaxErrorKind, BoxID, Boxbox, Direction, GameBoard, Goal,
-    GoalID, Point2D, Pusher, PusherID, Size2D, SokobanPlus, Tessellation, TileKind,
+    BoardArea, BoardSyntaxError, Boxbox, Direction, GameBoard, Goal, Point2D, Pusher, Size2D,
+    SokobanPlus, Tessellation, TileKind,
 };
 
 /// Static analysis of game boards (outer walls, corners, play area...)
@@ -72,9 +72,9 @@ impl StaticBoardAnalysis {
     /// # Errors
     ///
     /// When `board` has more pushers, boxes or goals than their IDs can represent:
-    /// [`TooManyPushers`](BoardSyntaxErrorKind::TooManyPushers),
-    /// [`TooManyBoxes`](BoardSyntaxErrorKind::TooManyBoxes) or
-    /// [`TooManyGoals`](BoardSyntaxErrorKind::TooManyGoals).
+    /// [`TooManyPushers`](crate::BoardSyntaxErrorKind::TooManyPushers),
+    /// [`TooManyBoxes`](crate::BoardSyntaxErrorKind::TooManyBoxes) or
+    /// [`TooManyGoals`](crate::BoardSyntaxErrorKind::TooManyGoals).
     pub fn new(
         board: &GameBoard, sokoban_plus: Option<&SokobanPlus>,
     ) -> Result<Self, BoardSyntaxError> {
@@ -398,53 +398,6 @@ impl StaticBoardAnalysis {
         }
 
         retv
-    }
-
-    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [`Boxbox`] for the `maybe_id`-th
-    /// box of a scan, tagged from `sokoban_plus`.
-    pub fn build_box(
-        maybe_id: usize, x: usize, y: usize, sokoban_plus: Option<&SokobanPlus>,
-    ) -> Result<Boxbox, BoardSyntaxError> {
-        let box_id = BoxID::try_from(maybe_id).map_err(|e| {
-            BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::TooManyBoxes, Some(e))
-        })?;
-
-        Ok(Boxbox {
-            id: box_id,
-            plus_id: sokoban_plus.and_then(|sp| sp.get_box_plus_id(box_id)),
-            x,
-            y,
-        })
-    }
-
-    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [`Goal`] for the `maybe_id`-th
-    /// goal of a scan, tagged from `sokoban_plus`.
-    pub fn build_goal(
-        maybe_id: usize, x: usize, y: usize, sokoban_plus: Option<&SokobanPlus>,
-    ) -> Result<Goal, BoardSyntaxError> {
-        let goal_id = GoalID::try_from(maybe_id).map_err(|e| {
-            BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::TooManyGoals, Some(e))
-        })?;
-
-        Ok(Goal {
-            id: goal_id,
-            plus_id: sokoban_plus.and_then(|sp| sp.get_goal_plus_id(goal_id)),
-            x,
-            y,
-        })
-    }
-
-    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [`Pusher`] for the `maybe_id`-th
-    /// pusher of a scan.
-    pub fn build_pusher(maybe_id: usize, x: usize, y: usize) -> Result<Pusher, BoardSyntaxError> {
-        let pusher_id = PusherID::try_from(maybe_id).map_err(|e| {
-            BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::TooManyPushers, Some(e))
-        })?;
-        Ok(Pusher {
-            id: pusher_id,
-            x,
-            y,
-        })
     }
 
     /// The part of [`significant_walls()`](Self::significant_walls()) that forms the board outline.

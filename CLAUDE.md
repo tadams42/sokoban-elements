@@ -168,9 +168,9 @@ on purpose:
 - `PartialEq` in the other direction is left out on purpose. See the comment in either file.
 
 `src/piece/board_pieces.rs` has plain structs `Pusher`, `Boxbox` and `Goal`. `Boxbox` has that name
-because `Box` is taken. The constructors `StaticBoardAnalysis::build_*` check ID limits and are
-`pub` because the engine needs two of them. `GameBoardUtilities::starting_boxes_and_goals()` builds
-boxes from goal tiles and goals from box tiles in `SolvingMode::Reverse`.
+because `Box` is taken. Their `new()` checks ID limits and is `pub` because the engine needs two of
+them. `GameBoardUtilities::starting_boxes_and_goals()` builds boxes from goal tiles and goals from
+box tiles in `SolvingMode::Reverse`.
 
 ## Serde and JSON
 

@@ -1,8 +1,6 @@
 mod is_playable;
 
-use sokoban_elements::{
-    BoardSyntaxError, Boxbox, GameBoard, Goal, SokobanPlus, SolvingMode, StaticBoardAnalysis,
-};
+use sokoban_elements::{BoardSyntaxError, Boxbox, GameBoard, Goal, SokobanPlus, SolvingMode};
 
 pub use self::is_playable::GameBoardIsPlayable;
 use self::is_playable::MIN_PLAYABLE_TILES;
@@ -168,13 +166,13 @@ impl GameBoardUtilities {
                     .iter()
                     .filter(|(_, tile)| tile.has_goal())
                     .enumerate()
-                    .map(|(idx, ((x, y), _))| StaticBoardAnalysis::build_box(idx, x, y, reversed))
+                    .map(|(idx, ((x, y), _))| Boxbox::new(idx, x, y, reversed))
                     .collect::<Result<Vec<Boxbox>, _>>()?;
                 let goals = board
                     .iter()
                     .filter(|(_, tile)| tile.has_box())
                     .enumerate()
-                    .map(|(idx, ((x, y), _))| StaticBoardAnalysis::build_goal(idx, x, y, reversed))
+                    .map(|(idx, ((x, y), _))| Goal::new(idx, x, y, reversed))
                     .collect::<Result<Vec<Goal>, _>>()?;
 
                 Ok((boxes, goals))
