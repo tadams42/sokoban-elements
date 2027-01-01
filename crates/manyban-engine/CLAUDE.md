@@ -44,8 +44,12 @@ What the code does not say, and an edit can break silently:
   detected, so loosening a check silently turns "wrong board" into believable-but-wrong numbers.
 - **Sokoban+ tags join on position, never on piece id.** `BoxID` and `GoalID` come from two separate
   scans, and `has_goal()` also matches `BoxOnGoal` *and* `PusherOnGoal`, so the n-th box and the
-  n-th goal are not a pair. `boxes[i].plus_id == goals[i].plus_id` is **always wrong** — hence
-  `plus_ids()` keying both sides by `Point2D`, and `Replay::starts`.
+  n-th goal are not a pair. `boxes[i].plus_id == goals[i].plus_id` is **always wrong**. In `replay.rs`
+  each box carries its own `plus_id` while it moves, and `is_solution()` looks up the target by the
+  position the box ended on.
+- **`GameBoardUtilities::starting_boxes_and_goals()` is the only place that knows how a game
+  starts.** Don't scan the board for boxes or goals in `replay.rs`. It fails for more than 4096 boxes
+  or goals, and then nothing is replayed.
 - **A pull may not start from a cell that holds a box.** The pulled box lands on the cell the pusher
   vacates and `Replay::boxes` is keyed by position, so dropping the guard in `apply_pull` *replaces*
   the box underneath instead of rejecting the pull — and `is_solution()` then reports a solution for

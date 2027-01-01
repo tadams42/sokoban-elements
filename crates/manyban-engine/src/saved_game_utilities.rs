@@ -30,7 +30,8 @@ pub struct SavedGameMetrics {
     /// box line - only a change of direction or a push of another box does.
     ///
     /// `None` when [`metrics()`](crate::SavedGameUtilities::metrics()) was given no board, or a
-    /// board this [`SavedGame`](sokoban_elements::SavedGame) can't be played on.
+    /// board this [`SavedGame`](sokoban_elements::SavedGame) can't be replayed on, which includes
+    /// boards with too many boxes or goals.
     pub box_lines: Option<usize>,
 
     /// Number of times pushing switched from one box to another.
@@ -39,7 +40,8 @@ pub struct SavedGameMetrics {
     /// pushing switched away from it in between.
     ///
     /// `None` when [`metrics()`](crate::SavedGameUtilities::metrics()) was given no board, or a
-    /// board this [`SavedGame`](sokoban_elements::SavedGame) can't be played on.
+    /// board this [`SavedGame`](sokoban_elements::SavedGame) can't be replayed on, which includes
+    /// boards with too many boxes or goals.
     pub box_changes: Option<usize>,
 
     /// Number of runs of consecutive [`Step::PushOrPull`] steps.
@@ -78,7 +80,8 @@ impl SavedGameUtilities {
     /// A board this game can't be played on is not an error: the two box metrics come back as
     /// `None`. That covers a board of another [`Tessellation`](sokoban_elements::Tessellation), a
     /// board whose boxes and pushers stand somewhere else, and a board from a different puzzle
-    /// entirely.
+    /// entirely. It also covers a board with more boxes than [`BoxID`](sokoban_elements::BoxID) can
+    /// number or more goals than [`GoalID`](sokoban_elements::GoalID) can, which is never replayed.
     ///
     /// A [`SolvingMode::Reverse`](sokoban_elements::SolvingMode::Reverse) game is replayed from the
     /// solved position, with box and goal positions switched, so `board` is the puzzle's board
@@ -284,7 +287,9 @@ impl SavedGameUtilities {
     ///   See `doc/dev-notes/converting-reverse-solutions.md`.
     ///
     /// A board of another [`Tessellation`](sokoban_elements::Tessellation) replays nothing:
-    /// `(false, 0)`.
+    /// `(false, 0)`. So does a board with more boxes than [`BoxID`](sokoban_elements::BoxID) can
+    /// number, or more goals than [`GoalID`](sokoban_elements::GoalID) can. In both cases this is
+    /// also the answer for a game with no steps.
     ///
     /// # Examples
     ///
@@ -319,7 +324,7 @@ impl SavedGameUtilities {
         match replay::replayed_steps(saved_game, on) {
             Some(replayed) => (replayed == saved_game.len(), replayed),
             // Not `unwrap_or(0)`: a game with no steps replays all zero of them, but not on a board
-            // it has nothing to do with.
+            // where the replay can't even start.
             None => (false, 0),
         }
     }
