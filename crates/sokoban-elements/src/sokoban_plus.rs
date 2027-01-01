@@ -120,7 +120,7 @@ use crate::{BoxID, GoalID, PieceIdError, PieceIdErrorKind};
 /// Both fields may be omitted, trailing `null`s are never written, and unknown fields are rejected.
 /// Deserialization goes through [`set_box_plus_id()`](Self::set_box_plus_id()) /
 /// [`set_goal_plus_id()`](Self::set_goal_plus_id()), so piece indexes are bound checked against
-/// [`BoxID`](crate::BoxID) and [`GoalID`](crate::GoalID).
+/// [`BoxID`](crate::BoxID) and [`GoalID`](crate::GoalID), also where the slot is `null`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SokobanPlus {
     boxorder:  AHashMap<u16, u16>,
@@ -612,19 +612,15 @@ mod serde_impl {
             let mut retv = SokobanPlus::new();
 
             // Going through the setters keeps piece indexes bound checked by `BoxID` / `GoalID`,
-            // exactly like parsing the textual form does.
+            // exactly like parsing the textual form does. That includes slots without an ID.
             for (position, plus_id) in repr.boxorder.into_iter().enumerate() {
-                if plus_id.is_some() {
-                    let box_id = BoxID::try_from(position).map_err(D::Error::custom)?;
-                    retv.set_box_plus_id(box_id, plus_id);
-                }
+                let box_id = BoxID::try_from(position).map_err(D::Error::custom)?;
+                retv.set_box_plus_id(box_id, plus_id);
             }
 
             for (position, plus_id) in repr.goalorder.into_iter().enumerate() {
-                if plus_id.is_some() {
-                    let goal_id = GoalID::try_from(position).map_err(D::Error::custom)?;
-                    retv.set_goal_plus_id(goal_id, plus_id);
-                }
+                let goal_id = GoalID::try_from(position).map_err(D::Error::custom)?;
+                retv.set_goal_plus_id(goal_id, plus_id);
             }
 
             Ok(retv)
@@ -1058,6 +1054,29 @@ mod tests {
                 err.to_string()
                     .contains(&(usize::from(BoxID::MAX) + 1).to_string())
             );
+
+            Ok(())
+        }
+
+        /// Same as in the textual form, where an extra `0` is an error too.
+        #[test]
+        fn it_rejects_piece_indexes_out_of_range_even_when_they_have_no_plus_id()
+        -> Result<(), Box<dyn Error>> {
+            let largest_legal = usize::from(BoxID::MAX) + 1;
+
+            for side in ["boxorder", "goalorder"] {
+                let nulls = |len: usize| {
+                    let slots = std::iter::repeat_n("null", len).join(",");
+
+                    format!(r#"{{"{side}": [{slots}]}}"#)
+                };
+
+                let sokoban_plus: SokobanPlus = serde_json::from_str(&nulls(largest_legal))?;
+                assert!(sokoban_plus.is_empty());
+
+                let result = serde_json::from_str::<SokobanPlus>(&nulls(largest_legal + 1));
+                assert!(result.is_err(), "{side} with too many slots must be rejected");
+            }
 
             Ok(())
         }

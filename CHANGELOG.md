@@ -20,6 +20,7 @@ Notable changes to `sokoban-elements`.
 ### Fixed
 
 - `SokobanPlusSyntaxErrorKind::TooManyPlusIDs` errors have `PieceIdError` as their source, and their message gives the correct maximum, `BoxID::MAX + 1` or `GoalID::MAX + 1`. Before, it was one too low.
+- Deserializing `SokobanPlus` returns an error when `boxorder` has more than `BoxID::MAX + 1` slots or `goalorder` more than `GoalID::MAX + 1`, even if the extra ones are `null`. `SokobanPlus::parsed()` already did the same for extra zeros.
 - `GameBoard::printed(false)` prints a floor-only row as `-` instead of a blank line. Before, writing a board with such a row with default settings lost data: `.sok` and the other text formats read it back as two puzzles or without its outer rows, and `.slc` dropped the row.
 - `SavedGame::parsed()` sets the correct `current_move_idx` when moves before the `*` marker are run-length encoded. Before, `3u*r` gave 1 instead of 3.
 - Writing `.sok` keeps the title of the first puzzle when the collection has no title, author or notes.
