@@ -70,6 +70,8 @@ pub enum FileFormat {
     /// - [`Collection`] writer reports error if trying to write [`Puzzle`] that is not
     ///   [`Sokoban`](Tessellation::Sokoban), but it silently skips writing unsupported data for
     ///   supported tessellation!
+    /// - titles that look like a board or moves are written in quotes, see
+    ///   [`SokobanYASC`](Self::SokobanYASC)
     ///
     /// </div>
     Xsb,
@@ -86,6 +88,8 @@ pub enum FileFormat {
     /// - [`Collection`] writer reports error if trying to write [`Puzzle`] that is not
     ///   [`Sokoban`](Tessellation::Sokoban), but it silently skips writing unsupported data for
     ///   supported tessellation!
+    /// - titles that look like a board or moves are written in quotes, see
+    ///   [`SokobanYASC`](Self::SokobanYASC)
     ///
     /// </div>
     Txt,
@@ -103,6 +107,8 @@ pub enum FileFormat {
     /// - [`Collection`] writer reports error if trying to write [`Puzzle`] that is not
     ///   [`Hexoban`](Tessellation::Hexoban), but it silently skips writing unsupported data for
     ///   supported tessellation!
+    /// - titles that look like a board or moves are written in quotes, see
+    ///   [`SokobanYASC`](Self::SokobanYASC)
     ///
     /// </div>
     Hsb,
@@ -120,6 +126,8 @@ pub enum FileFormat {
     /// - [`Collection`] writer reports error if trying to write [`Puzzle`] that is not
     ///   [`Trioban`](Tessellation::Trioban), but it silently skips writing unsupported data for
     ///   supported tessellation.
+    /// - titles that look like a board or moves are written in quotes, see
+    ///   [`SokobanYASC`](Self::SokobanYASC)
     ///
     /// </div>
     Tsb,
@@ -242,6 +250,39 @@ pub enum FileFormat {
     /// ::                                                        ::
     /// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     /// ```
+    ///
+    /// # Special cases not covered by the specification
+    ///
+    /// Nothing in the format marks where a board or moves begin. Readers recognize them by their
+    /// characters, and some of these characters are letters and digits. Titles and notes can
+    /// therefore look like a board (`Bob`, `#1`) or like moves (`Dull`, `Sue`).
+    ///
+    /// When writing:
+    ///
+    /// - A title that looks like a board or moves is replaced by a default one, ie. `Level 1`. The
+    ///   real title is written into notes as `Title: Bob`. Nothing is lost, because readers prefer
+    ///   the title from notes.
+    /// - A line in notes that looks like a board or moves is written in quotes, ie. `'Sue'`. The
+    ///   quotes stay there when the file is read back. Lines like `-----` are not quoted.
+    /// - Line breaks in titles and other values that take one line are replaced by spaces.
+    /// - A board row that has only floors is written with at least one `-`. If it is the first row,
+    ///   the title is also written into notes. `SokobanYASC` doesn't treat that row as a part of
+    ///   the board and would use it as the title.
+    ///
+    /// When reading:
+    ///
+    /// - `SokobanYASC` ignores boards with less than three rows. This crate reads boards of any
+    ///   size.
+    /// - A single line that looks like a board is a title if there is a blank line before it, and
+    ///   either blank lines and a board or directly moves after it. It is still a board if it
+    ///   starts and ends with a wall, or if it has `|` in it.
+    /// - Lines that have only floors, ie. `-----`, are a board only together with other board rows.
+    /// - Titles and notes that look like moves can't be told apart from moves, so they are read as
+    ///   moves. Reading fails if these are not valid moves for the [`Tessellation`] of the puzzle.
+    ///
+    /// [`Xsb`](Self::Xsb), [`Txt`](Self::Txt), [`Hsb`](Self::Hsb) and [`Tsb`](Self::Tsb) files are
+    /// read in the same way. They are written without notes, so there a title that looks like a
+    /// board or moves is written in quotes, ie. `'Bob'`.
     SokobanYASC,
 
     /// JSON serialized [`Collection`].

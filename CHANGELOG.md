@@ -23,6 +23,9 @@ Notable changes to `sokoban-elements`.
 - `GameBoard::printed(false)` prints a floor-only row as `-` instead of a blank line. Before, writing a board with such a row with default settings lost data: `.sok` and the other text formats read it back as two puzzles or without its outer rows, and `.slc` dropped the row.
 - `SavedGame::parsed()` sets the correct `current_move_idx` when moves before the `*` marker are run-length encoded. Before, `3u*r` gave 1 instead of 3.
 - Writing `.sok` keeps the title of the first puzzle when the collection has no title, author or notes.
+- Writing `.sok` keeps titles that look like a board row or moves, like `Bob` or `Dull`, by writing them as `Title: Bob` in notes. `.xsb`, `.txt`, `.hsb` and `.tsb` have no notes, so there the title is written in quotes. Before, such titles were read back as extra puzzles or saved games, or the whole file failed to load.
+- Writing `.sok` puts quotes around lines in notes that look like a board row or moves. Before, they were read back as extra puzzles or saved games, or the whole file failed to load.
+- Writing `.sok` and the other text formats replaces line breaks in titles, authors and other one-line values with spaces. Before, the title was lost.
 - Reading `.sok` and the other text formats accepts titles that look like a board row, like `#1` or `Bob`. Before, they were read as an extra puzzle, or the whole file failed to load.
 - Reading `.sok` and the other text formats keeps lines like `-----` in notes as text. Before, they were read as an extra puzzle.
 

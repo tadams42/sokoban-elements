@@ -364,7 +364,7 @@ mod tests {
     /// Titles and notes that look like boards or moves. See `SokReader::find_text_lines()`.
     mod test_ambiguous_lines {
         use super::*;
-        use crate::Collection;
+        use crate::{Collection, GameBoard, Puzzle, SavedGame};
 
         const BOARD: &str = "#####\n#@$.#\n#####";
 
@@ -441,6 +441,152 @@ mod tests {
         fn boards_encoded_in_one_line_are_still_boards() -> Result<(), IoReadError> {
             let collection = read("5#|#@$.#|5#\n\n-3#|#@.#|#$-#|4#-\n")?;
             assert_eq!(sizes(&collection), [(5, 3), (5, 4)]);
+
+            Ok(())
+        }
+
+        /// Titles that [`SokReader`] would take for a board or moves without help from the writer.
+        const AMBIGUOUS_TITLES: [&str; 9] = [
+            "#1",
+            "# 12",
+            "Bob",
+            "---",
+            "5#",
+            "#@$.#|#####",
+            "Dull",
+            "Sue",
+            "3r4U",
+        ];
+
+        fn collection(board: &str, title: &str) -> Result<Collection, Box<dyn std::error::Error>> {
+            let mut saved_game = SavedGame::parsed("R", Tessellation::Sokoban)?;
+            saved_game.title = title.to_string();
+
+            let puzzle = Puzzle {
+                board:        GameBoard::parsed(board, Tessellation::Sokoban)?,
+                title:        title.to_string(),
+                author:       String::new(),
+                notes:        String::new(),
+                sokoban_plus: None,
+                saved_games:  vec![saved_game.clone(), saved_game],
+            };
+
+            let mut collection = Collection::new();
+            collection.puzzles = vec![puzzle.clone(), puzzle];
+
+            Ok(collection)
+        }
+
+        fn written(
+            collection: &Collection, suppress_extra: bool,
+        ) -> Result<String, Box<dyn std::error::Error>> {
+            let mut data: Vec<u8> = Vec::new();
+            SokWriter::new(None, suppress_extra, WriterSettings::default())
+                .write_collection(collection, &mut data)?;
+
+            Ok(String::from_utf8(data)?)
+        }
+
+        #[test]
+        fn ambiguous_titles_round_trip() -> Result<(), Box<dyn std::error::Error>> {
+            for title in AMBIGUOUS_TITLES {
+                let original = collection(BOARD, title)?;
+                let text = written(&original, false)?;
+
+                assert_eq!(read(&text)?.puzzles, original.puzzles, "{title}");
+                assert!(text.contains(&format!("\nLevel 2\n\n{BOARD}\n\nTitle: {title}\n")));
+                assert!(text.contains(&format!("\nSave game 1/1\nR\n\nTitle: {title}\n")));
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn other_titles_are_written_only_once() -> Result<(), Box<dyn std::error::Error>> {
+            for title in ["Some title", "50", "'Bob'"] {
+                let original = collection(BOARD, title)?;
+                let text = written(&original, false)?;
+
+                assert_eq!(read(&text)?.puzzles, original.puzzles, "{title}");
+                assert!(!text.contains("\nTitle: "), "{title}");
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_there_are_no_notes_ambiguous_titles_are_quoted()
+        -> Result<(), Box<dyn std::error::Error>> {
+            for title in AMBIGUOUS_TITLES {
+                let quoted = format!("'{title}'");
+                let reread = read(&written(&collection(BOARD, title)?, true)?)?;
+
+                assert_eq!(titles(&reread), [&quoted, &quoted]);
+                assert_eq!(sizes(&reread), [(5, 3), (5, 3)], "{title}");
+                assert!(reread.puzzles.iter().all(|p| p.saved_games.is_empty()));
+            }
+
+            Ok(())
+        }
+
+        /// `SokobanYASC` doesn't count leading floor-only rows as a part of the board, so it would
+        /// read the row as the title line.
+        #[test]
+        fn when_first_row_is_floor_only_title_is_in_notes_too()
+        -> Result<(), Box<dyn std::error::Error>> {
+            let board = format!("-----\n{BOARD}");
+
+            let original = collection(&board, "Some title")?;
+            let text = written(&original, false)?;
+            assert_eq!(read(&text)?.puzzles, original.puzzles);
+            assert!(text.contains(&format!("\nSome title\n\n-\n{BOARD}\n\nTitle: Some title\n")));
+
+            let text = written(&collection(&board, "")?, false)?;
+            assert!(text.contains(&format!("\nLevel 2\n\n-\n{BOARD}\n\nTitle: Level 2\n")));
+
+            Ok(())
+        }
+
+        #[test]
+        fn line_breaks_in_one_line_values_become_spaces() -> Result<(), Box<dyn std::error::Error>>
+        {
+            let mut original = collection(BOARD, "two\r\n\n  lines\n")?;
+            original.title = "three\nlines".to_string();
+            original.puzzles[0].author = "an\nauthor".to_string();
+
+            let reread = read(&written(&original, false)?)?;
+
+            assert_eq!(reread.title, "three lines");
+            assert_eq!(titles(&reread), ["two lines", "two lines"]);
+            assert_eq!(reread.puzzles[0].author, "an author");
+            assert_eq!(reread.puzzles[0].saved_games[1].title, "two lines");
+
+            Ok(())
+        }
+
+        #[test]
+        fn ambiguous_lines_in_notes_are_quoted() -> Result<(), Box<dyn std::error::Error>> {
+            let notes = "A note by\nSue\n\n-----\n Bob\n\n#1";
+            let expected = "A note by\n'Sue'\n\n-----\n'Bob'\n\n'#1'";
+
+            let mut original = collection(BOARD, "Some title")?;
+            original.notes = notes.to_string();
+            for puzzle in &mut original.puzzles {
+                puzzle.notes = notes.to_string();
+                puzzle.saved_games[0].notes = notes.to_string();
+            }
+
+            let reread = read(&written(&original, false)?)?;
+
+            assert_eq!(titles(&reread), ["Some title", "Some title"]);
+            // Blank lines in collection notes are never kept.
+            assert_eq!(reread.notes, expected.replace("\n\n", "\n"));
+            for puzzle in &reread.puzzles {
+                assert_eq!(puzzle.notes, expected);
+                assert_eq!(puzzle.saved_games.len(), 2);
+                assert_eq!(puzzle.saved_games[0].notes, expected);
+                assert_eq!(puzzle.saved_games[0].printed_steps(), "R");
+            }
 
             Ok(())
         }
