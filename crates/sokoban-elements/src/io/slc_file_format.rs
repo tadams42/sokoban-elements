@@ -1,4 +1,4 @@
-use std::io::{BufRead, Read, Seek, Write};
+use std::io::{BufRead, Write};
 
 use itertools::Itertools;
 use roxmltree::Document;
@@ -29,7 +29,7 @@ pub struct SlcReader {}
 impl FileFormatReader for SlcReader {
     fn read<R>(&mut self, src: &mut R) -> Result<Collection, IoReadError>
     where
-        R: Read + BufRead + Seek,
+        R: BufRead,
     {
         let mut data = String::new();
         match src.read_to_string(&mut data) {
@@ -161,29 +161,6 @@ impl SlcWriter {
 }
 
 impl FileFormatWriter for SlcWriter {
-    fn write_puzzle<W>(
-        &self, puzzle: &Puzzle, puzzle_idx: usize, dest: &mut W,
-    ) -> Result<(), IoWriteError>
-    where
-        W: Write,
-    {
-        let mut doc = Self::doc_start();
-
-        let mut col = XMLElement::new(TAG_COLLECTION);
-
-        col.add_attribute(ATTR_MAX_WIDTH, puzzle.board.width());
-        col.add_attribute(ATTR_MAX_HEIGHT, puzzle.board.height());
-
-        Self::puzzle_writer(puzzle, true, &mut col);
-
-        doc.add_child(col);
-
-        match doc.write(dest) {
-            Ok(_) => Ok(()),
-            Err(e) => Err(IoWriteError::new_io_error(e, puzzle_idx)),
-        }
-    }
-
     fn write_collection<W>(&self, collection: &Collection, dest: &mut W) -> Result<(), IoWriteError>
     where
         W: Write,

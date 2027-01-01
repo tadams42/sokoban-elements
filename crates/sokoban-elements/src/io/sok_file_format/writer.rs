@@ -56,15 +56,6 @@ pub struct SokWriter {
 }
 
 impl FileFormatWriter for SokWriter {
-    fn write_puzzle<W>(
-        &self, puzzle: &Puzzle, puzzle_idx: usize, dest: &mut W,
-    ) -> Result<(), IoWriteError>
-    where
-        W: Write,
-    {
-        self.puzzle_writer(puzzle, dest, true, puzzle_idx)
-    }
-
     fn write_collection<W>(&self, collection: &Collection, dest: &mut W) -> Result<(), IoWriteError>
     where
         W: Write,

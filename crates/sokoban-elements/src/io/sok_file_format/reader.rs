@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::io::{BufRead, Read, Seek};
+use std::io::BufRead;
 use std::mem;
 
 use itertools::Itertools;
@@ -33,7 +33,7 @@ pub struct SokReader {
 impl FileFormatReader for SokReader {
     fn read<R>(&mut self, src: &mut R) -> Result<Collection, IoReadError>
     where
-        R: Read + BufRead + Seek,
+        R: BufRead,
     {
         self.read_and_split(src)?;
         self.parse_title_lines();
@@ -62,7 +62,7 @@ impl SokReader {
 
     fn read_and_split<R>(&mut self, src: &mut R) -> Result<(), IoReadError>
     where
-        R: Read + BufRead + Seek,
+        R: BufRead,
     {
         let mut lines: Vec<NumberedLine> = Vec::new();
 

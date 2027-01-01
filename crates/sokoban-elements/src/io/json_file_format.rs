@@ -1,8 +1,8 @@
-use std::io::{BufRead, Read, Seek, Write};
+use std::io::{BufRead, Write};
 
 use super::file_format::{FileFormatReader, FileFormatWriter};
 use super::{IoReadError, IoWriteError};
-use crate::{Collection, Puzzle};
+use crate::Collection;
 
 /// Reader for JSON serialized [`Collection`].
 pub struct JsonReader {}
@@ -14,7 +14,7 @@ impl JsonReader {
 impl FileFormatReader for JsonReader {
     fn read<R>(&mut self, src: &mut R) -> Result<Collection, IoReadError>
     where
-        R: Read + BufRead + Seek,
+        R: BufRead,
     {
         // Reading into a String first rather than handing the reader to `serde_json`: the reader
         // path is documented as the slower one, and `SlcReader` already works this way.
@@ -37,37 +37,15 @@ impl FileFormatWriter for JsonWriter {
     where
         W: Write,
     {
-        Self::write_json(collection, 0, dest)
-    }
-
-    /// Writes a bare JSON serialized [`Puzzle`], not a whole [`Collection`] document.
-    ///
-    /// `puzzle_idx` is used only to attribute errors, same as in the `.sok` writer.
-    fn write_puzzle<W>(
-        &self, puzzle: &Puzzle, puzzle_idx: usize, dest: &mut W,
-    ) -> Result<(), IoWriteError>
-    where
-        W: Write,
-    {
-        Self::write_json(puzzle, puzzle_idx, dest)
-    }
-}
-
-impl JsonWriter {
-    fn write_json<W, T>(data: &T, puzzle_idx: usize, dest: &mut W) -> Result<(), IoWriteError>
-    where
-        W: Write,
-        T: serde::Serialize,
-    {
         // Serializing these types can only fail through `dest` - they contain no map with non
         // string keys and no floats - so `serde_json::Error` here is always an I/O error, and
         // converting it into one preserves the original `std::io::ErrorKind`.
-        serde_json::to_writer_pretty(&mut *dest, data)
-            .map_err(|e| IoWriteError::new_io_error(e.into(), puzzle_idx))?;
+        serde_json::to_writer_pretty(&mut *dest, collection)
+            .map_err(|e| IoWriteError::new_io_error(e.into(), 0))?;
 
         // `to_writer_pretty` doesn't terminate the last line.
         dest.write_all(b"\n")
-            .map_err(|e| IoWriteError::new_io_error(e, puzzle_idx))
+            .map_err(|e| IoWriteError::new_io_error(e, 0))
     }
 }
 
