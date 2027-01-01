@@ -178,8 +178,14 @@ impl From<std::io::Error> for IoReadError {
 /// Variants of [`IoWriteError`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum IoWriteErrorKind {
+    /// Writing failed. See `Error::source`.
     IoError,
+
+    /// The file format can't hold puzzles of this [`Tessellation`]. See
+    /// [`FileFormat::restricted_to_tessellation()`](crate::FileFormat::restricted_to_tessellation()).
     VariantNotAllowedByFileFormat { variant: Tessellation },
+
+    /// No [`FileFormat`](crate::FileFormat) uses this file extension.
     InvalidFileExtension { ext: String },
 }
 
@@ -195,6 +201,14 @@ struct IoWriteErrorPayload {
 pub struct IoWriteError(Box<IoWriteErrorPayload>);
 
 impl IoWriteError {
+    /// Tells what went wrong.
+    pub fn kind(&self) -> &IoWriteErrorKind { &self.0.kind }
+
+    /// Index in [`Collection::puzzles`](crate::Collection::puzzles) of the puzzle that can't be
+    /// written.
+    ///
+    /// Only [`IoWriteErrorKind::VariantNotAllowedByFileFormat`] is about a single puzzle. For all
+    /// other kinds this is `0`.
     pub fn puzzle_idx(&self) -> usize { self.0.puzzle_idx }
 
     pub(in crate::io) fn new_io_error(source: std::io::Error, puzzle_idx: usize) -> Self {

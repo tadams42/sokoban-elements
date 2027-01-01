@@ -47,7 +47,8 @@ pub use game_board::{
     Rotation, VerticalEdge,
 };
 pub use io::{
-    FileFormat, IoReadError, IoReadErrorKind, IoWriteError, ReaderSettings, WriterSettings,
+    FileFormat, IoReadError, IoReadErrorKind, IoWriteError, IoWriteErrorKind, ReaderSettings,
+    WriterSettings,
 };
 pub use piece::{BoxID, Boxbox, Goal, GoalID, PieceIdError, PieceIdErrorKind, Pusher, PusherID};
 pub use point2d::Point2D;

@@ -10,6 +10,6 @@ mod settings;
 mod slc_file_format;
 mod sok_file_format;
 
-pub use errors::{IoReadError, IoReadErrorKind, IoWriteError};
+pub use errors::{IoReadError, IoReadErrorKind, IoWriteError, IoWriteErrorKind};
 pub use file_format::FileFormat;
 pub use settings::{ReaderSettings, WriterSettings};

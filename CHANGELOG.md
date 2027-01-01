@@ -13,6 +13,7 @@ Notable changes to `sokoban-elements`.
 
 ### Added
 
+- `IoWriteErrorKind` and `IoWriteError::kind()`, which tell why writing failed. Before, only the message did.
 - `PlusID::MAX`, the largest valid `PlusID`. `BoxID`, `GoalID` and `PusherID` already had `MAX`.
 - `SokobanPlus::validate_for()` checks `Sokoban+ IDs` against a board and returns the new `SokobanPlusValidity`. It reports IDs of boxes and goals that the board doesn't have, and IDs of boxes that don't match IDs of goals. Parsing and reading files still accept such data.
 

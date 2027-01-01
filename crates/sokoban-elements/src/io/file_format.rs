@@ -636,7 +636,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::Puzzle;
+    use crate::{IoWriteErrorKind, Puzzle};
 
     macro_rules! tests_data_dir {
         () => {
@@ -750,6 +750,13 @@ mod tests {
 
             let first_rejected = usize::from(allowed == Tessellation::Sokoban);
             assert_eq!(error.puzzle_idx(), first_rejected, "{file_format:?}");
+            assert_eq!(
+                error.kind(),
+                &IoWriteErrorKind::VariantNotAllowedByFileFormat {
+                    variant: collection.puzzles[first_rejected].board.tessellation(),
+                },
+                "{file_format:?}"
+            );
             assert!(data.is_empty(), "{file_format:?}");
         }
 
