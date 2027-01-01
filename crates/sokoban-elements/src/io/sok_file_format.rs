@@ -18,7 +18,7 @@ mod tests {
     use super::super::{IoReadError, WriterSettings};
     use super::*;
     use crate::utilities::is_blank;
-    use crate::{SokobanPlus, Tessellation};
+    use crate::{Collection, GameBoard, Puzzle, SavedGame, SokobanPlus, Tessellation};
 
     macro_rules! tests_data_dir {
         () => {
@@ -356,6 +356,33 @@ mod tests {
         let reread = SokReader::new(None, false).read(&mut Cursor::new(written))?;
 
         assert_eq!(reread, original);
+
+        Ok(())
+    }
+
+    #[test]
+    fn saved_game_lines_are_wrapped_unless_length_is_zero() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut collection = Collection::new();
+        collection.puzzles.push(Puzzle {
+            board:        GameBoard::parsed("#@---#", Tessellation::Sokoban)?,
+            title:        String::new(),
+            author:       String::new(),
+            notes:        String::new(),
+            saved_games:  vec![SavedGame::parsed("rrrlr", Tessellation::Sokoban)?],
+            sokoban_plus: None,
+        });
+
+        for (wrap_savegame_lines_at, expected) in [(0, "\nrrrlr\n"), (2, "\nrr\nrl\nr\n")] {
+            let settings = WriterSettings {
+                wrap_savegame_lines_at,
+                ..WriterSettings::default()
+            };
+            let mut data: Vec<u8> = Vec::new();
+            SokWriter::new(false, settings).write_collection(&collection, &mut data)?;
+
+            assert!(String::from_utf8(data)?.contains(expected));
+        }
 
         Ok(())
     }

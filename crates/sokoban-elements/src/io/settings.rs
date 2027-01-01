@@ -17,6 +17,8 @@ pub struct WriterSettings {
     /// behave as if this option was `true`.
     pub print_visible_floor: bool,
 
+    /// Moves of a saved game are written in lines of at most this many characters. Zero means no
+    /// wrapping, all moves are then in one line.
     pub wrap_savegame_lines_at: u8,
 }
 

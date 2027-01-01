@@ -120,13 +120,18 @@ impl SokWriter {
             writeln!(dest, "{title}")?;
         }
 
-        let moves = saved_game
-            .printed_steps()
-            .chars()
-            .chunks(usize::from(self.settings.wrap_savegame_lines_at))
-            .into_iter()
-            .map(std::iter::Iterator::collect::<String>)
-            .join("\n");
+        let steps = saved_game.printed_steps();
+        let moves = match usize::from(self.settings.wrap_savegame_lines_at) {
+            0 => steps,
+            line_len => {
+                steps
+                    .chars()
+                    .chunks(line_len)
+                    .into_iter()
+                    .map(std::iter::Iterator::collect::<String>)
+                    .join("\n")
+            }
+        };
 
         writeln!(dest, "{moves}")?;
         writeln!(dest)?;

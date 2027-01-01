@@ -37,6 +37,7 @@ Notable changes to `sokoban-elements`.
 - Writing a puzzle that isn't Sokoban to `.slc` returns an error, as documented. Before, the puzzle was left out without an error.
 - `FileFormat::save_to_file()` keeps the existing file when the collection has a puzzle with a tessellation that the file format doesn't allow. Before, it returned an error, but the file was already overwritten. `FileFormat::write()` also writes nothing in that case.
 - Reading boards and saved games no longer panics on some run-length encoded data. Counts that are too large, like `99999999999999999999999#`, are an error, and so is anything that decodes to more than 16 MiB. Characters outside of ASCII can have a count.
+- `WriterSettings::wrap_savegame_lines_at` can be zero, which means no wrapping. Before, writing a saved game panicked.
 
 ## v0.3.0 (2026-12-29)
 
