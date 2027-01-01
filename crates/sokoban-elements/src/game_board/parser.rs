@@ -224,12 +224,11 @@ pub(super) trait BoardParser {
 }
 
 pub(super) trait BoardPrinter {
-    /// # Todo
+    /// Prints board text, one line per row.
     ///
-    /// If there are empty rows or empty columns in the board, they should always be printed using
-    /// visible (non-blank) floor character! Check that this also applies to all types currently
-    /// implementing this trait. Can it be enforced in implementors? At least document what
-    /// implementors of this method are expected to do.
+    /// Implementors must never print a blank line, whatever `use_visible_floor` is. Text formats
+    /// end a board at the first blank line, so a floor-only row printed as one cuts the board in
+    /// two. Trailing floors may be left out when `use_visible_floor` is `false`.
     fn print(parsed_board: &ParsedBoard, use_visible_floor: bool) -> String {
         let retv: String = parsed_board
             .iter()
@@ -241,9 +240,14 @@ pub(super) trait BoardPrinter {
             })
             .map(|s| -> String {
                 if use_visible_floor {
-                    s
+                    return s;
+                }
+
+                let trimmed = s.trim_end_matches(ParserCommon::FLOOR);
+                if trimmed.is_empty() {
+                    ParserCommon::VISIBLE_FLOOR.to_string()
                 } else {
-                    s.trim_end_matches(ParserCommon::FLOOR).to_string()
+                    trimmed.to_string()
                 }
             })
             .collect::<Vec<String>>()
@@ -716,6 +720,57 @@ mod tests {
                 assert_eq!(board.width(), 14);
                 assert_eq!(board.height(), 7);
                 assert_eq!(board.printed(true), result);
+            }
+
+            Ok(())
+        }
+    }
+
+    /// The default `BoardPrinter::print` body, shared by every tessellation except Hexoban.
+    mod test_printing {
+        use super::*;
+
+        const TESSELLATIONS: [Tessellation; 3] = [
+            Tessellation::Sokoban,
+            Tessellation::Trioban,
+            Tessellation::Octoban,
+        ];
+
+        #[test]
+        fn when_floor_is_not_visible_floor_only_rows_are_still_not_blank()
+        -> Result<(), BoardSyntaxError> {
+            let source = indoc! {"-----
+                                  #####
+                                  #@$.#
+                                  -----
+                                  -----
+                                  ####-
+                                  -----"};
+            let expected = indoc! {"-
+                                    #####
+                                    #@$.#
+                                    -
+                                    -
+                                    ####
+                                    -"};
+
+            for tessellation in TESSELLATIONS {
+                let board = GameBoard::parsed(source, tessellation)?;
+                let printed = board.printed(false);
+
+                assert_eq!(printed, expected, "{tessellation:?}");
+                assert_eq!(GameBoard::parsed(&printed, tessellation)?, board, "{tessellation:?}");
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_floor_is_not_visible_leading_floors_are_spaces() -> Result<(), BoardSyntaxError> {
+            for tessellation in TESSELLATIONS {
+                let board = GameBoard::parsed("--#-$--\n#@-.#--", tessellation)?;
+
+                assert_eq!(board.printed(false), "  # $\n#@ .#", "{tessellation:?}");
             }
 
             Ok(())

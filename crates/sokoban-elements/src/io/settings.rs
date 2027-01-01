@@ -9,7 +9,8 @@ pub struct WriterSettings {
     /// Depending on this, printed game boards will use `-` (dash) to represent empty floors. This
     /// is arguably more visible than default ` ` (space).
     ///
-    /// This is most helpful for debugging sessions, otherwise really makes no difference.
+    /// This is most helpful for debugging sessions. Without it, floor-only columns on the right
+    /// edge of a board are not written. Floor-only rows are always written, as a single `-`.
     ///
     /// Textual representation of Hexoban boards is highly sensitive to whitespace. For that reason
     /// this option is always ignored for Hexoban boards. When writing Hexoban boards, they always

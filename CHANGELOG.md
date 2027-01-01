@@ -20,6 +20,7 @@ Notable changes to `sokoban-elements`.
 ### Fixed
 
 - `SokobanPlusSyntaxErrorKind::TooManyPlusIDs` errors have `PieceIdError` as their source, and their message gives the correct maximum, `BoxID::MAX + 1` or `GoalID::MAX + 1`. Before, it was one too low.
+- `GameBoard::printed(false)` prints a floor-only row as `-` instead of a blank line. Before, writing a board with such a row with default settings lost data: `.sok` and the other text formats read it back as two puzzles or without its outer rows, and `.slc` dropped the row.
 
 ## v0.3.0 (2026-12-29)
 

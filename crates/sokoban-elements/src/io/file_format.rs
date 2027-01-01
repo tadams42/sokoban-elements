@@ -706,6 +706,59 @@ mod tests {
         Ok(())
     }
 
+    /// Readers end a board at the first blank line, or skip lines without text, so a floor-only row
+    /// written as a blank line would split the board or shrink it.
+    #[test]
+    fn it_round_trips_boards_with_floor_only_rows() -> Result<(), Box<dyn std::error::Error>> {
+        // Hexoban text has its own layout, so every board is built from the same tiles instead.
+        let source = crate::GameBoard::parsed(
+            "-----\n#####\n#@$.#\n-----\n#####\n-----",
+            Tessellation::Sokoban,
+        )?;
+        let tiles: Vec<_> = source.iter().map(|(_, tile)| tile).collect();
+
+        for file_format in all_file_formats() {
+            let tessellation = file_format
+                .restricted_to_tessellation()
+                .unwrap_or(Tessellation::Sokoban);
+            let board = crate::GameBoard::parsed_from_tiles(
+                &tiles,
+                source.width(),
+                source.height(),
+                tessellation,
+            )?;
+
+            let mut collection = tiny_collection()?;
+            collection.puzzles[0].board = board.clone();
+
+            for print_visible_floor in [false, true] {
+                let mut data: Vec<u8> = Vec::new();
+                FileFormat::write(
+                    &mut data,
+                    &collection,
+                    WriterSettings {
+                        file_format,
+                        print_visible_floor,
+                        ..WriterSettings::default()
+                    },
+                )?;
+
+                let reread = FileFormat::read(
+                    &mut Cursor::new(data),
+                    ReaderSettings {
+                        file_format,
+                        ..ReaderSettings::default()
+                    },
+                )?;
+                let boards: Vec<_> = reread.puzzles.iter().map(|p| &p.board).collect();
+
+                assert_eq!(boards, [&board], "failed for {file_format:?}");
+            }
+        }
+
+        Ok(())
+    }
+
     #[test]
     fn it_round_trips_a_collection_through_a_file() -> Result<(), Box<dyn std::error::Error>> {
         let collection = small_collection()?;

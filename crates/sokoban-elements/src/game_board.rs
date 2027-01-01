@@ -391,6 +391,16 @@ impl GameBoard {
         })
     }
 
+    /// Board text, one line per row, in the form [`parsed()`](Self::parsed) reads back.
+    ///
+    /// With `visible_floor` every floor is printed as `-`, and parsing the text gives back an equal
+    /// board.
+    ///
+    /// Without it floors are printed as spaces and trailing floors are left out of each row. A row
+    /// that has nothing but floors is printed as a single `-`, because text formats end a board at
+    /// the first blank line. All rows are kept, but floor-only columns on the right edge are lost.
+    ///
+    /// Hexoban boards ignore `visible_floor` and are always printed with visible floors.
     pub fn printed(&self, visible_floor: bool) -> String {
         match self.tessellation {
             Tessellation::Sokoban => SokobanBoardParser::print(&self.data, visible_floor),
@@ -1160,9 +1170,8 @@ mod serde_impl {
     impl Serialize for GameBoard {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
             // `printed(true)` is mandatory, not cosmetic: with `false`, the default printer trims
-            // trailing `TileKind::Floor` from every row, so board width is lost. It also
-            // guarantees no printed row is blank. Hexoban ignores the flag and always prints
-            // visible floors.
+            // trailing `TileKind::Floor` from every row, so board width is lost. Hexoban ignores
+            // the flag and always prints visible floors.
             GameBoardRepr {
                 tessellation: self.tessellation,
                 board:        self.printed(true),
