@@ -189,8 +189,8 @@ which uses a private `XxxRepr` struct with `deny_unknown_fields`:
   That is a special case, because `parsed("")` fails.
 - `SokobanPlus` → `{ boxorder, goalorder }` as dense `Vec<Option<PlusID>>`. Clients in other
   languages then don't have to know that "no ID" is `0` in the text form, or `99` under
-  `parsed_legacy()`. `pieces_order()` and `plus_ids()` in `src/sokoban_plus.rs` expand IDs in the
-  same way, one for text and one for JSON. Change both together and don't add a third copy.
+  `parsed_legacy()`. The text form is made from the same expansion, `plus_ids()` in
+  `src/sokoban_plus.rs`, so don't add a second one.
 
 The four ID newtypes use `serde(try_from = "u16", into = "u16")`. A bare `derive` would silently
 skip their limits.

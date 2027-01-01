@@ -335,19 +335,13 @@ impl SokobanPlus {
     /// Reading the exported text back with [`parsed_legacy()`](Self::parsed_legacy())
     /// instead is lossy for a [`PlusID`](crate::PlusID) of `99`, which that method reads as "no
     /// `Sokoban+ ID`".
-    pub fn boxorder(&self) -> String {
-        let data = Self::pieces_order(&self.boxorder);
-        Self::print(&data)
-    }
+    pub fn boxorder(&self) -> String { Self::print(&Self::plus_ids(&self.boxorder)) }
 
     /// Exports `Sokoban+ IDs` of goals as the textual `goalorder` sequence.
     ///
     /// See [`boxorder()`](Self::boxorder()), which is its counterpart for boxes and
     /// documents the shape of both sequences.
-    pub fn goalorder(&self) -> String {
-        let data = Self::pieces_order(&self.goalorder);
-        Self::print(&data)
-    }
+    pub fn goalorder(&self) -> String { Self::print(&Self::plus_ids(&self.goalorder)) }
 
     /// `true` if there are no `Sokoban+ IDs` assigned to any boxes or goals.
     pub fn is_empty(&self) -> bool { self.boxorder.is_empty() && self.goalorder.is_empty() }
@@ -422,43 +416,28 @@ impl SokobanPlus {
         }
     }
 
-    /// There is no writer counterpart to [`parsed_legacy()`](Self::parsed_legacy()):
-    /// `boxorder` and `goalorder` are always written with `0` as the "no `Sokoban+ ID`" marker,
-    /// never `99`. `print()` maps both `0` and a real [`PlusID`](crate::PlusID) of `99` to `"99"`
-    /// and is therefore lossy for legacy Sokoban+.
+    /// Writes the textual `boxorder` / `goalorder` form, with
+    /// [`EXPLICIT_NO_PLUS_ID`](Self::EXPLICIT_NO_PLUS_ID) for every [`None`].
     ///
-    /// This behavior is by design - we want to allow intentional reading of legacy `Sokoban+` but
-    /// newer writing it.
-    fn print(data: &[u16]) -> String { data.iter().join(" ") }
+    /// There is no writer counterpart to [`parsed_legacy()`](Self::parsed_legacy()): "no `Sokoban+
+    /// ID`" is always written as `0`, never as `99`, and `99` is written only for a real
+    /// [`PlusID`](crate::PlusID) of `99`. This is by design. We want to allow intentional reading
+    /// of legacy `Sokoban+` but never writing it.
+    fn print(plus_ids: &[Option<PlusID>]) -> String {
+        plus_ids
+            .iter()
+            .map(|plus_id| plus_id.map_or(Self::EXPLICIT_NO_PLUS_ID, u16::from))
+            .join(" ")
+    }
 
-    /// Expands a sparse map of `Sokoban+ IDs` into the dense sequence the textual `boxorder` /
-    /// `goalorder` forms are made of, using [`EXPLICIT_NO_PLUS_ID`](Self::EXPLICIT_NO_PLUS_ID) for
-    /// every piece that has no ID.
+    /// Expands a sparse map of `Sokoban+ IDs` into a dense sequence, [`None`] for every piece that
+    /// has no ID. Both the textual form and the serde wire format are made from it.
     ///
     /// Gaps must be padded, including interior ones: emitting only the values that are present
     /// would shift every later piece down and silently renumber it. Pieces past the last one that
     /// has an ID are omitted - per the [grammar](Self::parsed()), a missing trailing
-    /// position already means "no `Sokoban+ ID`".
-    ///
-    /// [`plus_ids()`](Self::plus_ids()) performs the same expansion in typed form, and the two are
-    /// kept separate on purpose - see the `# Serde` section on [`SokobanPlus`] - so a change to one
-    /// has to be mirrored in the other.
-    fn pieces_order(data: &AHashMap<u16, u16>) -> Vec<u16> {
-        match data.keys().max() {
-            None => Vec::new(),
-            Some(max_key) => {
-                (0..=*max_key)
-                    .map(|key| data.get(&key).copied().unwrap_or(Self::EXPLICIT_NO_PLUS_ID))
-                    .collect()
-            }
-        }
-    }
-
-    /// Expands a sparse id map into a dense sequence, [`None`] for every unset piece.
-    ///
-    /// The typed twin of [`pieces_order()`](Self::pieces_order()): same padding of interior gaps,
-    /// same omission of the trailing unset run, and just as independent of `AHashMap` iteration
-    /// order. It carries no marker value, so it needs none of that method's `0` / `99` conventions.
+    /// position already means "no `Sokoban+ ID`". The result doesn't depend on `AHashMap` iteration
+    /// order.
     fn plus_ids(data: &AHashMap<u16, u16>) -> Vec<Option<PlusID>> {
         match data.keys().max() {
             None => Vec::new(),
