@@ -135,7 +135,7 @@ pub struct SavedGame {
 /// Tests if `input` contains only characters that are valid in saved game strings.
 ///
 /// This method doesn't test if `input` is a valid saved game. The only way to do that is
-/// to actually [parse](Self::parsed()) it.
+/// to actually [parse](SavedGame::parsed()) it.
 pub(crate) fn is_saved_game_line(line: &str) -> bool {
     !line
         .chars()

@@ -26,7 +26,7 @@ pub struct Puzzle {
     #[serde(default)]
     pub notes:        String,
     /// This may not fit the `board`, and nothing checks that automatically. Use
-    /// [`SokobanPlus::validate_for()`](crate::SokobanPlus::validate_for()).
+    /// [`SokobanPlus::validate_for()`].
     #[serde(default)]
     pub sokoban_plus: Option<SokobanPlus>,
     /// ⚠️ Puzzle may pair a Hexoban board with a Sokoban saved game — nothing validates this.

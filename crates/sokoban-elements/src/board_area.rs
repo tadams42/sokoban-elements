@@ -67,7 +67,7 @@ impl BoardArea {
 
     /// Constructs area for board of `for_board_size`, containing `points`.
     ///
-    /// Positions in `points` that are off board are ignored - see [`add_point()`](Self::add_point).
+    /// Positions in `points` that are off board are ignored. See [`add_point()`](Self::add_point).
     ///
     /// There is deliberately no `FromIterator` implementation: [`board_size()`](Self::board_size)
     /// can't be recovered from a stream of positions, since their bounding box is not the board
@@ -236,7 +236,7 @@ impl BoardArea {
 
     /// Set intersection - positions that are in both `self` and `other`.
     ///
-    /// Returns `None` for areas of differently sized boards - see [`union()`](Self::union()).
+    /// Returns `None` for areas of differently sized boards. See [`union()`](Self::union()).
     pub fn intersection(&self, other: &Self) -> Option<Self> {
         let mut retv = self.cloned_for_op_with(other)?;
         retv.data &= &other.data;
@@ -245,7 +245,7 @@ impl BoardArea {
 
     /// Set difference - positions that are in `self` but not in `other`.
     ///
-    /// Returns `None` for areas of differently sized boards - see [`union()`](Self::union()).
+    /// Returns `None` for areas of differently sized boards. See [`union()`](Self::union()).
     pub fn difference(&self, other: &Self) -> Option<Self> {
         let mut retv = self.cloned_for_op_with(other)?;
         // `Not` consumes its operand, hence the clone.
@@ -255,7 +255,7 @@ impl BoardArea {
 
     /// Set symmetric difference - positions that are in `self` or in `other`, but not in both.
     ///
-    /// Returns `None` for areas of differently sized boards - see [`union()`](Self::union()).
+    /// Returns `None` for areas of differently sized boards. See [`union()`](Self::union()).
     pub fn symmetric_difference(&self, other: &Self) -> Option<Self> {
         let mut retv = self.cloned_for_op_with(other)?;
         retv.data ^= &other.data;

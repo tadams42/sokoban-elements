@@ -128,7 +128,7 @@ use crate::{BoxID, GameBoard, GoalID, PieceIdError, PieceIdErrorKind};
 /// This deliberately does *not* reuse the textual [`boxorder()`](Self::boxorder()) /
 /// [`goalorder()`](Self::goalorder()) forms, even though those round trip losslessly too. The text
 /// encodes "no Sokoban+ ID" as the marker value `0`, and reading it back therefore depends on
-/// which marker convention the reader picks - see [`parsed_legacy()`](Self::parsed_legacy()). The
+/// which marker convention the reader picks, see [`parsed_legacy()`](Self::parsed_legacy()). The
 /// array form has no marker at all: absence is `null` and every number is an ordinary ID, so the
 /// wire format carries no parse mode decision.
 ///
@@ -139,7 +139,7 @@ use crate::{BoxID, GameBoard, GoalID, PieceIdError, PieceIdErrorKind};
 /// Both fields may be omitted, trailing `null`s are never written, and unknown fields are rejected.
 /// Deserialization goes through [`set_box_plus_id()`](Self::set_box_plus_id()) /
 /// [`set_goal_plus_id()`](Self::set_goal_plus_id()), so piece indexes are bound checked against
-/// [`BoxID`](crate::BoxID) and [`GoalID`](crate::GoalID), also where the slot is `null`.
+/// [`BoxID`] and [`GoalID`], also where the slot is `null`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SokobanPlus {
     boxorder:  AHashMap<u16, u16>,
@@ -325,8 +325,8 @@ impl SokobanPlus {
     ///
     /// The sequence is dense: one position for each box from `0` up to the last box that has a
     /// `Sokoban+ ID`, with `0` in every position whose box has none. Boxes past that one are
-    /// omitted entirely - per the [grammar](Self::parsed()), a missing trailing position
-    /// already means "no `Sokoban+ ID`". [`SokobanPlus::new()`] exports as the empty string.
+    /// omitted entirely. Per the [grammar](Self::parsed()), a missing trailing position already
+    /// means "no `Sokoban+ ID`". [`SokobanPlus::new()`] exports as the empty string.
     ///
     /// # Examples
     ///
@@ -521,9 +521,8 @@ impl SokobanPlus {
     ///
     /// Gaps must be padded, including interior ones: emitting only the values that are present
     /// would shift every later piece down and silently renumber it. Pieces past the last one that
-    /// has an ID are omitted - per the [grammar](Self::parsed()), a missing trailing
-    /// position already means "no `Sokoban+ ID`". The result doesn't depend on `AHashMap` iteration
-    /// order.
+    /// has an ID are omitted. Per the [grammar](Self::parsed()), a missing trailing position
+    /// already means "no `Sokoban+ ID`". The result doesn't depend on `AHashMap` iteration order.
     fn plus_ids(data: &AHashMap<u16, u16>) -> Vec<Option<PlusID>> {
         match data.keys().max() {
             None => Vec::new(),
@@ -1097,19 +1096,6 @@ mod tests {
             // The same box, now the second one in the row.
             assert_eq!((after[1].x, after[1].plus_id), (3, PlusID::new(2).ok()));
             assert!(bool::from(sokoban_plus.validate_for(&board)));
-
-            Ok(())
-        }
-
-        #[test]
-        fn it_describes_every_broken_rule() -> Result<(), Box<dyn Error>> {
-            assert_eq!(validity("1", "1", 1, 1)?.to_string(), "valid");
-            assert_eq!(
-                validity("1 2", "1 3", 1, 1)?.to_string(),
-                "boxorder and goalorder must assign the same Sokoban+ IDs, each the same number of \
-                 times; boxorder assigns a Sokoban+ ID to a box that is not on the board; \
-                 goalorder assigns a Sokoban+ ID to a goal that is not on the board"
-            );
 
             Ok(())
         }

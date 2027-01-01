@@ -165,7 +165,7 @@ mod tests {
     }
 
     /// Sokoban needs no perpendicular padding on any edge, so a resize is a plain crop or
-    /// extend. The parity-sensitive tessellations are covered in `parser.rs`.
+    /// extend. The parity-sensitive tessellations are covered in `resizing.rs`.
     mod test_resizing {
         use super::*;
 

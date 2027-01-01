@@ -70,7 +70,7 @@ impl ParserCommon {
 /// Tests if `input` contains only characters that are valid in game board strings.
 ///
 /// This method doesn't test if `input` is a valid game board. The only way to do that is
-/// to actually [`parse`](GameBoard::parsed()) it.
+/// to actually [`parse`](crate::GameBoard::parsed()) it.
 pub(crate) fn is_board_line(line: &str) -> bool {
     !line
         .chars()

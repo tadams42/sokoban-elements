@@ -126,7 +126,7 @@ use crate::{
 ///
 /// These rules is what makes indexing board position well defined. `Index<(usize, usize)>` and
 /// `Index<Point2D>` would've panicked for perfectly valid board coordinates, if the rows were
-/// ragged. `Index<usize>` wouldn't even panic - in case of ragged rows it would silently return
+/// ragged. `Index<usize>` wouldn't even panic. In case of ragged rows it would silently return
 /// wrong board tile.
 ///
 /// Resizing edits one edge at a time, so callers control operation order. Additions to a non-empty
@@ -151,9 +151,8 @@ use crate::{
 /// - [`add_rows(Top, 1)`](Self::add_rows) on a [`Trioban`](Tessellation::Trioban) or
 ///   [`Octoban`](Tessellation::Octoban) board also adds a left column;
 /// - [`add_columns(Left,1)`](Self::add_columns) also adds a top row.
-/// - [`Hexoban`](Tessellation::Hexoban) needs it on odd
-///   [`HorizontalEdge::Top`](HorizontalEdge::Top) counts when the retained board spans both row
-///   parities. Even counts need nothing
+/// - [`Hexoban`](Tessellation::Hexoban) needs it on odd [`HorizontalEdge::Top`] counts when the
+///   retained board spans both row parities. Even counts need nothing
 ///
 /// [`HorizontalEdge::Bottom`] and [`VerticalEdge::Right`] resizing never adds perpendicular
 /// padding.
@@ -197,7 +196,7 @@ use crate::{
 /// - [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID), and [`PusherID`](crate::PusherID) are
 ///   reassigned by scanning the edited board in row-major order
 /// - [`SokobanPlus`] is keyed to those IDs and is silently invalidated.
-///   [`SokobanPlus::validate_for()`](crate::SokobanPlus::validate_for()) can't detect this.
+///   [`SokobanPlus::validate_for()`] can't detect this.
 /// - [`SavedGame`](crate::SavedGame) moves are directional and no longer describe the transformed
 ///   board. In particular, [`Trioban`](Tessellation::Trioban) direction changes depend on each
 ///   triangle's orientation and cannot be repaired by substituting direction characters.
@@ -565,7 +564,7 @@ impl GameBoard {
     ///
     /// `Sokoban+ ID` of each piece is looked up in `sokoban_plus` by assigned
     /// [`GoalID`](crate::GoalID). Without `sokoban_plus`, no goal gets `Sokoban+ ID`. See
-    /// [`SokobanPlus`](SokobanPlus).
+    /// [`SokobanPlus`].
     ///
     /// # Errors
     ///
@@ -654,7 +653,7 @@ impl GameBoard {
         self.data = transform::transformed(&self.data, self.tessellation, transform);
     }
 
-    /// Rotates the board by one natural step of its. [`tessellation()`](Self::tessellation).
+    /// Rotates the board by one natural step of its [`tessellation()`](Self::tessellation).
     ///
     /// The step is 90 degrees for [`Sokoban`](`Tessellation::Sokoban`) and
     /// [`Octoban`](`Tessellation::Octoban`), and 60 degrees for
@@ -837,7 +836,7 @@ impl GameBoard {
 
     /// Removes "outer" floor-only rows and columns in one geometry-preserving crop.
     ///
-    /// A tile is retained when it is not [empty floor](TileKind::is_empty_floor()) - walls, boxes,
+    /// A tile is retained when it is not [empty floor](TileKind::is_empty_floor()). Walls, boxes,
     /// goals and pushers all count, so a goal-only or pusher-only edge line survives trimming.
     ///
     /// The result is the smallest rigidly anchored rectangle. It may retain one padding row or

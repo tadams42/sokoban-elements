@@ -87,3 +87,24 @@ impl Display for SokobanPlusValidity {
         write!(f, "{}", msgs.join("; "))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_describes_every_broken_rule() {
+        assert_eq!(SokobanPlusValidity::default().to_string(), "valid");
+        assert_eq!(
+            SokobanPlusValidity {
+                has_ids_of_missing_boxes:       true,
+                has_ids_of_missing_goals:       true,
+                has_different_box_and_goal_ids: true,
+            }
+            .to_string(),
+            "boxorder and goalorder must assign the same Sokoban+ IDs, each the same number of \
+             times; boxorder assigns a Sokoban+ ID to a box that is not on the board; goalorder \
+             assigns a Sokoban+ ID to a goal that is not on the board"
+        );
+    }
+}

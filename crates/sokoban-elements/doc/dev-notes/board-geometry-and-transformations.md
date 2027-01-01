@@ -189,7 +189,8 @@ applies exact counts and compensates differently (§6). The four values are pinn
 
 ## 4. The transform maps
 
-All **unanchored** — they may return negative coordinates. Moving them back on board is the job of `Reindexing` (§5).
+All **unanchored**, so they may return negative coordinates. Moving them back on board is the job of
+`Reindexing` (§5).
 Implemented as `transformed_raw()` per tessellation.
 
 |         | mirror vertical (left↔right) | mirror horizontal (top↔bottom) | rotate clockwise                                                                |
@@ -367,10 +368,9 @@ no-op, and it is the way back from the empty board.
 It is the one resizing operation that takes no edge, and it needs none: it only ever extends
 **Bottom** and **Right**, which "Exact counts, with perpendicular compensation" above establishes
 as dimension-local in every tessellation. So it adds no perpendicular padding line, existing tiles
-keep their `(x, y)`, and —
-like all other edits — it needs no `match self.tessellation`. It is `resized()` in `resizing.rs`,
-which also does all Bottom and Right edits. The empty board needs no special case there, because
-`resized()` makes a new grid of the wanted size and has no tiles to copy into it.
+keep their `(x, y)`. Like all other edits, it needs no `match self.tessellation`. It is `resized()`
+in `resizing.rs`, which also does all Bottom and Right edits. The empty board needs no special case
+there, because `resized()` makes a new grid of the wanted size and has no tiles to copy into it.
 
 `NonZeroU16` caps a request at 65535 and `usize: From<u16>` is guaranteed, so no dimension
 arithmetic here can overflow. The only saturation in play is the one `Size2D::size()` already
@@ -744,9 +744,9 @@ tests too, but likewise fails the new per-tessellation ones first.
 The offset rule of `Reindexing::new()` is pinned in `transform.rs`'s `mod test_anchoring`: exact
 resulting dimensions, the exact-area tie-break, and the padding cells with no preimage that §5 calls
 "not a bug". That a tight offset wins even when it doesn't give the smallest area is pinned by
-`hexoban_trim_of_a_tall_board_leaves_no_blank_row` in `hexoban_board.rs`. Note the dimensions there are the
-*engine's*, computed from §4 plus the offset rule — not the figures in the probe run above,
-which takes the first valid candidate instead.
+`hexoban_trim_of_a_tall_board_leaves_no_blank_row` in `hexoban_board.rs`. Note the dimensions there
+are the *engine's*, computed from §4 plus the offset rule. They are not the figures in the probe run
+above, which takes the first valid candidate instead.
 
 Board level: `game_board/sokoban_board.rs` asserts a full rotated board as text, and
 `game_board/{hexoban,trioban}_board.rs` mark one cell at a time and locate it after the turn — Part
