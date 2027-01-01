@@ -344,6 +344,23 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn when_collection_has_no_metadata_first_puzzle_keeps_its_title()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let data = "First\n\n#####\n#@$.#\n#####\n";
+        let original = SokReader::new(None, false).read(&mut Cursor::new(data.as_bytes()))?;
+        assert_eq!(original.puzzles[0].title, "First");
+
+        let mut written: Vec<u8> = Vec::new();
+        SokWriter::new(None, false, WriterSettings::default())
+            .write_collection(&original, &mut written)?;
+        let reread = SokReader::new(None, false).read(&mut Cursor::new(written))?;
+
+        assert_eq!(reread, original);
+
+        Ok(())
+    }
+
     /// Titles and notes that look like boards or moves. See `SokReader::find_text_lines()`.
     mod test_ambiguous_lines {
         use super::*;

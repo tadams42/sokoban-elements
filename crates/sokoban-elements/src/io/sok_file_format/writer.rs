@@ -246,26 +246,21 @@ impl SokWriter {
             writeln!(dest, "{}", RAW_FILE_NOTES.repeat(30))?;
         }
 
-        some_written = false;
-
         if let Some(s) = Self::construct_tagged(COLLECTION, &collection.title) {
             writeln!(dest, "{s}")?;
-            some_written = true;
         }
 
         if let Some(s) = Self::construct_tagged(AUTHOR, &collection.author) {
             writeln!(dest, "{s}")?;
-            some_written = true;
         }
 
         if !is_blank(&collection.notes) {
             writeln!(dest, "{}", collection.notes.trim())?;
-            some_written = true;
         }
 
-        if some_written {
-            writeln!(dest)?;
-        }
+        // A title line has to be preceded by a blank line, otherwise the first puzzle loses its
+        // title.
+        writeln!(dest)?;
 
         Ok(())
     }
