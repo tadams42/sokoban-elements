@@ -238,9 +238,10 @@ foo
 ```
 
 This should be one puzzle with the title `Level 1` and notes `-----` and `foo`. Instead there are no
-puzzles, and all of the text is in notes of the collection. There is no error. Notes that start with
-`-` or `|` do the same. Only boards with one row and without walls on both ends are affected, so
-`#@$.#` is fine.
+puzzles, and all of the text is in notes of the collection. There is no error. The same happens when
+the first line of notes is `-`, `|`, `(`, `)` or `3(`, because `is_board_line()` accepts RLE
+characters too. Only boards with one row and without walls on both ends are affected, so `#@$.#` is
+fine.
 
 The cause is `is_before_board` in `SokReader::find_text_lines()`, in
 `src/io/sok_file_format/reader.rs`. A line is a title when a board comes after it, and that is tested
@@ -261,7 +262,8 @@ let is_before_board = after
 ```
 
 It looks at all consecutive board lines and not only at the first one, because a board may start with
-a floor-only row. All existing tests passed and the example above was read correctly.
+a floor-only row. All existing tests passed and the example above was read correctly. So were all the
+other first lines of notes listed above.
 
 To decide before using it: text `Bob`, then `-----`, then a board, with blank lines between them.
 `Bob` is now kept as text, in notes of the collection. With the fix it becomes a board with one row,
@@ -272,7 +274,69 @@ above, so one of them has to be wrong unless something else tells them apart. Op
 2. Also look at characters of the line: `Bob` has only letters, while boards are mostly written with
    `@$.*+#`. This is a guess, and boards may be written with letters too.
 
-Tests to add in `src/io/sok_file_format.rs`: the example above, notes `-` and `|`, the same with
+Tests to add in `src/io/sok_file_format.rs`: the example above, notes `-`, `|` and `(`, the same with
 another puzzle after it, a title before a board that starts with a floor-only row, and writing then
 reading a puzzle with such a board and notes. Update "Special cases not covered by the specification"
 in docs of `FileFormat::SokobanYASC` if the rule changes, and add an entry to `CHANGELOG.md`.
+
+## `GameBoard::normalize()` can make the playable area larger
+
+This is a bug. It affects Hexoban, Trioban and Octoban boards that are open, ie. the playable area
+reaches the board edge. Closed boards and all Sokoban boards are fine.
+
+```txt
+##        -##
+##   ->   -@-
+@-
+```
+
+This Octoban board has two playable tiles before `normalize()` and four after it.
+
+The cause: `normalize()` ends with `crop()`. To keep tile shapes and neighbors, cropping may move
+tiles by one more position, and that adds a padding line. The line is floor, and when it is next to
+the playable area, pushers can walk on it. `enclose()` had the same problem, fixed in `94c8003`.
+
+Calling `enclose()` before `normalize()` avoids it, because the board is then closed.
+
+To decide: what should the added tiles be?
+
+1. Walls, like in `enclose()`. The same approach works: do the same crop on a copy of the board that
+   has only walls, and floors in the result are the added tiles. But docs of `normalize()` promise
+   that no wall is invented around tiles on the board edge, so they would have to change.
+2. Walls, but only where an added tile touches the playable area. This leaves fewer extra walls.
+3. Leave it as it is and document it.
+
+Neither of the first two was tried. Tests are described in "Tests that try many small inputs". If
+the behavior changes, add an entry to `CHANGELOG.md`.
+
+## Tests that try many small inputs
+
+Tests with examples picked by hand missed the two bugs above. Add two tests that go through many
+small inputs and check a rule that has to hold for all of them. Both fail until these bugs are fixed,
+so add each one together with its fix.
+
+1. **Editing boards**, in `src/game_board.rs`. Use every board up to 3x3 that has one pusher, and
+   walls or floors everywhere else, in all tessellations. That is 11012 boards, and a prototype
+   needed about 4 seconds without compiler optimizations. Check that:
+   - parsing what `printed(true)` returns gives the same board
+   - `enclose()` doesn't change the number of playable tiles, and the board is closed after it
+   - `normalize()` doesn't change the number of playable tiles, with or without `enclose()` before it.
+     Without it, this now fails for 546 boards: 190 Hexoban, 200 Trioban and 156 Octoban.
+2. **Writing and reading `.sok`**, in `src/io/sok_file_format.rs`. Use all combinations of about 10
+   titles, 10 boards and 10 notes that are hard to read back. Check that the board, title and notes
+   are the same after writing and reading. Include:
+   - titles and notes `Bob`, `Dull`, `Sue`, `#1`, `-----`, `|`, `(`, `3(` and `Level 1: Intro`
+   - boards with one row, with and without walls on both ends, and boards that start or end with a
+     floor-only row
+   - `print_visible_floor: true`, because without it floors on the right edge are lost on purpose
+
+`it_round_trips_single_wall_boards_of_every_small_shape` in `src/game_board/hexoban_board.rs` is
+already a test like this. Inputs are always the same, so a failure can be repeated, and no new
+dependency is needed. The message of each assert has to print the input.
+
+Don't check that a second `normalize()` changes nothing. For Hexoban and Trioban that isn't true even
+after `enclose()`, and docs don't promise it. The playable area stays the same there.
+
+Fuzzing with `cargo-fuzz` was considered and isn't worth it. It is best at finding panics, and 400000
+random texts given to file readers on 2027-01-01 caused none. Bugs found here are mostly wrong results
+without an error.
