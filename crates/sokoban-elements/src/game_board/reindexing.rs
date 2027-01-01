@@ -116,11 +116,18 @@ impl Reindexing {
             }
         }
 
-        assert!(
-            best.is_some(),
-            "expects at least one rigid offset in every tessellation"
-        );
-        best.map(|(_, reindexing)| reindexing).unwrap_or_default()
+        // Every tessellation has a rigid offset, so this fallback is not expected to be used. Not
+        // moving tiles is always rigid, and unlike an empty board, it doesn't lose any of them.
+        best.map_or_else(|| Self::unmoved(source), |(_, reindexing)| reindexing)
+    }
+
+    /// Keeps tiles in `source` at their old positions.
+    fn unmoved(source: BoardRect) -> Self {
+        Self {
+            width:  source.left.saturating_add(source.width),
+            height: source.top.saturating_add(source.height),
+            moves:  source.positions().map(|at| (at, at)).collect(),
+        }
     }
 
     /// Grid with tiles at their new positions, and floor everywhere else.
@@ -137,4 +144,31 @@ impl Reindexing {
 pub(super) fn to_i64(value: usize) -> i64 {
     // Boards are orders of magnitude smaller than this bound; saturation is unreachable.
     i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn when_no_offset_is_rigid_tiles_stay_where_they_are() {
+        let source = BoardRect {
+            left:   1,
+            top:    2,
+            width:  2,
+            height: 1,
+        };
+
+        let reindexing =
+            Reindexing::new(source, ExactOffset::default(), |x, y| (-y, x), |_, _| None);
+
+        assert_eq!(
+            reindexing,
+            Reindexing {
+                width:  3,
+                height: 3,
+                moves:  vec![((1, 2), (1, 2)), ((2, 2), (2, 2))],
+            }
+        );
+    }
 }
