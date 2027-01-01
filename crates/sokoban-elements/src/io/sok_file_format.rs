@@ -343,4 +343,89 @@ mod tests {
 
         Ok(())
     }
+
+    /// Titles and notes that look like boards or moves. See `SokReader::find_text_lines()`.
+    mod test_ambiguous_lines {
+        use super::*;
+        use crate::Collection;
+
+        const BOARD: &str = "#####\n#@$.#\n#####";
+
+        fn read(data: &str) -> Result<Collection, IoReadError> {
+            SokReader::new(None, false).read(&mut Cursor::new(data.as_bytes()))
+        }
+
+        fn titles(collection: &Collection) -> Vec<&str> {
+            collection
+                .puzzles
+                .iter()
+                .map(|p| p.title.as_str())
+                .collect()
+        }
+
+        fn sizes(collection: &Collection) -> Vec<(usize, usize)> {
+            collection
+                .puzzles
+                .iter()
+                .map(|p| (p.board.width(), p.board.height()))
+                .collect()
+        }
+
+        #[test]
+        fn it_reads_puzzle_titles_that_look_like_a_board() -> Result<(), IoReadError> {
+            for title in ["#1", "# 12", "#50 (3)", "Bob", "Mop", "---", "*"] {
+                let collection =
+                    read(&format!("{title}\n\n{BOARD}\n\nSome notes\n\n{title}\n\n{BOARD}\n"))?;
+
+                assert_eq!(titles(&collection), [title, title]);
+                assert_eq!(sizes(&collection), [(5, 3), (5, 3)], "{title}");
+                assert_eq!(collection.puzzles[0].notes, "Some notes", "{title}");
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_reads_saved_game_titles_that_look_like_a_board() -> Result<(), IoReadError> {
+            for title in ["#1", "Bob"] {
+                let collection = read(&format!("First\n\n{BOARD}\n\n{title}\nR\n"))?;
+
+                assert_eq!(titles(&collection), ["First"]);
+                assert_eq!(collection.puzzles[0].saved_games[0].title, title);
+                assert_eq!(collection.puzzles[0].saved_games[0].printed_steps(), "R");
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn floor_only_lines_in_notes_are_not_a_board() -> Result<(), IoReadError> {
+            let collection = read(&format!("First\n\n{BOARD}\n\nAbove\n-----\nBelow\n\n___\n"))?;
+
+            assert_eq!(sizes(&collection), [(5, 3)]);
+            assert_eq!(collection.puzzles[0].notes, "Above\n-----\nBelow\n\n___");
+
+            Ok(())
+        }
+
+        #[test]
+        fn boards_with_one_row_are_still_boards() -> Result<(), IoReadError> {
+            let collection = read("#@$.#\n\n#@$.#\n\n  5#\n")?;
+            assert_eq!(sizes(&collection), [(5, 1), (5, 1), (7, 1)]);
+
+            let collection = read("One\n\n@$.\n\nTwo\n\n.$@\n")?;
+            assert_eq!(titles(&collection), ["One", "Two"]);
+            assert_eq!(sizes(&collection), [(3, 1), (3, 1)]);
+
+            Ok(())
+        }
+
+        #[test]
+        fn boards_encoded_in_one_line_are_still_boards() -> Result<(), IoReadError> {
+            let collection = read("5#|#@$.#|5#\n\n-3#|#@.#|#$-#|4#-\n")?;
+            assert_eq!(sizes(&collection), [(5, 3), (5, 4)]);
+
+            Ok(())
+        }
+    }
 }

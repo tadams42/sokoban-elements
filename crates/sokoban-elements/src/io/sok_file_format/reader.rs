@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::{BufRead, Read, Seek};
 use std::mem;
 
@@ -11,7 +12,7 @@ use super::helpers::{
     NumberedLine, PuzzleData, RAW_FILE_NOTES, SOLVER, SavedGameData, TAG_DELIMITERS, TITLE,
     VARIANT,
 };
-use crate::game_board::is_board_line;
+use crate::game_board::{ParserCommon, is_board_line, is_floor_line, is_walled_line};
 use crate::saved_game::is_saved_game_line;
 use crate::utilities::is_blank;
 use crate::{Collection, Tessellation};
@@ -24,6 +25,9 @@ pub struct SokReader {
     data:                CollectionData,
     notes_parser:        SokNotesTags,
     legacy_sokoban_plus: bool,
+
+    /// `idx` of lines that [`find_text_lines()`](Self::find_text_lines()) found.
+    text_lines: HashSet<usize>,
 }
 
 impl FileFormatReader for SokReader {
@@ -47,6 +51,7 @@ impl SokReader {
     pub fn new(tessellation_hint: Option<Tessellation>, legacy_sokoban_plus: bool) -> Self {
         Self {
             legacy_sokoban_plus,
+            text_lines: HashSet::new(),
             data: CollectionData::new(tessellation_hint),
             notes_parser: SokNotesTags::new(match tessellation_hint {
                 Some(t) => t,
@@ -64,9 +69,68 @@ impl SokReader {
         for (idx, line) in src.lines().enumerate() {
             lines.push(NumberedLine { ln: line?, idx });
         }
+        self.text_lines = Self::find_text_lines(&lines);
         self.split_input(&mut lines);
 
         Ok(())
+    }
+
+    /// Finds lines that have only board characters in them, but are titles or notes.
+    ///
+    /// Nothing in the format marks a board, so boards are recognized by their characters. Many
+    /// letters and digits are board characters too, which makes `Bob` and `#1` look like a board
+    /// with one row. `SokobanYASC` solves this by requiring at least three proper rows. We allow
+    /// boards of any size, so we look at surrounding lines instead. Consecutive board lines are
+    /// text when:
+    ///
+    /// - all of them have only floors, ie. `-----` used as a separator in notes
+    /// - there is only one, it stands where a title would and it doesn't look like a complete
+    ///   board: it has no row separators and no walls on both ends. A title is the first line in
+    ///   the file or is preceded by a blank line. It is followed by blank lines and a board, or
+    ///   directly by moves.
+    ///
+    /// A title that has only move characters, ie. `Dull`, is not recognized. It can't be told apart
+    /// from moves of an untitled saved game.
+    fn find_text_lines(lines: &[NumberedLine]) -> HashSet<usize> {
+        let mut text_lines = HashSet::new();
+        let mut start: usize = 0;
+
+        for run in lines.chunk_by(|l, r| is_board_line(&l.ln) == is_board_line(&r.ln)) {
+            let (before, rest) = lines.split_at(start);
+            let after = &rest[run.len()..];
+            start += run.len();
+
+            if !is_board_line(&run[0].ln) {
+                continue;
+            }
+
+            let is_title = || {
+                let [line] = run else { return false };
+                let is_board = line.ln.contains(ParserCommon::RLE_EOL) || is_walled_line(&line.ln);
+                let is_after_blank = before.last().is_none_or(|l| is_blank(&l.ln));
+                let is_before_board = after
+                    .iter()
+                    .find(|l| !is_blank(&l.ln))
+                    .is_some_and(|l| is_board_line(&l.ln));
+                let is_before_moves = after.first().is_some_and(|l| is_saved_game_line(&l.ln));
+
+                !is_board && is_after_blank && (is_before_board || is_before_moves)
+            };
+
+            if run.iter().all(|l| is_floor_line(&l.ln)) || is_title() {
+                text_lines.extend(run.iter().map(|l| l.idx));
+            }
+        }
+
+        text_lines
+    }
+
+    fn is_board(text_lines: &HashSet<usize>, line: &NumberedLine) -> bool {
+        is_board_line(&line.ln) && !text_lines.contains(&line.idx)
+    }
+
+    fn is_moves(text_lines: &HashSet<usize>, line: &NumberedLine) -> bool {
+        is_saved_game_line(&line.ln) && !text_lines.contains(&line.idx)
     }
 
     fn parse_notes(&mut self) -> Result<bool, IoReadError> {
@@ -110,7 +174,7 @@ impl SokReader {
     fn split_input(&mut self, input_lines: &mut Vec<NumberedLine>) {
         let first_board_line_idx = input_lines
             .iter()
-            .position(|num_ln| is_board_line(&num_ln.ln));
+            .position(|num_ln| Self::is_board(&self.text_lines, num_ln));
 
         match first_board_line_idx {
             Some(idx) => {
@@ -132,7 +196,7 @@ impl SokReader {
             // first take the board lines if there are some
             let first_note_line_idx = input_lines
                 .iter()
-                .position(|num_ln| !is_board_line(&num_ln.ln));
+                .position(|num_ln| !Self::is_board(&self.text_lines, num_ln));
             if let Some(idx) = first_note_line_idx {
                 puzzle.board = input_lines[..idx]
                     .iter()
@@ -150,7 +214,7 @@ impl SokReader {
             if !input_lines.is_empty() {
                 let first_board_line_idx = input_lines
                     .iter()
-                    .position(|num_ln| is_board_line(&num_ln.ln));
+                    .position(|num_ln| Self::is_board(&self.text_lines, num_ln));
 
                 match first_board_line_idx {
                     Some(idx) => {
@@ -173,7 +237,7 @@ impl SokReader {
             // take any lines between board and first saved game
             let first_moves_line_idx = input_lines
                 .iter()
-                .position(|num_ln| is_saved_game_line(&num_ln.ln));
+                .position(|num_ln| Self::is_moves(&self.text_lines, num_ln));
             match first_moves_line_idx {
                 Some(idx) => {
                     Self::drain_into(&mut input_lines, idx, &mut puzzle.notes);
@@ -188,7 +252,7 @@ impl SokReader {
 
                 let first_note_line_idx = input_lines
                     .iter()
-                    .position(|num_ln| !is_saved_game_line(&num_ln.ln));
+                    .position(|num_ln| !Self::is_moves(&self.text_lines, num_ln));
                 if let Some(idx) = first_note_line_idx {
                     saved_game.moves = input_lines[..idx]
                         .iter()
@@ -204,7 +268,7 @@ impl SokReader {
                 if !input_lines.is_empty() {
                     let first_moves_line_idx = input_lines
                         .iter()
-                        .position(|num_ln| is_saved_game_line(&num_ln.ln));
+                        .position(|num_ln| Self::is_moves(&self.text_lines, num_ln));
 
                     match first_moves_line_idx {
                         Some(idx) => {

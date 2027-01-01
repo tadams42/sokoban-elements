@@ -16,10 +16,10 @@ pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 use hexoban_board::HexobanBoardParser;
 pub use iterator::GameBoardIter;
 use octoban_board::OctobanBoardParser;
-pub(crate) use parser::is_board_line;
 use parser::{
     BoardParser, BoardPrinter, BoardRect, BoardResizer, ParsedBoard, grown, normalize_dimensions,
 };
+pub(crate) use parser::{ParserCommon, is_board_line, is_floor_line, is_walled_line};
 use sokoban_board::SokobanBoardParser;
 pub(crate) use transform::BoardTransform;
 pub use transform::{MirrorAxis, Rotation};

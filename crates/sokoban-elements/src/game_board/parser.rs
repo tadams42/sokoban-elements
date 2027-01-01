@@ -95,6 +95,39 @@ pub(crate) fn is_board_line(line: &str) -> bool {
         })
 }
 
+/// Tests if `line` is a [board line](is_board_line) that has nothing but floors in it.
+pub(crate) fn is_floor_line(line: &str) -> bool {
+    is_board_line(line)
+        && line.chars().all(|c| {
+            c.is_whitespace()
+                || c.is_ascii_digit()
+                || ParserCommon::is_empty_floor(c)
+                || (c == ParserCommon::RLE_EOL)
+                || (c == ParserCommon::RLE_GROUP_START)
+                || (c == ParserCommon::RLE_GROUP_END)
+        })
+}
+
+/// Tests if `line` is a [board line](is_board_line) that starts and ends with a wall, ignoring
+/// floors around them.
+pub(crate) fn is_walled_line(line: &str) -> bool {
+    let is_padding = |c: char| {
+        c.is_whitespace()
+            || c.is_ascii_digit()
+            || ParserCommon::is_empty_floor(c)
+            || (c == ParserCommon::RLE_GROUP_START)
+    };
+    let is_floor = |c: char| ParserCommon::is_empty_floor(c) || c.is_whitespace();
+
+    is_board_line(line)
+        && line
+            .trim_start_matches(is_padding)
+            .starts_with(ParserCommon::WALL)
+        && line
+            .trim_end_matches(is_floor)
+            .ends_with(ParserCommon::WALL)
+}
+
 /// Asserts the board data invariant that all rows are of equal length.
 ///
 /// Board editing primitives rely on it and are only ever reachable through
