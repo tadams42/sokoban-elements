@@ -29,42 +29,29 @@ impl ParserCommon {
     pub const RLE_GROUP_END: char = Rle::GROUP_END;
     pub const RLE_EOL: char = Rle::EOL;
 
-    /// Checks if character represents board cell having pusher on it
-    pub const fn is_pusher(ch: char) -> bool {
-        (ch == Self::PUSHER)
-            || (ch == Self::PUSHER_ALT1)
-            || (ch == Self::PUSHER_ALT2)
-            || (ch == Self::PUSHER_ON_GOAL)
-            || (ch == Self::PUSHER_ON_GOAL_ALT1)
-            || (ch == Self::PUSHER_ON_GOAL_ALT2)
-    }
-
-    /// Checks if character represents board cell having box on it
-    pub const fn is_box(ch: char) -> bool {
-        (ch == Self::BOX)
-            || (ch == Self::BOX_ALT1)
-            || (ch == Self::BOX_ON_GOAL)
-            || (ch == Self::BOX_ON_GOAL_ALT1)
-    }
-
-    /// Checks if character represents board cell having goal on it
-    pub const fn is_goal(ch: char) -> bool {
-        (ch == Self::GOAL)
-            || (ch == Self::GOAL_ALT1)
-            || (ch == Self::BOX_ON_GOAL)
-            || (ch == Self::BOX_ON_GOAL_ALT1)
-            || (ch == Self::PUSHER_ON_GOAL)
-            || (ch == Self::PUSHER_ON_GOAL_ALT1)
-            || (ch == Self::PUSHER_ON_GOAL_ALT2)
+    /// Tile that `ch` stands for, or `None` if it is not a tile.
+    ///
+    /// This is the only list of tile characters. Parsing and recognizing board lines both use it,
+    /// so they can't disagree.
+    pub const fn tile_kind(ch: char) -> Option<TileKind> {
+        match ch {
+            Self::BOX | Self::BOX_ALT1 => Some(TileKind::Box),
+            Self::BOX_ON_GOAL | Self::BOX_ON_GOAL_ALT1 => Some(TileKind::BoxOnGoal),
+            Self::FLOOR | Self::VISIBLE_FLOOR | Self::VISIBLE_FLOOR_ALT1 => Some(TileKind::Floor),
+            Self::GOAL | Self::GOAL_ALT1 => Some(TileKind::Goal),
+            Self::PUSHER | Self::PUSHER_ALT1 | Self::PUSHER_ALT2 => Some(TileKind::Pusher),
+            Self::PUSHER_ON_GOAL | Self::PUSHER_ON_GOAL_ALT1 | Self::PUSHER_ON_GOAL_ALT2 => {
+                Some(TileKind::PusherOnGoal)
+            }
+            Self::WALL => Some(TileKind::Wall),
+            _ => None,
+        }
     }
 
     /// Checks if character represents empty floor board cell
     pub const fn is_empty_floor(ch: char) -> bool {
-        (ch == Self::FLOOR) || (ch == Self::VISIBLE_FLOOR) || (ch == Self::VISIBLE_FLOOR_ALT1)
+        matches!(Self::tile_kind(ch), Some(TileKind::Floor))
     }
-
-    /// Checks if character represents wall board cell
-    pub const fn is_wall(ch: char) -> bool { ch == Self::WALL }
 }
 
 /// Tests if `input` contains only characters that are valid in game board strings.
@@ -78,11 +65,7 @@ pub(crate) fn is_board_line(line: &str) -> bool {
         && line.chars().all(|c| {
             c.is_whitespace()
                 || c.is_ascii_digit()
-                || ParserCommon::is_pusher(c)
-                || ParserCommon::is_box(c)
-                || ParserCommon::is_goal(c)
-                || ParserCommon::is_empty_floor(c)
-                || ParserCommon::is_wall(c)
+                || ParserCommon::tile_kind(c).is_some()
                 || (c == ParserCommon::RLE_EOL)
                 || (c == ParserCommon::RLE_GROUP_START)
                 || (c == ParserCommon::RLE_GROUP_END)
@@ -146,45 +129,18 @@ pub(super) trait BoardParser {
             .map(|(row_idx, line)| {
                 line.chars()
                     .enumerate()
-                    .map(|(col_idx, ch)| Self::tile_kind_from_char(ch, row_idx, col_idx))
+                    .map(|(col_idx, ch)| {
+                        ParserCommon::tile_kind(ch).ok_or_else(|| {
+                            BoardSyntaxError::new(BoardSyntaxErrorKind::IllegalCharacter {
+                                input: ch,
+                                x:     col_idx,
+                                y:     row_idx,
+                            })
+                        })
+                    })
                     .collect()
             })
             .collect()
-    }
-
-    fn tile_kind_from_char(
-        c: char, row_idx: usize, col_idx: usize,
-    ) -> Result<TileKind, BoardSyntaxError> {
-        if c == ParserCommon::BOX || c == ParserCommon::BOX_ALT1 {
-            Ok(TileKind::Box)
-        } else if c == ParserCommon::BOX_ON_GOAL || c == ParserCommon::BOX_ON_GOAL_ALT1 {
-            Ok(TileKind::BoxOnGoal)
-        } else if c == ParserCommon::FLOOR
-            || c == ParserCommon::VISIBLE_FLOOR
-            || c == ParserCommon::VISIBLE_FLOOR_ALT1
-        {
-            Ok(TileKind::Floor)
-        } else if c == ParserCommon::GOAL || c == ParserCommon::GOAL_ALT1 {
-            Ok(TileKind::Goal)
-        } else if c == ParserCommon::PUSHER
-            || c == ParserCommon::PUSHER_ALT1
-            || c == ParserCommon::PUSHER_ALT2
-        {
-            Ok(TileKind::Pusher)
-        } else if c == ParserCommon::PUSHER_ON_GOAL
-            || c == ParserCommon::PUSHER_ON_GOAL_ALT1
-            || c == ParserCommon::PUSHER_ON_GOAL_ALT2
-        {
-            Ok(TileKind::PusherOnGoal)
-        } else if c == ParserCommon::WALL {
-            Ok(TileKind::Wall)
-        } else {
-            Err(BoardSyntaxError::new(BoardSyntaxErrorKind::IllegalCharacter {
-                input: c,
-                x:     col_idx,
-                y:     row_idx,
-            }))
-        }
     }
 }
 
@@ -251,6 +207,29 @@ mod tests {
     /// Sokoban - the tessellation that overrides nothing.
     mod test_parsing {
         use super::*;
+
+        #[test]
+        fn every_tile_character_is_parsed_and_recognized() -> Result<(), BoardSyntaxError> {
+            for (characters, expected) in [
+                ("#", TileKind::Wall),
+                ("@pm", TileKind::Pusher),
+                ("+PM", TileKind::PusherOnGoal),
+                ("$b", TileKind::Box),
+                ("*B", TileKind::BoxOnGoal),
+                (".o", TileKind::Goal),
+                (" -_", TileKind::Floor),
+            ] {
+                for character in characters.chars() {
+                    let row = format!("#{character}#");
+                    let board = GameBoard::parsed(&row, Tessellation::Sokoban)?;
+
+                    assert_eq!(board[(1, 0)], expected, "{character:?}");
+                    assert!(is_board_line(&row), "{character:?}");
+                }
+            }
+
+            Ok(())
+        }
 
         #[test]
         fn it_carefully_preserves_original_newlines() -> Result<(), BoardSyntaxError> {
