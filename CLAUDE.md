@@ -1,41 +1,36 @@
 # CLAUDE.md
 
-This file records what an edit breaks with **no compiler, test or CI signal**. Anything a red
-build, a failing test or a `///` comment at the point of edit already tells you is deliberately
-not repeated here.
+This file records what an edit can break with **no compiler, test or CI signal**. It leaves out
+anything that a red build, a failing test or a `///` comment at the point of edit already tells you.
 
 ## What this repository is
 
 A `cargo` workspace with two members:
 
-| crate                     | role                                                               |
-| ------------------------- | ------------------------------------------------------------------ |
-| `crates/sokoban-elements` | the library — parsing/writing boards, saved games and file formats |
-| `crates/manyban-engine`   | `publish = false` game engine built on it                          |
+| crate                     | role                                                                      |
+| ------------------------- | ------------------------------------------------------------------------- |
+| `crates/sokoban-elements` | the library, for parsing and writing boards, saved games and file formats |
+| `crates/manyban-engine`   | game engine built on it, `publish = false`                                |
 
-Bare `src/…` and `doc/…` paths below are relative to **`crates/sokoban-elements/`**; the engine's
-own `CLAUDE.md` resolves them against its own crate root. Commands run from the **workspace root**,
-which is also where
-`Cargo.lock`, `target/`, `README.md`, `CHANGELOG.md`, `TODO.md`, `LICENSE` and every dotfile sit.
-`/target` and `/scratchpad` in `.gitignore` are root-anchored.
+Bare `src/…` and `doc/…` paths below are relative to **`crates/sokoban-elements/`**. The engine has
+its own `CLAUDE.md`, with paths relative to its own crate. Commands run from the **workspace root**.
 
 **The dependency edge is one-way: `manyban-engine → sokoban-elements`.** Nothing in
-`sokoban-elements` may call into the engine, not even from a test — there is no dev-dependency back
-edge and adding one would be a cycle. That constraint shapes several decisions below, and it is the
-first thing to check when something "obviously" belongs on the other side.
+`sokoban-elements` may call the engine, not even a test, because a dev-dependency back would be a
+cycle. Check this first when something "obviously" belongs on the other side.
 
 ## Commands
 
 ```sh
-cargo +nightly fmt                              # ALWAYS nightly - see below
+cargo +nightly fmt                              # ALWAYS nightly, see below
 cargo test                                      # lib tests + doctests
 cargo test game_board::tests                    # one module, submodules included
-cargo test it_pads_short_rows                   # substring filter - may match several tests
+cargo test it_pads_short_rows                   # substring filter, may match several tests
 cargo test game_board::tests::test_parsing::it_pads_short_rows_to_board_width -- --exact   # one
 ```
 
-`.cargo/config.toml` defines aliases that bundle the flags this crate wants everywhere
-(`--all-targets` so `#[cfg(test)]` code is linted). Prefer them over retyping the long forms:
+`.cargo/config.toml` defines aliases with the flags this workspace needs. Prefer them over the long
+forms:
 
 ```sh
 cargo chk        # check   --workspace --all-targets
@@ -46,312 +41,266 @@ cargo nextests   # nextest run --workspace --show-progress only
 cargo self-clean # cleans build artifacts only for crates in this workspace
 ```
 
-`cargo-nextest` is installed and much faster, but it **runs no doctests**, so `cargo nextests` has
-to be paired with `cargo tests --doc` — and this crate keeps a lot of behavior in doctests.
+- `cargo nextests` is much faster but **runs no doctests**, and a lot of behavior is covered only
+  there. Pair it with `cargo tests --doc`.
+- `cargo docs` denies rustdoc warnings through `[build] rustdocflags` in `.cargo/config.toml`. Don't
+  change that key to `[env] RUSTDOCFLAGS`, which does nothing. The comment on it explains why.
+- docs.rs is configured by `[package.metadata.docs.rs]` in `crates/sokoban-elements/Cargo.toml`. The
+  same block in the workspace `Cargo.toml` would have no effect.
 
-`cargo docs` denies rustdoc warnings on its own, via `[build] rustdocflags` in
-`.cargo/config.toml`. Do not "simplify" that key to `[env] RUSTDOCFLAGS` — the comment on it
-explains why that silently does nothing. docs.rs is configured by `[package.metadata.docs.rs]` in
-`crates/sokoban-elements/Cargo.toml`; cargo has no inheritance for the `metadata` table, so the same
-block under `[workspace.metadata.docs.rs]` would reach no package at all.
-
-**Formatting requires nightly.** `.rustfmt.toml` relies on nightly-only options, and plain
-`cargo fmt` on stable warns about each, then **reformats anyway with them dropped** — mangling the
-repo while exiting 0. Always `cargo +nightly fmt`, then `git diff --stat`; if it rewrote files you
-did not touch (historically the generated `grammar.rs` pair), `git checkout --` those.
+**Formatting requires nightly.** `.rustfmt.toml` uses nightly-only options. Plain `cargo fmt` on
+stable warns about them, then **reformats everything without them** and exits with 0. Run
+`cargo +nightly fmt`, then `git diff --stat`. If it changed files you didn't touch,
+`git checkout --` them. This used to happen with the two generated `grammar.rs` files.
 
 ## Architecture
 
-Both crates are library-only. There is deliberately no `src/main.rs` and no `src/bin/` in either,
-and neither `Cargo.toml` declares a `[[bin]]`. Cargo auto-discovers either path, so adding one
-silently adds a binary target to every build and test run — don't, unless a binary is genuinely
-wanted.
+Both crates are library-only. Don't add `src/main.rs` or `src/bin/` unless a binary is wanted:
+`cargo` finds them on its own and adds a binary target to every build and test run.
 
-Crates organize code into private modules with a flat public API. Every module in `src/lib.rs` is
-private; the public surface is a flat set of re-exports. Inside the crate, refer to types as
-`crate::TileKind`, never by module path. Doc examples use `use sokoban_elements::*;`. A new public
-type must be added to the `pub use` list in `src/lib.rs` or it is unnameable by callers.
+Every module in `src/lib.rs` is private, and the public API is a flat list of `pub use`. So:
 
-Because that list is the entire public surface, **moving a type between modules is not a public API
-change** — which is why the file layout gets reorganized freely.
+- Inside the crate, refer to types as `crate::TileKind`, never by module path. Doc examples use
+  `use sokoban_elements::*;`.
+- A new public type has to be added to that list, otherwise callers can't name it.
+- **Moving a type between modules is not a public API change.** Files can be reorganized freely.
 
-Submodules usually group around a single "main" type: `game_board` declares `GameBoard` with
-helpers in `game_board/`, `saved_game` declares `SavedGame` with helpers in `saved_game/`, `piece`
-declares the piece types and IDs, `sokoban_plus` declares `SokobanPlus` and `PlusID`, and so on.
+Submodules are usually grouped around one main type: `game_board` declares `GameBoard` and has its
+helpers in `game_board/`. `saved_game`, `piece` and `sokoban_plus` follow the same pattern.
 
 ## Tessellation dispatch
 
-Most behavior is specialized by the board's tessellation. For simplicity and API ergonomics, **no
-traits and no generics** are used for this. Behavior is dispatched by `match self.tessellation`
-from the parent type into a tessellation-specific submodule; `Tessellation` and `SavedGame` do
-exactly that.
+Most behavior depends on the tessellation of the board. To keep the API simple, **no public traits
+and no generics** are used for this. The parent type does `match self.tessellation` and calls into a
+submodule for that tessellation. `Tessellation` and `SavedGame` do exactly that.
 
-`GameBoard` needs more, since some behavior is shared between tessellations. It still dispatches by
-`match self.tessellation`, but into types implementing the internal `BoardParser`, `BoardPrinter`
-and `BoardResizer` traits in `src/game_board/parser.rs`. `Hexoban` overrides a lot; the others use
-the defaults.
+Tessellations share some behavior of `GameBoard`, so its `match` calls types that implement the
+internal traits `BoardParser`, `BoardPrinter` and `BoardResizer` from `src/game_board/parser.rs`.
+`Hexoban` overrides a lot and the others use the defaults.
 
-**Don't try unifying these two dispatch systems** — match the local pattern.
+**Don't try to unify these two systems.** Follow the local pattern.
 
-Two things that will *not* announce themselves:
-
-- **`variant_name()` / `SokReader::parse_tessellation_str()`**, in `writer.rs` and `reader.rs` under
-  `src/io/sok_file_format/`. The writer matches on the variant, so a new one is a compile error
-  there; the reader matches on text and returns an error for anything it doesn't know. A new
-  tessellation therefore gets *written* under a name the reader rejects, visible only at runtime.
-  Both sides carry a comment.
-- **A miswired arm compiles.** Resolving `Tessellation::Sokoban` to `hexoban_board::do_something()`
-  builds fine and is wrong; only tests catch it.
-
-A new `Tessellation` variant is `E0004` at every `match` on one, which is why `Tessellation` is a
-plain same-crate enum with no `#[non_exhaustive]`. **Never add a `_` arm to a match on
-`Tessellation`** — that is what forfeits the compile-time signal.
+- **Never add a `_` arm to a `match` on `Tessellation`.** Without one, a new variant is a compile
+  error at every `match`. That is also why the enum has no `#[non_exhaustive]`.
+- **A wrong arm compiles.** `Tessellation::Sokoban` that calls `hexoban_board::do_something()` is
+  caught only by tests.
+- **`variant_name()` and `SokReader::parse_tessellation_str()` have to agree.** They are in
+  `writer.rs` and `reader.rs` under `src/io/sok_file_format/`. The writer matches on the variant, so
+  a new one is a compile error there. The reader matches on text, so a new tessellation would be
+  written under a name that the reader rejects.
 
 ## GameBoard
 
-1. board data is always width-normalized
-2. a board with no columns and/or no rows is empty
+1. All rows have the same width.
+2. A board without columns or without rows is empty.
 
-Enforcement is in `GameBoard`, not in the submodule helpers. Private
-`GameBoard::normalize_dimensions()` is called by `parsed()`, `parsed_from_tiles()` and by every
-mutator. **A new `&mut self` method must call it**; that is the one way this leaks, and it leaks
-silently. The primitives themselves are free to produce zero-length rows in intermediate states,
-since `normalize_dimensions()` cleans up after the whole call. (`new()` is the one constructor that
-does not call it — it hand-rolls the same collapse.)
+`GameBoard` enforces this, not the helpers in its submodules. Helpers may leave rows of zero length
+behind, and the private `GameBoard::normalize_dimensions()` cleans up after them. **A new
+`&mut self` method must call it.** Nothing reports it if you forget. `parsed()` goes through the
+same cleanup, while `new()` and `parsed_from_tiles()` build a valid board directly.
 
-Do not confuse it with public `GameBoard::normalize()`, which is a different and *destructive*
-board-content rewrite a caller asks for: it floors every non-playable tile, reconstructs walls and
-crops. Two consequences that are easy to break:
+The public `GameBoard::normalize()` is a different, _destructive_ operation. It rewrites board
+content: turns every non-playable tile into floor, reconstructs walls and crops. Two things are easy
+to break:
 
-- The retained set is `playable_area ∪ significant_walls`, and so is the crop. Cropping to
-  `bounds(significant_walls)` alone deletes a playable tile on the board edge — it has no off-board
-  neighbour that could become a significant wall.
-- `playable_area()` is a flood fill seeded from pusher positions, so a board with **no pusher** has
-  no playable area, no significant walls, and `normalize()` returns early.
+- It keeps `playable_area ∪ significant_walls`, and crops to the same set. Cropping only to
+  `bounds(significant_walls)` would delete a playable tile on the board edge, because there is no
+  position next to it that could become a significant wall.
+- `playable_area()` is a flood fill that starts from pushers. A board with **no pusher** has no
+  playable area and no significant walls, so `normalize()` returns early.
 
-Resizing, mirroring, rotation and enclosing are documented on `GameBoard` itself (`# Board size`,
-`# Transformations`, `# Normalization and enclosing`) and on the methods, in more detail than this
-file would carry. The theory behind mirroring and rotation is
-`doc/dev-notes/board-geometry-and-transformations.md`.
+**The order in which `enclose()` grows the board matters: Bottom, Right, Top, Left.** Only Top and
+Left move content and may add a perpendicular padding line. In another order, a board that is open
+on two edges would get different dimensions.
 
-The one thing not written at the point of edit: **`enclose()`'s growth order (Bottom, Right, Top,
-Left) is load-bearing.** Only Top and Left shift content and may add a perpendicular padding line,
-so a board leaking on two edges would otherwise get different dimensions depending on order — the
-same order-dependence that removed `resize()`.
+Resizing, mirroring, rotation and enclosing are described in docs of `GameBoard` and its methods.
+The theory is in `doc/dev-notes/board-geometry-and-transformations.md`.
 
 ## The manyban-engine crate
 
-The engine holds everything that asks a question about *playing* a board rather than about what is
-written on one — replaying a saved game against a board, playability, pusher paths, Zobrist hashing.
-Its own **`crates/manyban-engine/CLAUDE.md`** covers it and is loaded when you work in that
-directory; nothing about the engine is repeated here.
+The engine answers questions about _playing_ a board: replaying a saved game, playability, pusher
+paths, Zobrist hashing. `sokoban-elements` handles what is written on it. See
+**`crates/manyban-engine/CLAUDE.md`**, which is loaded when you work in that directory.
 
-The one fact that belongs on this side: `StaticBoardAnalysis` stays in `sokoban-elements` and fits
-its scope, because it searches a single board state, never a series of them. Adding an accessor here
-is the normal way to unblock engine work — the edge that does not exist is the other direction.
+`StaticBoardAnalysis` stays in `sokoban-elements`, because it looks at a single board state and
+never at a series of them. When engine work needs something from this side, add an accessor here.
 
 ## Text formats and generated PEG parsers
 
-Run-length encoding (`Rle`) is a preprocessing step shared by board and saved-game parsing. Both RLE
-and saved-game syntax are PEG grammars parsed with `peginator`.
+Boards and saved games may be run-length encoded, and `Rle` decodes them before parsing. Both RLE
+and saved games have PEG grammars parsed with `peginator`.
 
-**`Rle` decodes only, on purpose.** RLE output was a SokobanYASC authoring feature; `Rle::encode()`
-and `WriterSettings::rle_encode` were removed, and the emitted `SOK_HEADER` no longer advertises RLE.
-Nothing signals a regression here — an encoder can be re-added and every test still passes — so the
-rule is: this crate reads RLE and never writes it. Reader-side docs on `GameBoard::parsed()` and
-`SavedGame::parsed()` still document RLE as accepted input, which is why `doc/img/rle_grammar.svg`
-is still linked.
+**This crate reads RLE and never writes it.** Writing was removed on purpose, together with
+`Rle::encode()` and `WriterSettings::rle_encode`. No test would fail if someone added it back.
 
-`src/rle/grammar.rs` and `src/saved_game/grammar.rs` are **generated — never edit them by hand**.
-Edit the corresponding `grammar.peg` and regenerate; the exact commands (including the railroad-
-diagram SVG for the docs) are recorded at the top of `src/rle/parser.rs` and
-`src/saved_game/parser.rs`. They are run from the directory *above* the crate root.
+`src/rle/grammar.rs` and `src/saved_game/grammar.rs` are **generated, never edit them by hand**.
+Edit the `grammar.peg` next to them and regenerate. The commands, including the ones for SVG
+diagrams in docs, are at the top of `src/rle/parser.rs` and `src/saved_game/parser.rs`. Run them
+from `crates/sokoban-elements/`.
+
+**Nothing in `.sok` marks a board or moves, so both are recognized by their characters.** `Bob`
+looks like a board row and `Dull` looks like moves. In `SokWriter`, titles go through
+`is_ambiguous()`, notes through `write_notes()` and one-line values through `construct_tagged()`.
+Free text written in any other way can be read back as an extra puzzle, or make the whole file
+unreadable. The reader's side is `SokReader::find_text_lines()`. The rules are public, in docs of
+`FileFormat::SokobanYASC`, so keep them up to date.
 
 ## Error type convention
 
-Each fallible subsystem pairs a public `XxxErrorKind` enum with a `XxxError(Box<ErrorPayload>)`
-newtype exposing `kind()`, a hand-written `Display`, and `Error::source`. The `Box` keeps the error
-small in `Result`. Follow this shape for new errors rather than deriving from a helper crate — there
-is no `thiserror`/`anyhow` dependency.
+Each subsystem that can fail has a public `XxxErrorKind` enum and a newtype
+`XxxError(Box<ErrorPayload>)` with `kind()`, a hand-written `Display` and `Error::source`. The `Box`
+keeps `Result` small. Do the same for new errors. There is no `thiserror` or `anyhow` dependency.
 
 ## ID newtypes and piece structs
 
-`BoxID`, `GoalID`, `PusherID` and `PlusID` are bounded newtypes. The first three are in
-`src/piece/piece_id.rs` and `PlusID` is in `src/sokoban_plus/plus_id.rs`, each file with its own
-local `macro_rules!` generating trait impls. The two families differ deliberately:
-`BoxID`/`GoalID`/`PusherID` get `From<u8>` (always valid — both maxima exceed 255) plus checked
-`TryFrom` for the other nine integer types, while `PlusID` wraps a `NonZeroU16` and gets **no `From`
-at all**, so `PlusID::new(0)` is an error. Reverse-direction `PartialEq` impls are deliberately
-omitted — see the comment in either file citing std's cross-crate considerations.
+`BoxID`, `GoalID` and `PusherID` are in `src/piece/piece_id.rs`, `PlusID` is in
+`src/sokoban_plus/plus_id.rs`. Each file has its own `macro_rules!` for trait impls, and they differ
+on purpose:
 
-`src/piece/board_pieces.rs` holds the three piece structs — `Pusher`, `Boxbox` and `Goal`, plain
-`pub` field bags. `Boxbox` is spelled that way because `Box` is taken. They are produced by
-`StaticBoardAnalysis`, by `GameBoard::pushers()`/`boxes()`/`goals()`, and by `manyban-engine`'s
-`GameBoardUtilities::starting_boxes_and_goals()` — the last of those is what applies `SolvingMode`,
-so in `Reverse` it builds boxes from goal tiles and goals from box tiles, and tags them through
-`SokobanPlusUtilities::reversed()`. That is why the three `StaticBoardAnalysis::build_*`
-constructors are `pub` rather than `pub(crate)`: they carry the `BoxID`/`GoalID` bound checks the
-engine has to apply to the reversed arrangement.
+- `BoxID`, `GoalID` and `PusherID` have `From<u8>`, because every `u8` is valid, and `TryFrom` for
+  the other nine integer types.
+- `PlusID` wraps a `NonZeroU16`. `PlusID::new(0)` is an error, so it has **no `From` at all**.
+- `PartialEq` in the other direction is left out on purpose. See the comment in either file.
+
+`src/piece/board_pieces.rs` has plain structs `Pusher`, `Boxbox` and `Goal`. `Boxbox` has that name
+because `Box` is taken. The constructors `StaticBoardAnalysis::build_*` check ID limits and are
+`pub` because the engine needs two of them. `GameBoardUtilities::starting_boxes_and_goals()` builds
+boxes from goal tiles and goals from box tiles in `SolvingMode::Reverse`.
 
 ## Serde and JSON
 
-Both are unconditional, and the crate has no cargo features. They used to be optional; JSON is one
-of the file formats this crate exists to read and write, so don't gate them again.
+Both are always available, and the crate has no cargo features. JSON is one of the file formats this
+crate exists to read and write, so don't make it optional again.
 
-`FileFormat::Json` is implemented in `src/io/json_file_format.rs`, by
-`serde_json::to_writer_pretty`/`from_str` over a `Collection`.
-`src/io/tests_data/small_collection.json` is generated from its `.sok` twin, so regenerate both
-together.
+`FileFormat::Json` is in `src/io/json_file_format.rs`. `src/io/tests_data/small_collection.json` is
+generated from its `.sok` twin, so regenerate both together.
 
-Impls are attached by adding `serde::Serialize, serde::Deserialize` to the type's `#[derive(..)]`,
-using fully-qualified paths. rustfmt merges a separate `#[derive(..)]` into the first one.
+Most types only need `serde::Serialize, serde::Deserialize` in their `#[derive(..)]`, with full
+paths.
 
-Three types are different. `GameBoard`, `SavedGame` and `SokobanPlus` have private fields plus
-invariants that only their constructors enforce, so each has a hand-written impl in a `mod serde_impl`
-at the bottom of its file, delegating to a private `XxxRepr` mirror struct that carries
-`deny_unknown_fields`:
+`GameBoard`, `SavedGame` and `SokobanPlus` have private fields and rules that only their
+constructors enforce. Each has a hand-written impl in `mod serde_impl` at the bottom of its file,
+which uses a private `XxxRepr` struct with `deny_unknown_fields`:
 
-- `GameBoard` → `{ tessellation, board }`, `printed(true)` out and `parsed()` back in.
-  **`printed(true)` is load-bearing**: with `false` the default printer trims trailing floor columns
-  and the board loses width.
-- `SavedGame` → `{ tessellation, moves, title, solved_by, notes, current_move_idx }`, no
-  `solving_mode` (it is recoverable from the leading `[]` jump section). Empty `moves` is the empty
-  forward game — `parsed("")` fails, so that case is special-cased.
-- `SokobanPlus` → `{ boxorder, goalorder }` as dense `Vec<Option<PlusID>>`, so that a non-Rust client
-  need not reimplement the text form's "no ID" marker convention (`0`, or `99` under
-  `parsed_legacy()`). The impl serializes `box_plus_ids()`/`goal_plus_ids()` and deserializes through
-  the `BoxID`/`GoalID`-checked setters. The pair to keep in step is `pieces_order()` (text,
-  marker-based) and `plus_ids()` (typed, `Option`-based), both private in `src/sokoban_plus.rs`: they
-  perform the same dense expansion, so a change to one must be mirrored in the other. Do not
-  reintroduce a third copy.
-- The four ID newtypes get `serde(try_from = "u16", into = "u16")`, so their bounds are enforced on
-  deserialize. A bare `derive` would silently bypass `MAX_BOXES_COUNT`/`MAX_PUSHERS_COUNT`.
+- `GameBoard` → `{ tessellation, board }`. It writes `printed(true)` and reads with `parsed()`.
+  **`printed(true)` matters.** With `false`, floor columns on the right edge are lost.
+- `SavedGame` → `{ tessellation, moves, title, solved_by, notes, current_move_idx }`. There is no
+  `solving_mode`, because a reverse game starts with `[]`. Empty `moves` is the empty forward game.
+  That is a special case, because `parsed("")` fails.
+- `SokobanPlus` → `{ boxorder, goalorder }` as dense `Vec<Option<PlusID>>`. Clients in other
+  languages then don't have to know that "no ID" is `0` in the text form, or `99` under
+  `parsed_legacy()`. `pieces_order()` and `plus_ids()` in `src/sokoban_plus.rs` expand IDs in the
+  same way, one for text and one for JSON. Change both together and don't add a third copy.
+
+The four ID newtypes use `serde(try_from = "u16", into = "u16")`. A bare `derive` would silently
+skip their limits.
 
 `skip_serializing`, `skip_serializing_if`, `skip_deserializing`, `flatten` and `untagged` are
-**banned crate-wide** — compact formats write struct fields positionally — while `#[serde(default)]`
-and `deny_unknown_fields` are safe, the latter on the three mirrors only and never on
-`Puzzle`/`Collection`/settings. Nothing enforces any of that; the rule and its reasoning are the
-comment block above the `mod` list in `src/lib.rs`, with the placement half in `src/puzzle.rs`.
+**banned in the whole crate**, because compact formats write fields by position. `#[serde(default)]`
+is fine. `deny_unknown_fields` is allowed only on the three `XxxRepr` structs, never on `Puzzle`,
+`Collection` or settings. Nothing enforces any of this. The reasons are in the comments at the top
+of `src/lib.rs` and in `src/puzzle.rs`.
 
-Board text is full of `#`, and edition 2024 reserves `"#` inside raw strings — JSON fixtures
-containing boards need `r##"..."##`, not `r#"..."#`.
+Edition 2024 reserves `"#` inside raw strings, and board text is full of `#`. JSON fixtures with
+boards need `r##"..."##`.
 
 ## Doc images are hosted, not shipped
 
-Doc comments link images by absolute URL, pointing at `main`:
+Doc comments link images by absolute URL that points at `main`:
 
 ```text
 https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/foo.png
 ```
 
-**This is the only mechanism docs.rs supports.** Until v0.2.0 a `build.rs` copied `doc/img` into
-`<target>/doc/static.files/` and the links were relative — that works locally, and every image still
-404'd on docs.rs, which does not serve a crate's `static.files/` directory at all. Do not
-reintroduce that approach and do not "fix" it by adjusting the relative path. Images are committed at
-full size and served as-is; there is deliberately no derived, resized or recompressed copy, since
-`exclude = ["doc/img/**"]` already keeps them out of the package.
+**This is the only way that works on docs.rs.** Relative links to bundled images work locally and
+are 404 once published. `exclude = ["doc/img/**"]` keeps the images out of the package.
 
-**Filenames in `doc/img/` are a public URL surface.** Pointing at `main` means a wrong diagram can
-be corrected for every published version by pushing a new file, with no release. The cost is that
-renaming or deleting one breaks every already-published docs.rs page, silently. Replace contents
-freely; **never rename or delete**. `scripts/check_doc_images.py` (the `doc image links` CI job)
-guards this, including by comparing against the image names published in `v*` tags — which is why
-that job checks out with `fetch-depth: 0`.
+**Never rename or delete a file in `doc/img/`.** Docs of every published version link to these
+names, so pages that are already published would silently lose the image. Replacing the contents is
+fine and updates all published versions without a release.
 
-The script is offline, so it validates *names*, never whether a URL resolves. `cargo doc` doesn't
-either — rustdoc checks intra-doc links only. After adding or renaming a link, sweep the URLs, and
-note they resolve only once the image is **pushed**:
-
-```sh
-grep -rhoE 'https://raw\.githubusercontent\.com/[^ )"]+' crates/ --include='*.rs' | sort -u \
-  | xargs -I{} sh -c 'printf "%s %s\n" "$(curl -sS -o /dev/null -w "%{http_code}" "{}")" "{}"' \
-  | grep -v '^200 ' || echo "all image URLs OK"
-```
+`scripts/check_doc_images.py` (the `doc image links` CI job) checks the names, also against all `v*`
+tags. It works offline, and `cargo doc` doesn't check images either, so nothing tells you that a URL
+is broken. After adding an image, push it and run the `curl` command from "Adding a new image" in
+`DEV_NOTES.md`.
 
 ## Ignored directories
 
-`scratchpad/` is used for temporary scripts, notes, experiments and similar. It is not used by any
-part of the codebase and can be safely ignored by any codebase analysis.
+`scratchpad/` is for temporary scripts, notes and experiments. The codebase doesn't use it, so skip
+it when analyzing the code.
 
 ## Conventions
 
-### Lints shape the code
+### Lints
 
-Lints are configured in the workspace `Cargo.toml`; both crates use them unchanged. They warn on
-`clippy::panic`, `unwrap_used`, `unwrap_in_result`, `expect_used`, `as_conversions`,
-`default_numeric_fallback`, `cast_*`, and more. In practice:
+Lints are configured in the workspace `Cargo.toml`, and both crates use them unchanged. In practice:
 
-- No bare `panic!`/`.unwrap()`/`.expect()` in library code. Prefer `unwrap_or_else`, `ok_or`,
-  `checked_*`. Where panicking is genuinely the contract (e.g. `Index` impls), annotate the method
-  with `#[allow(clippy::panic)]` rather than relaxing the crate lint.
-- Bind numeric literals with an explicit type (`let position: usize = 4;`).
-- Use `usize::from`/`TryFrom` instead of `as`.
-- `.clippy.toml` permits `unwrap`/`expect` in tests, so tests need no ceremony.
+- No bare `panic!`, `.unwrap()` or `.expect()` in library code. Use `unwrap_or_else`, `ok_or` or
+  `checked_*`. Where a panic is the contract, ie. in `Index` impls, put `#[expect(clippy::panic)]`
+  on the method.
+- Give numeric literals an explicit type: `let position: usize = 4;`.
+- Use `usize::from` and `TryFrom` instead of `as`.
+- `unwrap` and `expect` are allowed in tests.
 
-Baseline is **zero** warnings. Two things that will otherwise let you "confirm" a clean tree that
-isn't one: a warning in test code only appears with `--all-targets`, and clippy caches aggressively —
-`cargo clean -p sokoban-elements -p manyban-engine` first.
+There are **zero** warnings now, keep it that way. Two things can hide one: warnings in test code
+show up only with `--all-targets`, and `clippy` skips files it has already checked. Run
+`cargo self-clean` first.
 
 ### Tests
 
-Inline `#[cfg(test)] mod tests` at the bottom of the file under test — there is no `tests/`
-directory. `use super::*;`, stock `#[test]` with `assert!`/`assert_eq!`/`assert!(matches!(..))`.
-Tests return `Result<(), XxxError>` and use `?` rather than unwrapping, ending in `Ok(())`. Names
-are prose-style `it_*`/`when_*`. No `rstest`, no `pretty_assertions`. Private state is in scope, so
-a test may reach for it (e.g. `board.data`) where that state *is* what's being asserted, but not
-otherwise. Board fixtures whose rows have meaningful leading spaces are better built as an array
-plus `.join("\n")` than with `indoc!`.
+Tests are in `#[cfg(test)] mod tests` at the bottom of the file they test. There is no `tests/`
+directory.
 
-**A large `mod tests` is grouped into topical `mod test_*` submodules**, each opening with
-`use super::*;` so it inherits the parent's imports and helpers.
+- `use super::*;` and plain `#[test]` with `assert!`, `assert_eq!` or `assert!(matches!(..))`. No
+  `rstest`, no `pretty_assertions`.
+- Tests that can fail early return `Result<(), XxxError>` and use `?`.
+- Names read like sentences, ie. `it_*` and `when_*`.
+- A test may look at private state, ie. `board.data`, only when that state is what it is about.
+- When leading spaces in board rows matter, write the board as an array with `.join("\n")` and not
+  with `indoc!`.
+- **A large `mod tests` is split by topic into `mod test_*`**, each with its own `use super::*;`.
 
-**A test belongs to the module holding the code it exercises**, which is not always where the public
-function lives — and since the workspace split, not always in the same crate:
+**A test belongs to the module that has the code it tests.** That is not always where the public
+function is:
 
-- **`game_board.rs`** — `GameBoard`'s own contracts: that each dispatching method reaches the right
-  implementor, that every `&mut self` method calls `normalize_dimensions()`, the empty-board
-  invariant, cross-tessellation `Tessellation::ALL` sweeps, and the methods that do *not* dispatch
-  (`grow()`, `normalize()`, `enclose()`, serde).
-- **`manyban-engine`'s own modules** — anything about *playing* a board, even when the fixture is a
-  board and the assertion reads like a board assertion. A `sokoban-elements` test may not call the
-  engine, so a test that needs to is in the wrong crate by construction.
-- **`game_board/parser.rs`** — the shared default `BoardParser`/`BoardPrinter`/`BoardResizer` bodies
-  that `sokoban_board.rs`, `trioban_board.rs` and `octoban_board.rs` inherit verbatim. That includes
-  the `[Trioban, Octoban]` parity-padding sweeps: both share one rule, so those are one assertion
-  about one default, not two tessellations' geometry.
-- **`game_board/<tessellation>_board.rs`** — that tessellation's own geometry: Hexoban's overrides,
-  and per-tessellation transform expectations.
-- **`src/tessellation/<tessellation>.rs`** — the raw coordinate maps themselves, in
-  `mod test_transforms`.
+- **`game_board.rs`**: what `GameBoard` itself promises. Each dispatching method reaches the right
+  implementation, every `&mut self` method calls `normalize_dimensions()`, rules for empty boards,
+  checks over `Tessellation::ALL`, and methods that do _not_ dispatch (`grow()`, `normalize()`,
+  `enclose()`, serde).
+- **`game_board/parser.rs`**: default bodies of `BoardParser`, `BoardPrinter` and `BoardResizer`,
+  which Sokoban, Trioban and Octoban share. That includes parity padding for Trioban and Octoban,
+  which is one rule for both.
+- **`game_board/<tessellation>_board.rs`**: geometry of that tessellation, which means overrides in
+  Hexoban and expected results of transforms.
+- **`src/tessellation/<tessellation>.rs`**: the coordinate maps, in `mod test_transforms`.
+- **`manyban-engine`**: anything about _playing_ a board, even if the test looks like a board test.
 
-Three traps in that split:
+Three traps:
 
-- **A Sokoban-only test is not automatically a Sokoban test.** Most use Sokoban as the simplest
-  vehicle for a `GameBoard`-level contract. Move a test down only when its *subject* is the
-  tessellation.
-- **`trioban_board.rs` and `octoban_board.rs` are stubs**, so a test placed there exercises
-  `game_board/parser.rs` or `src/tessellation/` instead. Both are near-empty on purpose; don't pad
-  them.
-- **A parsing test that merely *asserts* on a played quantity is still a parsing test.** Only move a
-  test when the thing it is *about* moved.
+- **A test that uses only Sokoban is usually not about Sokoban.** Most use it as the simplest board
+  for something `GameBoard` promises. Move a test down only when it is _about_ the tessellation.
+- **`trioban_board.rs` and `octoban_board.rs` are almost empty on purpose.** A test placed there
+  would really test `game_board/parser.rs` or `src/tessellation/`.
+- **A parsing test that checks something about playing is still a parsing test.**
 
-Test modules are **self-contained**: each carries its own copy of the fixtures and assertion helpers
-it uses, and shares nothing with a parent or sibling. The duplication is deliberate — do not hoist
-them into a shared module, tempting as it looks. But `assert_invariant()` and `assert_empty()` encode
-the width-normalization and empty-board invariants, so a change to what those *mean* has to reach
-every copy: `grep -rn 'fn assert_invariant' crates/`.
+Test modules are **self-contained**. Each has its own copy of fixtures and helpers, and shares
+nothing with its parent or siblings. This is on purpose, so don't merge the copies.
+`assert_invariant()` and `assert_empty()` encode the two `GameBoard` rules, so if those change,
+update every copy: `grep -rn 'fn assert_invariant' crates/`.
 
-**A submodule changes a test's path**, so `-- --exact` filters and any doc naming a test have to
-carry it. Combined with `#[rustfmt::skip]` this bites twice: rustfmt skips a marked item *entirely*,
-indentation included, so a skipped fn moved into a submodule keeps its old indent forever and has to
-be re-indented by hand.
+When you move a test into a submodule, its path changes, so update `--exact` filters and docs that
+name it. If it has `#[rustfmt::skip]`, `rustfmt` won't fix its indentation either, so do that by
+hand.
 
 ### Docs
 
-`///` on public items, with `# Usage`/`# Examples`/`# Grammar`/`# Todo` headings. Intra-doc links
-use the explicit-path form only when it can't be avoided: `[TileKind](crate::TileKind)`. Use shorter
-paths where referenced type is already used in module: `[TileKind]`. Doc examples are compiled and
-run, and use the hidden-`main` pattern:
+- `///` on public items, with headings like `# Examples`, `# Grammar` and `# Todo`.
+- Use the shortest link that works: `[TileKind]` if the type is already imported, otherwise
+  `[TileKind](crate::TileKind)`.
+- Quotes from file format specifications use a `sok_file_format` or `txt` fence, so they aren't
+  compiled.
+- `# Todo` sections are design notes. Read them before changing code next to them.
+- Doc examples are compiled and run. They hide `main`:
 
 ````rust
 /// ```rust
@@ -364,27 +313,19 @@ run, and use the hidden-`main` pattern:
 /// ```
 ````
 
-File-format specification quotes use a non-Rust `sok_file_format` fence so they aren't compiled.
-`# Todo` sections are used as in-code design notes and are worth reading before changing nearby
-behavior.
+Crate docs are in `src/lib.rs.md`. The real `README.md` and `LICENSE` are in
+`crates/sokoban-elements/`, and the ones in the workspace root are symlinks for GitHub. Don't turn
+that around, because `cargo` needs the real files inside the package.
 
-Crate-level documentation is `src/lib.rs.md`, included via `#![doc = include_str!("./lib.rs.md")]`.
-`README.md` is a separate, shorter file, and the **real one is
-`crates/sokoban-elements/README.md`** — the workspace root `README.md` is a symlink to it, for
-GitHub. `LICENSE` is arranged the same way, which is what gets it into the published `.crate`:
-cargo does not follow a symlink out of the package directory.
-
-**Everything from the title through the `## Examples` heading is byte-identical in `README.md` and
-`src/lib.rs.md`**, badges included; that heading is the last shared line, and below it they diverge
-deliberately. Nothing enforces this and it has rotted before, so an edit above `## Examples` must be
-made in both files. `README.md` is the canonical side when they disagree. `DEV_NOTES.md` carries the
-`diff <(sed …)` check to run afterwards; if it ever reports a diff starting *at* the heading rather
-than below it, the two headings have drifted apart again rather than the bodies diverging.
+**`README.md` and `src/lib.rs.md` are byte-identical from the title through the `## Examples`
+heading**, badges included. Below it they differ on purpose. Nothing enforces this and it has gone
+wrong before, so make every edit above that heading in both files, then run the `diff` command from
+`DEV_NOTES.md`. When they disagree, `README.md` is right.
 
 ### Board text in examples
 
-Board text in doc examples is written as a stacked array of row strings joined with `"\n"`, so that
-a human reading the example can see the board:
+Doc examples write a board as an array of rows joined with `"\n"`, so that a reader can see the
+board:
 
 ````rust
 /// ```rust
@@ -397,54 +338,42 @@ a human reading the example can see the board:
 /// .join("\n");
 ````
 
-Not the one-line `"#####|#@$.#|#####"` form, even though `parsed()` accepts it. Two exemptions:
-examples whose subject *is* run-length encoding (`src/rle.rs`, the `# Grammar` section of
-`GameBoard::parsed()`, the spec quote in `src/io/file_format.rs`), and the serde wire-format example
-in `GameBoard`'s `# Serde` section, which shows the literal on-the-wire string and would misdocument
-the format in any other shape.
+Don't use the one-line form `"#####|#@$.#|#####"`, except in examples about run-length encoding and
+in the JSON example in docs of `GameBoard`, which shows the exact serialized string.
 
-**`#[rustfmt::skip]` is load-bearing.** `format_code_in_doc_comments = true` means rustfmt formats
-code inside `///` fences as if it were real code, and it will destroy a stacked board array —
-collapsing it onto one line, or fill-packing every row inside the brackets. A stacked array survives
-unaided only when the flattened form exceeds `array_width = 60` **and** some row literal exceeds
-`short_array_element_width_threshold = 10`, which is why the few widest boards carry no attribute
-while every smaller one needs one. Two traps:
+**`#[rustfmt::skip]` is needed.** `rustfmt` formats code in doc comments too, and it would put the
+whole board on one line. Only a few of the widest boards survive without it.
 
-- The attribute must be a **visible** line. `# #[rustfmt::skip]` is silently useless — rustdoc-hidden
-  lines are stripped before rustfmt ever sees the code block.
-- It covers the `let` only, not the `GameBoard::parsed(..)` call under it, which rustfmt still wraps
-  per `fn_call_width = 70`.
+- The attribute must be a **visible** line. `# #[rustfmt::skip]` does nothing, because `rustfmt`
+  never sees hidden lines.
+- It covers only the `let`. `rustfmt` still wraps the `GameBoard::parsed(..)` call below it.
 
-Existing tests were deliberately not retrofitted, so test fixtures still come in every form. New
-tests should prefer a readable board anyway: `indoc!` is the established idiom there and rustfmt
-never reformats a string literal's contents.
+Older tests write boards in all kinds of ways, and that is fine. In new tests prefer `indoc!`.
 
 ### Public API stability
 
-`sokoban-elements` **is published on crates.io** — `v0.2.0` and `v0.2.1` are live, and their
-docs.rs pages are public. It is nonetheless pre-1.0 and has no known downstream users, so breaking a
-public API needs no deprecation period, no migration shim and no `#[deprecated]` ceremony — rename
-it, change its signature, or delete it. Mark the commit subject (`feat!:`/`refactor!:`) and move on.
+`sokoban-elements` **is published on crates.io**, but it is pre-1.0 and has no known users. Breaking
+the public API is fine: rename it, change it or delete it, with no deprecation period and no
+`#[deprecated]`. Mark the commit subject with `!`, ie. `feat!:` or `refactor!:`.
 
-The one thing being published does change: under cargo's semver rules a `0.x` **minor** bump is the
-breaking one, so a release carrying a `!` commit goes `0.2.x → 0.3.0`, never `0.2.x → 0.2.(x+1)`.
-`manyban-engine` is `publish = false` but shares the version, so it moves in lockstep regardless.
+Under semver rules of `cargo`, a breaking `0.x` release has to bump the **minor** version:
+`0.3.x → 0.4.0`. Both crates always have the same version.
 
 ### Git
 
-Conventional-commit subjects (`feat:`, `fix:`, `refact:`, `docs:`) with type names in backticks.
-`main` tracks `origin/main`.
+Conventional commit subjects (`feat:`, `fix:`, `refactor:`, `docs:`, `build:`), with type names in
+backticks.
 
-- Committing straight onto `main` is fine — no branch and no PR for ordinary work.
-- Pushing `main` to `origin` is fine without asking: the user is the sole maintainer. Wait until the
-  commits are settled and need no more amends or rebases. Tags are different: only `/release` pushes
-  them (see "CI and releasing").
+- Commit straight to `main`. Ordinary work needs no branch and no PR.
+- Pushing `main` is fine without asking, because the user is the only maintainer. Wait until the
+  commits need no more amends or rebases.
+- **Never push a tag outside `/release`.** See "CI and releasing".
 
 ### Changelog
 
-`CHANGELOG.md` is written by hand, never generated from the commit log. A commit that changes
-something a user of `sokoban-elements` would notice adds its entry under `## unreleased` in the same
-commit. If the change alters something that is itself unreleased, edit the existing entry instead.
+`CHANGELOG.md` is written by hand, never generated from commits. A commit that changes something a
+user of `sokoban-elements` would notice adds its entry under `## unreleased` in the same commit. If
+it changes something that is itself unreleased, edit the existing entry instead.
 
 - Subsections, in this order and only when needed: `### Breaking changes`, `### Added`,
   `### Changed`, `### Fixed`. `/release` picks the version from them, so an entry in the wrong one
@@ -458,26 +387,18 @@ commit. If the change alters something that is itself unreleased, edit the exist
 
 ### CI and releasing
 
-Two workflows in `.github/workflows/`. `ci.yml` runs on push and PR and is the record of what it
-checks; it tracks floating `stable` deliberately, so a Rust release that widens a lint turns CI red
-on an unrelated commit — the standing decision is to fix the code, not pin the toolchain.
+`ci.yml` runs on push and PR. It uses floating `stable` on purpose, so a new Rust release can turn
+CI red on an unrelated commit. When that happens, fix the code and don't pin the toolchain.
 
-`publish.yml` runs when a **`v*` tag is pushed**: it uploads `sokoban-elements` to crates.io, then
-creates the GitHub release from the version's section in `CHANGELOG.md`. So **never push a tag
-outside `/release`** — an upload can't be undone. It authenticates with trusted publishing (OIDC),
-so no API token is stored in the repository. Two things that are easy to break:
+`publish.yml` runs when a **`v*` tag is pushed**. It uploads `sokoban-elements` to crates.io, which
+can't be undone, and then creates the GitHub release from `CHANGELOG.md`. Two things are easy to
+break:
 
-- crates.io ties the trusted-publisher config to **this repository and this workflow's filename**,
-  so renaming the file breaks publishing until crates.io is updated.
-- Uploading and creating the release have to stay in one workflow. A release created with the
-  built-in `GITHUB_TOKEN` starts no other workflow, so a `release:`-triggered upload never runs.
+- crates.io ties trusted publishing to **this repository and the name of this workflow file**.
+  Renaming the file breaks publishing until crates.io is updated.
+- Upload and GitHub release have to stay in one workflow. A release created with the built-in
+  `GITHUB_TOKEN` starts no other workflow, so an upload triggered by `release:` would never run.
 
-The job refuses to publish when the tag does not match the version in `Cargo.toml` or the changelog
-has no entries for it. `workflow_dispatch` runs the upload path as a dry run and creates no release.
-
-Version bumps are `cargo release` (config in the root `Cargo.toml`), set to `publish = false` and
-`push = false` — it bumps, updates the changelog heading, commits and tags only. Both crates share
-one version and move in lockstep even though `manyban-engine` is `publish = false`, because
-`manyban-engine` declares `sokoban-elements = { version = "…", path = … }` and that string has to
-track. **The full procedure is the `/release` skill, `.claude/skills/release/SKILL.md`, not here.**
-Only the user starts it.
+`cargo release` only bumps, updates the changelog heading, commits and tags. Both crates move
+together because `manyban-engine` names the version of `sokoban-elements` it depends on. **The full
+procedure is the `/release` skill, `.claude/skills/release/SKILL.md`.** Only the user starts it.
