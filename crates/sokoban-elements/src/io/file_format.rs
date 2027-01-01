@@ -268,9 +268,15 @@ pub enum FileFormat {
     /// - A board row that has only floors is written with at least one `-`. If it is the first row,
     ///   the title is also written into notes. `SokobanYASC` doesn't treat that row as a part of
     ///   the board and would use it as the title.
+    /// - [`current_move_idx`](crate::SavedGame::current_move_idx) of a saved game is deliberately
+    ///   not written, so after writing and reading back it is `0`. Use [`Json`](Self::Json) to keep
+    ///   it.
     ///
     /// When reading:
     ///
+    /// - The `*` marker in moves of a saved game sets its
+    ///   [`current_move_idx`](crate::SavedGame::current_move_idx). Without the marker it is `0`,
+    ///   and not the position after the last move as the specification says.
     /// - `SokobanYASC` ignores boards with less than three rows. This crate reads boards of any
     ///   size.
     /// - A single line that looks like a board is a title if there is a blank line before it, and
@@ -290,11 +296,12 @@ pub enum FileFormat {
     /// Files typically end with `.json` extension.
     ///
     /// The document is exactly what `serde_json` produces for a [`Collection`] - there is no
-    /// envelope and no version field - written pretty printed. Like
-    /// [`SokobanYASC`](FileFormat::SokobanYASC) it is lossless and unrestricted: it stores complete
-    /// [`Collection`], [`Puzzle`] and [`SavedGame`](crate::SavedGame) data along
-    /// with [`Sokoban+`](crate::SokobanPlus), and it allows mixing [`Tessellation`]s in one
-    /// file. See the `# Serde` sections of those types for the shape of each.
+    /// envelope and no version field - written pretty printed. It is lossless and unrestricted: it
+    /// stores complete [`Collection`], [`Puzzle`] and [`SavedGame`](crate::SavedGame) data along
+    /// with [`Sokoban+`](crate::SokobanPlus), and it allows mixing [`Tessellation`]s in one file.
+    /// [`SokobanYASC`](Self::SokobanYASC) does the same, except for
+    /// [`current_move_idx`](crate::SavedGame::current_move_idx). See the `# Serde` sections of
+    /// those types for the shape of each.
     ///
     /// <div class="warning">
     ///

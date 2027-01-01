@@ -252,7 +252,8 @@ So do the piece structs and IDs, `TileKind`, `TileShape`, `Direction`, `Step`, `
 such as `Point2D` and `StaticBoardAnalysis`, do not.
 
 A `.json` file (`FileFormat::Json`) is exactly the `Collection` wire format, pretty printed. Like
-`.sok` it is lossless and may mix tessellations. Unlike `.sok`, any JSON library can read it.
+`.sok` it may mix tessellations. Unlike `.sok`, it also keeps `current_move_idx` of saved games, and
+any JSON library can read it.
 
 Most types serialize the obvious way. Three do not, because their invariants live in their
 constructors rather than in their fields, and deserialization is routed back through those

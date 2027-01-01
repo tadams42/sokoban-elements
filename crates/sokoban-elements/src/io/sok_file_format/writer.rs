@@ -120,6 +120,9 @@ impl SokWriter {
             writeln!(dest, "{title}")?;
         }
 
+        // TODO: `current_move_idx` is not written, on purpose. The format has the `*` marker for it
+        // and `SokReader` reads it, so revisit this decision if clients need the index in `.sok`.
+        // Docs of `FileFormat` and of `SavedGame::current_move_idx` have to be changed with it.
         let steps = saved_game.printed_steps();
         let moves = match usize::from(self.settings.wrap_savegame_lines_at) {
             0 => steps,

@@ -129,6 +129,10 @@ pub struct SavedGame {
     /// other hand, `SavedGame` doesn't use it in any way, so it doesn't validate it against
     /// [`steps()`](Self::steps()) either. `SavedGame` clients are advised to maintain and validate
     /// this value themselves.
+    ///
+    /// Of all file formats, only [`FileFormat::Json`](crate::FileFormat::Json) keeps it.
+    /// [`FileFormat::SokobanYASC`](crate::FileFormat::SokobanYASC) reads it, but deliberately
+    /// doesn't write it.
     pub current_move_idx: usize,
 }
 
