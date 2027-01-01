@@ -1,13 +1,8 @@
-use itertools::Itertools;
-
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
+use super::tile_grid::TileGrid;
 use crate::TileKind;
 use crate::rle::Rle;
 use crate::utilities::is_blank;
-
-/// row-major: outer `Vec` is rows (`y`), inner is columns (`x`). Origin `(0, 0)` is top-left, `y`
-/// grows downward.
-pub(super) type ParsedBoard = Vec<Vec<TileKind>>;
 
 pub struct ParserCommon;
 
@@ -127,51 +122,9 @@ pub(crate) fn is_walled_line(line: &str) -> bool {
             .ends_with(ParserCommon::WALL)
 }
 
-/// Asserts the board data invariant that all rows are of equal length.
-///
-/// Board editing primitives rely on it and are only ever reachable through
-/// [`GameBoard`](crate::GameBoard), which upholds it.
-pub(super) fn assert_width_normalized(body: &ParsedBoard) {
-    assert!(
-        body.iter().map(std::vec::Vec::len).all_equal(),
-        "expects width-normalized board data"
-    );
-}
-
-/// Collapses board data that has rows but no columns into the empty board.
-///
-/// Editing primitives are free to produce rows of zero length on their way to a final result (ie.
-/// removing more columns than there are, or adding rows to an empty board). Such data is not a
-/// valid [`GameBoard`](crate::GameBoard): a board with no columns is the empty board. See
-/// `GameBoard` docs.
-///
-/// Board data is width-normalized, so testing the first row is enough.
-pub(super) fn normalize_dimensions(body: &mut ParsedBoard) {
-    assert_width_normalized(body);
-
-    if body.first().is_some_and(Vec::is_empty) {
-        body.clear();
-    }
-}
-
 pub(super) trait BoardParser {
-    fn parse(board: &str) -> Result<ParsedBoard, BoardSyntaxError> {
-        let mut rows = Self::parsed_rows(board)?;
-        let max_width = rows.iter().map(Vec::len).max().unwrap_or(0);
-
-        // A board with no columns is the empty board. Reachable for input that is not blank, but
-        // RLE-decodes to nothing, ie. "|" or "3 ".
-        if max_width == 0 {
-            return Ok(ParsedBoard::new());
-        }
-
-        // Board data is always width-normalized: shorter rows are padded with floor tiles. See
-        // `GameBoard` docs.
-        for row in &mut rows {
-            row.resize(max_width, TileKind::Floor);
-        }
-
-        Ok(rows)
+    fn parse(board: &str) -> Result<TileGrid, BoardSyntaxError> {
+        Ok(TileGrid::from_rows(&Self::parsed_rows(board)?))
     }
 
     /// Decodes board text and reads every character of it as a tile.
@@ -241,9 +194,9 @@ pub(super) trait BoardPrinter {
     /// Implementors must never print a blank line, whatever `use_visible_floor` is. Text formats
     /// end a board at the first blank line, so a floor-only row printed as one cuts the board in
     /// two. Trailing floors may be left out when `use_visible_floor` is `false`.
-    fn print(parsed_board: &ParsedBoard, use_visible_floor: bool) -> String {
-        let retv: String = parsed_board
-            .iter()
+    fn print(board: &TileGrid, use_visible_floor: bool) -> String {
+        let retv: String = board
+            .rows()
             .map(|tiles_vec| -> String {
                 tiles_vec
                     .iter()

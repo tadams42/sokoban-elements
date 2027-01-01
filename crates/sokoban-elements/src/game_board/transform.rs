@@ -10,8 +10,8 @@
 //!
 //! See also: `board-geometry-and-transformations.md` in `doc/dev-notes/`.
 
-use super::parser::ParsedBoard;
 use super::reindexing::{BoardRect, ExactOffset, Reindexing};
+use super::tile_grid::TileGrid;
 use crate::Tessellation;
 
 /// Axis reflected across by [`GameBoard::mirror()`](crate::GameBoard::mirror).
@@ -61,11 +61,9 @@ fn reindexing(
 
 /// Keeps the complete bounding box, whatever its tiles are.
 pub(super) fn transformed(
-    body: &ParsedBoard, tessellation: Tessellation, transform: BoardTransform,
-) -> ParsedBoard {
-    let width = body.first().map_or(0, Vec::len);
-
-    reindexing(width, body.len(), tessellation, transform).applied_to(body)
+    grid: &TileGrid, tessellation: Tessellation, transform: BoardTransform,
+) -> TileGrid {
+    reindexing(grid.width(), grid.height(), tessellation, transform).applied_to(grid)
 }
 
 #[cfg(test)]
@@ -304,28 +302,24 @@ mod tests {
 
         for tessellation in TESSELLATIONS {
             for (width, height) in SIZES {
-                let body: ParsedBoard = (0..height)
-                    .map(|y| {
-                        (0..width)
-                            .map(|x| MARKERS[(y * width + x) % MARKERS.len()])
-                            .collect()
-                    })
+                let tiles: Vec<_> = MARKERS
+                    .iter()
+                    .copied()
+                    .cycle()
+                    .take(width * height)
                     .collect();
+                let grid = TileGrid::from_tiles(&tiles, width, height).unwrap();
                 for transform in TRANSFORMS {
-                    let result = transformed(&body, tessellation, transform);
+                    let result = transformed(&grid, tessellation, transform);
                     let actual = MARKERS.map(|marker| {
                         result
+                            .tiles()
                             .iter()
-                            .flatten()
                             .filter(|&&tile| tile == marker)
                             .count()
                     });
-                    let expected = MARKERS.map(|marker| {
-                        body.iter()
-                            .flatten()
-                            .filter(|&&tile| tile == marker)
-                            .count()
-                    });
+                    let expected = MARKERS
+                        .map(|marker| grid.tiles().iter().filter(|&&tile| tile == marker).count());
                     assert_eq!(actual, expected, "{tessellation:?} {width}x{height} {transform:?}");
                 }
             }
@@ -348,7 +342,8 @@ mod tests {
     fn empty_boards_are_unchanged_by_every_transform() {
         for tessellation in TESSELLATIONS {
             for transform in TRANSFORMS {
-                assert!(transformed(&ParsedBoard::new(), tessellation, transform).is_empty());
+                let empty = TileGrid::default();
+                assert_eq!(transformed(&empty, tessellation, transform), empty);
             }
         }
     }

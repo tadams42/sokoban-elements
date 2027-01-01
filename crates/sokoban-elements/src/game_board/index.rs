@@ -1,7 +1,6 @@
 use std::ops::{Index, IndexMut};
 
 use super::GameBoard;
-use crate::utilities::{index_x, index_y};
 use crate::{Point2D, TileKind};
 
 impl Index<(usize, usize)> for GameBoard {
@@ -15,8 +14,7 @@ impl Index<(usize, usize)> for GameBoard {
     #[expect(clippy::panic)]
     fn index(&self, index: (usize, usize)) -> &Self::Output {
         self.data
-            .get(index.1)
-            .and_then(|row| row.get(index.0))
+            .get(index.0, index.1)
             .unwrap_or_else(|| panic!("Invalid GameBoard index {index:?}!"))
     }
 }
@@ -30,8 +28,7 @@ impl IndexMut<(usize, usize)> for GameBoard {
     #[expect(clippy::panic)]
     fn index_mut(&mut self, index: (usize, usize)) -> &mut Self::Output {
         self.data
-            .get_mut(index.1)
-            .and_then(|row| row.get_mut(index.0))
+            .get_mut(index.0, index.1)
             .unwrap_or_else(|| panic!("Invalid GameBoard index {index:?}!"))
     }
 }
@@ -46,12 +43,9 @@ impl Index<usize> for GameBoard {
     /// Panics if `index` is outside of board.
     #[expect(clippy::panic)]
     fn index(&self, index: usize) -> &Self::Output {
-        let width = self.width();
-        assert!(width != 0, "Invalid GameBoard index {index}!");
-
         self.data
-            .get(index_y(index, width))
-            .and_then(|row| row.get(index_x(index, width)))
+            .tiles()
+            .get(index)
             .unwrap_or_else(|| panic!("Invalid GameBoard index {index}!"))
     }
 }
@@ -64,12 +58,9 @@ impl IndexMut<usize> for GameBoard {
     /// Panics if `index` is outside of board.
     #[expect(clippy::panic)]
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        let width = self.width();
-        assert!(width != 0, "Invalid GameBoard index {index}!");
-
         self.data
-            .get_mut(index_y(index, width))
-            .and_then(|row| row.get_mut(index_x(index, width)))
+            .tiles_mut()
+            .get_mut(index)
             .unwrap_or_else(|| panic!("Invalid GameBoard index {index}!"))
     }
 }
@@ -84,11 +75,10 @@ impl Index<Point2D> for GameBoard {
     /// Panics if `index` is outside of board.
     #[expect(clippy::panic)]
     fn index(&self, index: Point2D) -> &Self::Output {
-        // Rows are indexed directly instead of through `Point2D::idx()`: that one saturates, so an
+        // Grid is indexed directly instead of through `Point2D::idx()`: that one saturates, so an
         // off board `x` would alias onto an on board tile instead of panicking.
         self.data
-            .get(index.y)
-            .and_then(|row| row.get(index.x))
+            .get(index.x, index.y)
             .unwrap_or_else(|| panic!("Invalid GameBoard index {index}!"))
     }
 }
@@ -102,8 +92,7 @@ impl IndexMut<Point2D> for GameBoard {
     #[expect(clippy::panic)]
     fn index_mut(&mut self, index: Point2D) -> &mut Self::Output {
         self.data
-            .get_mut(index.y)
-            .and_then(|row| row.get_mut(index.x))
+            .get_mut(index.x, index.y)
             .unwrap_or_else(|| panic!("Invalid GameBoard index {index}!"))
     }
 }

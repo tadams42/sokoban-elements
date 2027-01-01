@@ -8,6 +8,7 @@ mod parser;
 mod reindexing;
 mod resizing;
 mod sokoban_board;
+mod tile_grid;
 mod transform;
 mod trioban_board;
 
@@ -18,10 +19,11 @@ pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 use hexoban_board::HexobanBoardParser;
 pub use iterator::GameBoardIter;
 use octoban_board::OctobanBoardParser;
-use parser::{BoardParser, BoardPrinter, ParsedBoard, normalize_dimensions};
+use parser::{BoardParser, BoardPrinter};
 pub(crate) use parser::{ParserCommon, is_board_line, is_floor_line, is_walled_line};
 use reindexing::BoardRect;
 use sokoban_board::SokobanBoardParser;
+use tile_grid::TileGrid;
 pub(crate) use transform::BoardTransform;
 pub use transform::{MirrorAxis, Rotation};
 use trioban_board::TriobanBoardParser;
@@ -240,7 +242,7 @@ use crate::{
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameBoard {
-    data:         ParsedBoard,
+    data:         TileGrid,
     tessellation: Tessellation,
 }
 
@@ -261,16 +263,8 @@ impl GameBoard {
     /// assert_eq!(board.height(), 0);
     /// ```
     pub fn new(width: usize, height: usize, tessellation: Tessellation) -> Self {
-        if width == 0 || height == 0 {
-            return Self {
-                data: ParsedBoard::new(),
-                tessellation,
-            };
-        }
-
-        let row = vec![TileKind::Floor; width];
         Self {
-            data: std::iter::repeat_n(row, height).collect(),
+            data: TileGrid::new(width, height),
             tessellation,
         }
     }
@@ -347,13 +341,12 @@ impl GameBoard {
     pub fn parsed(
         printed_board: &str, tessellation: Tessellation,
     ) -> Result<Self, BoardSyntaxError> {
-        let mut data = match tessellation {
+        let data = match tessellation {
             Tessellation::Sokoban => SokobanBoardParser::parse(printed_board),
             Tessellation::Hexoban => HexobanBoardParser::parse(printed_board),
             Tessellation::Trioban => TriobanBoardParser::parse(printed_board),
             Tessellation::Octoban => OctobanBoardParser::parse(printed_board),
         }?;
-        normalize_dimensions(&mut data);
 
         Ok(Self { data, tessellation })
     }
@@ -370,27 +363,15 @@ impl GameBoard {
     pub fn parsed_from_tiles(
         data: &[TileKind], width: usize, height: usize, tessellation: Tessellation,
     ) -> Result<Self, BoardSyntaxError> {
-        if width.checked_mul(height) != Some(data.len()) {
-            return Err(BoardSyntaxError::new(
-                BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize {
+        TileGrid::from_tiles(data, width, height)
+            .map(|data| Self { data, tessellation })
+            .ok_or_else(|| {
+                BoardSyntaxError::new(BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize {
                     input:           data.len(),
                     declared_width:  width,
                     declared_height: height,
-                },
-            ));
-        }
-
-        // Size check above guarantees `data` is empty when either dimension is zero.
-        let body: ParsedBoard = if width == 0 || height == 0 {
-            ParsedBoard::new()
-        } else {
-            data.chunks_exact(width).map(<[TileKind]>::to_vec).collect()
-        };
-
-        Ok(Self {
-            data: body,
-            tessellation,
-        })
+                })
+            })
     }
 
     /// Board text, one line per row, in the form [`parsed()`](Self::parsed) reads back.
@@ -416,19 +397,13 @@ impl GameBoard {
     ///
     /// Returns `0` for empty board. Board width and [`height()`](Self::height) are either both zero
     /// or both greater than zero.
-    pub fn width(&self) -> usize {
-        if self.data.is_empty() {
-            0
-        } else {
-            self.data[0].len()
-        }
-    }
+    pub fn width(&self) -> usize { self.data.width() }
 
     /// Number of board rows.
     ///
     /// Returns `0` for empty board. Board height and [`width()`](Self::width) are either both zero
     /// or both greater than zero.
-    pub fn height(&self) -> usize { self.data.len() }
+    pub fn height(&self) -> usize { self.data.height() }
 
     pub fn size(&self) -> Size2D {
         Size2D {
@@ -439,29 +414,21 @@ impl GameBoard {
 
     pub fn pushers_count(&self) -> usize {
         self.data
+            .tiles()
             .iter()
-            .flatten()
             .filter(|&&x| x.has_pusher())
             .count()
     }
 
     pub fn boxes_count(&self) -> usize {
-        self.data.iter().flatten().filter(|&&x| x.has_box()).count()
+        self.data.tiles().iter().filter(|&&x| x.has_box()).count()
     }
 
     pub fn goals_count(&self) -> usize {
-        self.data
-            .iter()
-            .flatten()
-            .filter(|&&x| x.has_goal())
-            .count()
+        self.data.tiles().iter().filter(|&&x| x.has_goal()).count()
     }
 
-    pub fn is_blank(&self) -> bool {
-        self.data
-            .iter()
-            .all(|row| row.iter().all(TileKind::is_empty_floor))
-    }
+    pub fn is_blank(&self) -> bool { self.data.tiles().iter().all(TileKind::is_empty_floor) }
 
     /// All [`Pusher`] pieces on this board, in row major order.
     ///
@@ -655,16 +622,8 @@ impl GameBoard {
     /// ```
     pub fn iter(&self) -> GameBoardIter<'_> { GameBoardIter::new(self) }
 
-    /// Restores board data invariant after editing.
-    ///
-    /// Editing primitives are free to produce rows of zero length on their way to a final result; a
-    /// board with no columns is the empty board. Every method editing `self.data` must call this.
-    /// See `GameBoard` docs.
-    fn normalize_dimensions(&mut self) { normalize_dimensions(&mut self.data); }
-
     fn crop(&mut self, source: BoardRect) {
         resizing::crop(&mut self.data, self.tessellation, source);
-        self.normalize_dimensions();
     }
 
     /// Mirrors the board across `axis` as a rigid motion of its
@@ -693,7 +652,6 @@ impl GameBoard {
             MirrorAxis::Vertical => BoardTransform::MirrorVertical,
         };
         self.data = transform::transformed(&self.data, self.tessellation, transform);
-        self.normalize_dimensions();
     }
 
     /// Rotates the board by one natural step of its. [`tessellation()`](Self::tessellation).
@@ -730,7 +688,6 @@ impl GameBoard {
             Rotation::CounterClockwise => BoardTransform::RotateCounterClockwise,
         };
         self.data = transform::transformed(&self.data, self.tessellation, transform);
-        self.normalize_dimensions();
     }
 
     /// Grows the board to at least `width` columns and `height` rows, filling with
@@ -777,7 +734,6 @@ impl GameBoard {
         let target_height = self.height().max(usize::from(height.get()));
 
         self.data = resizing::resized(&self.data, target_width, target_height);
-        self.normalize_dimensions();
     }
 
     /// Adds `count` rows of [`TileKind::Floor`] to given board edge.
@@ -802,9 +758,7 @@ impl GameBoard {
     /// assert_eq!(board.height(), 4);
     /// ```
     pub fn add_rows(&mut self, edge: HorizontalEdge, count: usize) -> usize {
-        let applied = resizing::add_rows(&mut self.data, self.tessellation, edge, count);
-        self.normalize_dimensions();
-        applied
+        resizing::add_rows(&mut self.data, self.tessellation, edge, count)
     }
 
     /// Removes up to `count` rows from given board edge and returns the number removed.
@@ -828,9 +782,7 @@ impl GameBoard {
     /// assert_eq!(board.height(), 0);
     /// ```
     pub fn remove_rows(&mut self, edge: HorizontalEdge, count: usize) -> usize {
-        let applied = resizing::remove_rows(&mut self.data, self.tessellation, edge, count);
-        self.normalize_dimensions();
-        applied
+        resizing::remove_rows(&mut self.data, self.tessellation, edge, count)
     }
 
     /// Adds `count` columns of [`TileKind::Floor`] to given board edge.
@@ -855,9 +807,7 @@ impl GameBoard {
     /// assert_eq!(board.height(), 2);
     /// ```
     pub fn add_columns(&mut self, edge: VerticalEdge, count: usize) -> usize {
-        let applied = resizing::add_columns(&mut self.data, self.tessellation, edge, count);
-        self.normalize_dimensions();
-        applied
+        resizing::add_columns(&mut self.data, self.tessellation, edge, count)
     }
 
     /// Removes up to `count` columns from given board edge and returns the number removed.
@@ -882,9 +832,7 @@ impl GameBoard {
     /// assert_eq!(board.height(), 0);
     /// ```
     pub fn remove_columns(&mut self, edge: VerticalEdge, count: usize) -> usize {
-        let applied = resizing::remove_columns(&mut self.data, self.tessellation, edge, count);
-        self.normalize_dimensions();
-        applied
+        resizing::remove_columns(&mut self.data, self.tessellation, edge, count)
     }
 
     /// Removes "outer" floor-only rows and columns in one geometry-preserving crop.
@@ -897,10 +845,7 @@ impl GameBoard {
     ///
     /// Trimming leaves the [empty board](Self::new) exactly when there is nothing to retain, which
     /// is what [`is_blank()`](Self::is_blank) reports.
-    pub fn trim(&mut self) {
-        resizing::trim(&mut self.data, self.tessellation);
-        self.normalize_dimensions();
-    }
+    pub fn trim(&mut self) { resizing::trim(&mut self.data, self.tessellation); }
 
     /// Surrounds the play area with walls, growing the board where there is no room for them.
     ///
@@ -1009,8 +954,6 @@ impl GameBoard {
             }
         }
 
-        self.normalize_dimensions();
-
         Ok(())
     }
 
@@ -1058,8 +1001,7 @@ impl GameBoard {
         }
 
         // No pusher means no play area, and therefore no significant walls either: there is nothing
-        // to normalize around, so leave the board alone rather than floor every tile of it. Nothing
-        // is mutated on this path, so `normalize_dimensions()` has nothing to fix up.
+        // to normalize around, so leave the board alone rather than floor every tile of it.
         let Some((top_left, bottom_right)) = retained.bounds() else {
             return Ok(());
         };
@@ -1170,7 +1112,7 @@ mod tests {
     /// the empty board.
     fn assert_invariant(board: &GameBoard) {
         assert!(
-            board.data.iter().all(|row| row.len() == board.width()),
+            board.data.rows().all(|row| row.len() == board.width()),
             "rows are not width-normalized: {:?}",
             board.data
         );
@@ -1188,7 +1130,7 @@ mod tests {
         assert_invariant(board);
         assert_eq!(board.width(), 0);
         assert_eq!(board.height(), 0);
-        assert!(board.data.is_empty());
+        assert!(board.data.tiles().is_empty());
         assert!(board.iter().next().is_none());
     }
 

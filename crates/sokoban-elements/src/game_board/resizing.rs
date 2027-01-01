@@ -10,22 +10,18 @@
 //! See also: `board-geometry-and-transformations.md` in `doc/dev-notes/`.
 
 use super::edges::{HorizontalEdge, VerticalEdge};
-use super::parser::{ParsedBoard, assert_width_normalized};
 use super::reindexing::{BoardRect, ExactOffset, Reindexing, to_i64};
-use crate::{Tessellation, TileKind};
-
-fn width(body: &ParsedBoard) -> usize { body.first().map_or(0, Vec::len) }
+use super::tile_grid::TileGrid;
+use crate::Tessellation;
 
 /// Board of exactly `width` columns and `height` rows, with every tile at its old position.
 ///
 /// Lines are added and removed only on the right and at the bottom.
-pub(super) fn resized(body: &ParsedBoard, width: usize, height: usize) -> ParsedBoard {
-    assert_width_normalized(body);
-
-    let mut retv = vec![vec![TileKind::Floor; width]; height];
-    for (new_row, row) in retv.iter_mut().zip(body) {
-        for (new_tile, tile) in new_row.iter_mut().zip(row) {
-            *new_tile = *tile;
+pub(super) fn resized(grid: &TileGrid, width: usize, height: usize) -> TileGrid {
+    let mut retv = TileGrid::new(width, height);
+    for y in 0..height.min(grid.height()) {
+        for x in 0..width.min(grid.width()) {
+            retv[(x, y)] = grid[(x, y)];
         }
     }
 
@@ -34,30 +30,30 @@ pub(super) fn resized(body: &ParsedBoard, width: usize, height: usize) -> Parsed
 
 /// Keeps only tiles in `source` and moves them by `offset`.
 fn moved(
-    body: &ParsedBoard, tessellation: Tessellation, source: BoardRect, offset: ExactOffset,
-) -> ParsedBoard {
+    grid: &TileGrid, tessellation: Tessellation, source: BoardRect, offset: ExactOffset,
+) -> TileGrid {
     Reindexing::new(
         source,
         offset,
         |x, y| (x, y),
         |(x, y), (dx, dy)| tessellation.shifted_raw(x, y, dx, dy),
     )
-    .applied_to(body)
+    .applied_to(grid)
 }
 
 /// Adds exactly `count` rows. An empty board has no width to give them, so it stays empty.
 pub(super) fn add_rows(
-    body: &mut ParsedBoard, tessellation: Tessellation, edge: HorizontalEdge, count: usize,
+    grid: &mut TileGrid, tessellation: Tessellation, edge: HorizontalEdge, count: usize,
 ) -> usize {
-    let (width, height) = (width(body), body.len());
+    let (width, height) = (grid.width(), grid.height());
     if width == 0 || count == 0 {
         return 0;
     }
 
-    *body = match edge {
+    *grid = match edge {
         HorizontalEdge::Top => {
             moved(
-                body,
+                grid,
                 tessellation,
                 BoardRect {
                     left: 0,
@@ -71,7 +67,7 @@ pub(super) fn add_rows(
                 },
             )
         }
-        HorizontalEdge::Bottom => resized(body, width, height.saturating_add(count)),
+        HorizontalEdge::Bottom => resized(grid, width, height.saturating_add(count)),
     };
 
     count
@@ -79,18 +75,18 @@ pub(super) fn add_rows(
 
 /// Removing more rows than board has removes all of them.
 pub(super) fn remove_rows(
-    body: &mut ParsedBoard, tessellation: Tessellation, edge: HorizontalEdge, count: usize,
+    grid: &mut TileGrid, tessellation: Tessellation, edge: HorizontalEdge, count: usize,
 ) -> usize {
-    let (width, height) = (width(body), body.len());
+    let (width, height) = (grid.width(), grid.height());
     let count = count.min(height);
     if count == 0 {
         return 0;
     }
 
-    *body = match edge {
+    *grid = match edge {
         HorizontalEdge::Top => {
             moved(
-                body,
+                grid,
                 tessellation,
                 BoardRect {
                     left: 0,
@@ -104,7 +100,7 @@ pub(super) fn remove_rows(
                 },
             )
         }
-        HorizontalEdge::Bottom => resized(body, width, height - count),
+        HorizontalEdge::Bottom => resized(grid, width, height - count),
     };
 
     count
@@ -112,17 +108,17 @@ pub(super) fn remove_rows(
 
 /// Adds exactly `count` columns. An empty board has no rows to widen, so it stays empty.
 pub(super) fn add_columns(
-    body: &mut ParsedBoard, tessellation: Tessellation, edge: VerticalEdge, count: usize,
+    grid: &mut TileGrid, tessellation: Tessellation, edge: VerticalEdge, count: usize,
 ) -> usize {
-    let (width, height) = (width(body), body.len());
+    let (width, height) = (grid.width(), grid.height());
     if height == 0 || count == 0 {
         return 0;
     }
 
-    *body = match edge {
+    *grid = match edge {
         VerticalEdge::Left => {
             moved(
-                body,
+                grid,
                 tessellation,
                 BoardRect {
                     left: 0,
@@ -136,7 +132,7 @@ pub(super) fn add_columns(
                 },
             )
         }
-        VerticalEdge::Right => resized(body, width.saturating_add(count), height),
+        VerticalEdge::Right => resized(grid, width.saturating_add(count), height),
     };
 
     count
@@ -144,18 +140,18 @@ pub(super) fn add_columns(
 
 /// Removing more columns than board has removes all of them.
 pub(super) fn remove_columns(
-    body: &mut ParsedBoard, tessellation: Tessellation, edge: VerticalEdge, count: usize,
+    grid: &mut TileGrid, tessellation: Tessellation, edge: VerticalEdge, count: usize,
 ) -> usize {
-    let (width, height) = (width(body), body.len());
+    let (width, height) = (grid.width(), grid.height());
     let count = count.min(width);
     if count == 0 {
         return 0;
     }
 
-    *body = match edge {
+    *grid = match edge {
         VerticalEdge::Left => {
             moved(
-                body,
+                grid,
                 tessellation,
                 BoardRect {
                     left: count,
@@ -169,21 +165,21 @@ pub(super) fn remove_columns(
                 },
             )
         }
-        VerticalEdge::Right => resized(body, width - count, height),
+        VerticalEdge::Right => resized(grid, width - count, height),
     };
 
     count
 }
 
 /// Removes everything outside of `source`, all four edges at once.
-pub(super) fn crop(body: &mut ParsedBoard, tessellation: Tessellation, source: BoardRect) {
-    *body = moved(body, tessellation, source, ExactOffset::default());
+pub(super) fn crop(grid: &mut TileGrid, tessellation: Tessellation, source: BoardRect) {
+    *grid = moved(grid, tessellation, source, ExactOffset::default());
 }
 
 /// Crops board to tiles that are not floor.
-pub(super) fn trim(body: &mut ParsedBoard, tessellation: Tessellation) {
+pub(super) fn trim(grid: &mut TileGrid, tessellation: Tessellation) {
     let mut bounds: Option<(usize, usize, usize, usize)> = None;
-    for (y, row) in body.iter().enumerate() {
+    for (y, row) in grid.rows().enumerate() {
         for (x, tile) in row.iter().enumerate() {
             if !tile.is_empty_floor() {
                 let (left, top, right, bottom) = bounds.unwrap_or((x, y, x, y));
@@ -193,12 +189,12 @@ pub(super) fn trim(body: &mut ParsedBoard, tessellation: Tessellation) {
     }
 
     let Some((left, top, right, bottom)) = bounds else {
-        body.clear();
+        *grid = TileGrid::default();
         return;
     };
 
     crop(
-        body,
+        grid,
         tessellation,
         BoardRect {
             left,
@@ -216,13 +212,13 @@ mod tests {
     use indoc::indoc;
 
     use super::*;
-    use crate::{BoardSyntaxError, GameBoard, Size2D};
+    use crate::{BoardSyntaxError, GameBoard, Size2D, TileKind};
 
     /// Board data invariant: all rows have exactly `width()` tiles and a board with no columns is
     /// the empty board.
     fn assert_invariant(board: &GameBoard) {
         assert!(
-            board.data.iter().all(|row| row.len() == board.width()),
+            board.data.rows().all(|row| row.len() == board.width()),
             "rows are not width-normalized: {:?}",
             board.data
         );
@@ -240,7 +236,7 @@ mod tests {
         assert_invariant(board);
         assert_eq!(board.width(), 0);
         assert_eq!(board.height(), 0);
-        assert!(board.data.is_empty());
+        assert!(board.data.tiles().is_empty());
         assert!(board.iter().next().is_none());
     }
 

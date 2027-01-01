@@ -7,8 +7,7 @@
 //!
 //! See also: `board-geometry-and-transformations.md` in `doc/dev-notes/`.
 
-use super::parser::{ParsedBoard, assert_width_normalized};
-use crate::TileKind;
+use super::tile_grid::TileGrid;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(super) struct BoardRect {
@@ -124,13 +123,11 @@ impl Reindexing {
         best.map(|(_, reindexing)| reindexing).unwrap_or_default()
     }
 
-    /// Board with tiles at their new positions, and floor everywhere else.
-    pub(super) fn applied_to(&self, body: &ParsedBoard) -> ParsedBoard {
-        assert_width_normalized(body);
-
-        let mut retv = vec![vec![TileKind::Floor; self.width]; self.height];
-        for ((from_x, from_y), (to_x, to_y)) in &self.moves {
-            retv[*to_y][*to_x] = body[*from_y][*from_x];
+    /// Grid with tiles at their new positions, and floor everywhere else.
+    pub(super) fn applied_to(&self, grid: &TileGrid) -> TileGrid {
+        let mut retv = TileGrid::new(self.width, self.height);
+        for (from, to) in &self.moves {
+            retv[*to] = grid[*from];
         }
 
         retv

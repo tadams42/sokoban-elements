@@ -64,7 +64,8 @@
 //! `resizing.rs` and `transform.rs`, and never goes through text.
 
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
-use super::parser::{BoardParser, BoardPrinter, ParsedBoard, ParserCommon};
+use super::parser::{BoardParser, BoardPrinter, ParserCommon};
+use super::tile_grid::TileGrid;
 use crate::TileKind;
 
 /// Column of board text in which tile `(x, y)` is printed.
@@ -75,11 +76,10 @@ const fn text_column(x: usize, y: usize) -> usize { 2 * x + 1 + y % 2 }
 /// Odd rows are shifted to the right, so they need one column more than even rows do. That column
 /// is left out when the board has tiles in rows of both parities and the rightmost one is in an
 /// even row. Parsing adds it back, so no tile is lost.
-fn printed_width(board: &ParsedBoard) -> usize {
-    let width = board.first().map_or(0, Vec::len);
+fn printed_width(board: &TileGrid) -> usize {
     let rightmost_tile = |row_parity: usize| {
         board
-            .iter()
+            .rows()
             .skip(row_parity)
             .step_by(2)
             .filter_map(|row| row.iter().rposition(|tile| !tile.is_empty_floor()))
@@ -91,13 +91,13 @@ fn printed_width(board: &ParsedBoard) -> usize {
         _ => false,
     };
 
-    2 * width + usize::from(board.len() > 1 && !is_last_column_dropped)
+    2 * board.width() + usize::from(board.height() > 1 && !is_last_column_dropped)
 }
 
 pub struct HexobanBoardParser {}
 
 impl BoardParser for HexobanBoardParser {
-    fn parse(board: &str) -> Result<ParsedBoard, BoardSyntaxError> {
+    fn parse(board: &str) -> Result<TileGrid, BoardSyntaxError> {
         let rows = Self::parsed_rows(board)?;
         let text_width = rows.iter().map(Vec::len).max().unwrap_or(0);
 
@@ -108,7 +108,7 @@ impl BoardParser for HexobanBoardParser {
             .filter(|(_, _, tile)| !tile.is_empty_floor())
             .collect();
 
-        // A board without tiles is read as scheme1. Any other reading gives the same floors.
+        // A board without tiles is read as scheme1, the one that is used for printing.
         let parity = tiles.first().map_or(1, |(column, y, _)| (column + y) % 2);
         if let Some((column, y, _)) = tiles
             .iter()
@@ -134,14 +134,9 @@ impl BoardParser for HexobanBoardParser {
             0
         };
 
-        let width = (text_width + added_columns) / 2;
-        if width == 0 {
-            return Ok(ParsedBoard::new());
-        }
-
-        let mut retv = vec![vec![TileKind::Floor; width]; rows.len()];
+        let mut retv = TileGrid::new((text_width + added_columns) / 2, rows.len());
         for (column, y, tile) in tiles {
-            retv[y][(column + added_columns - text_column(0, y)) / 2] = tile;
+            retv[((column + added_columns - text_column(0, y)) / 2, y)] = tile;
         }
 
         Ok(retv)
@@ -150,11 +145,11 @@ impl BoardParser for HexobanBoardParser {
 
 impl BoardPrinter for HexobanBoardParser {
     /// Ignores `use_visible_floor`, all floors are printed as visible.
-    fn print(parsed_board: &ParsedBoard, _use_visible_floor: bool) -> String {
-        let text_width = printed_width(parsed_board);
+    fn print(board: &TileGrid, _use_visible_floor: bool) -> String {
+        let text_width = printed_width(board);
 
-        parsed_board
-            .iter()
+        board
+            .rows()
             .enumerate()
             .map(|(y, row)| {
                 let mut line = vec![ParserCommon::VISIBLE_FLOOR; text_width];
@@ -1737,7 +1732,7 @@ mod tests {
             assert_eq!(board.remove_rows(HorizontalEdge::Top, 2), 2);
 
             assert_eq!(board.size(), Size2D::new(3, 2));
-            assert_eq!(board.data.concat(), markers);
+            assert_eq!(board.data.tiles(), markers);
         }
 
         #[test]
@@ -1753,7 +1748,7 @@ mod tests {
             }
             assert_eq!(removed.remove_rows(HorizontalEdge::Top, 1), 1);
             assert_eq!(removed.size(), Size2D::new(3, 1));
-            assert_eq!(removed.data[0], markers);
+            assert_eq!(removed.data.tiles(), markers);
 
             Ok(())
         }
