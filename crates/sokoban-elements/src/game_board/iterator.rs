@@ -4,7 +4,7 @@ use super::GameBoard;
 use crate::TileKind;
 use crate::utilities::checked_index_1d;
 
-/// Row major iterator over `((x, y), tile)` pairs of [`GameBoard`](crate::GameBoard).
+/// Row major iterator over `((x, y), tile)` pairs of [`GameBoard`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameBoardIter<'a> {
     src:    &'a GameBoard,

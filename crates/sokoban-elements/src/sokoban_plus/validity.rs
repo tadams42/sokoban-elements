@@ -107,4 +107,26 @@ mod tests {
              assigns a Sokoban+ ID to a goal that is not on the board"
         );
     }
+
+    #[test]
+    fn it_converts_to_true_only_when_no_flag_is_set() {
+        assert!(bool::from(SokobanPlusValidity::default()));
+
+        for validity in [
+            SokobanPlusValidity {
+                has_ids_of_missing_boxes: true,
+                ..SokobanPlusValidity::default()
+            },
+            SokobanPlusValidity {
+                has_ids_of_missing_goals: true,
+                ..SokobanPlusValidity::default()
+            },
+            SokobanPlusValidity {
+                has_different_box_and_goal_ids: true,
+                ..SokobanPlusValidity::default()
+            },
+        ] {
+            assert!(!bool::from(validity));
+        }
+    }
 }

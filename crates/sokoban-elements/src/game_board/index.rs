@@ -68,7 +68,7 @@ impl IndexMut<usize> for GameBoard {
 impl Index<Point2D> for GameBoard {
     type Output = TileKind;
 
-    /// `index` is [`Point2D`](crate::Point2D) of the tile.
+    /// `index` is [`Point2D`] of the tile.
     ///
     /// # Panics
     ///
@@ -84,7 +84,7 @@ impl Index<Point2D> for GameBoard {
 }
 
 impl IndexMut<Point2D> for GameBoard {
-    /// `index` is [`Point2D`](crate::Point2D) of the tile.
+    /// `index` is [`Point2D`] of the tile.
     ///
     /// # Panics
     ///

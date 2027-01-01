@@ -108,9 +108,9 @@ impl BoardArea {
     /// Positions off [`board_size()`](Self::board_size) can't be members of `self`. They are
     /// silently ignored - `false` is returned and `self` is left unchanged.
     ///
-    /// The check is not merely defensive: [`Point2D::idx()`](crate::Point2D::idx) saturates instead
-    /// of failing, so on a 10x10 board `(15, 0)` computes the same 1D index as on-board `(5, 1)`.
-    /// Without it, adding the former would silently set the latter.
+    /// The check is not merely defensive: [`Point2D::idx()`] saturates instead of failing, so on a
+    /// 10x10 board `(15, 0)` computes the same 1D index as on-board `(5, 1)`. Without it, adding
+    /// the former would silently set the latter.
     ///
     /// # Examples
     ///

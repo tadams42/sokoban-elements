@@ -13,7 +13,7 @@ use crate::{PieceIdError, PieceIdErrorKind};
 /// # Serde
 ///
 /// This serializes as a bare integer and deserializes through
-/// [`TryFrom`](std::convert::TryFrom), so `0` is rejected. See [`BoxID`](crate::BoxID).
+/// [`TryFrom`], so `0` is rejected. See [`BoxID`](crate::BoxID).
 #[derive(
     Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]

@@ -31,7 +31,7 @@ pub enum Tessellation {
     ///
     /// Game board is grid of squares.
     ///
-    /// [`Direction`](crate::Direction) <-> character mapping:
+    /// [`Direction`] <-> character mapping:
     ///
     /// | Direction          | Characters |
     /// | ------------------ | ---------- |
@@ -65,7 +65,7 @@ pub enum Tessellation {
     /// As long as encoding of single board is consistent, all methods handle any scheme
     /// transparently - parsing of board strings 'Just Works ™'.
     ///
-    /// [`Direction`](crate::Direction) <-> character mapping:
+    /// [`Direction`] <-> character mapping:
     ///
     /// | Direction              | Characters |
     /// | ---------------------- | ---------- |
@@ -89,7 +89,7 @@ pub enum Tessellation {
     ///
     /// ![Trioban movement](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/trioban_am.png)
     ///
-    /// [`Direction`](crate::Direction) <-> character mapping:
+    /// [`Direction`] <-> character mapping:
     ///
     /// | Direction              | Characters |
     /// | ---------------------- | ---------- |
@@ -113,11 +113,11 @@ pub enum Tessellation {
     /// ![Octoban coordinates](https://raw.githubusercontent.com/tadams42/sokoban-elements/main/crates/sokoban-elements/doc/img/octoban_coordinates.png)
     ///
     /// This game variant allows usage of all 8 directions of movement from
-    /// [`Direction`](crate::Direction). Depending on current pusher position, some of these
-    /// directions may not result in successful move or may even be invalid (ie. trying to move
-    /// north-west while standing on square tile).
+    /// [`Direction`]. Depending on current pusher position, some of these directions may not result
+    /// in successful move or may even be invalid (ie. trying to move north-west while standing on
+    /// square tile).
     ///
-    /// [`Direction`](crate::Direction) <-> character mapping:
+    /// [`Direction`] <-> character mapping:
     ///
     /// | Direction              | Characters |
     /// | ---------------------- | ---------- |

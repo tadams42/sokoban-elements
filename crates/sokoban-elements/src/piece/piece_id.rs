@@ -40,8 +40,8 @@ use super::errors::{PieceIdError, PieceIdErrorKind};
 /// # Serde
 ///
 /// This serializes as a bare integer and deserializes through
-/// [`TryFrom`](std::convert::TryFrom), so the [`BoxID::MAX`] bound is enforced on the way in. The
-/// same applies to [`GoalID`], [`PusherID`] and [`PlusID`](crate::PlusID).
+/// [`TryFrom`], so the [`BoxID::MAX`] bound is enforced on the way in. The same applies to
+/// [`GoalID`], [`PusherID`] and [`PlusID`](crate::PlusID).
 #[derive(
     Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]

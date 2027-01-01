@@ -5,8 +5,7 @@ use crate::{GameBoard, SavedGame, SokobanPlus};
 /// # Serde
 ///
 /// When deserializing, every field except `board` may be omitted. See
-/// [`GameBoard`](crate::GameBoard), [`SavedGame`](crate::SavedGame) and
-/// [`SokobanPlus`](crate::SokobanPlus) for their wire formats.
+/// [`GameBoard`], [`SavedGame`] and [`SokobanPlus`] for their wire formats.
 // `deny_unknown_fields` deliberately does *not* belong here, unlike on the three hand-written
 // wire-format mirrors (`GameBoardRepr`, `SavedGameRepr`, `SokobanPlusRepr`). `serde` documents it
 // as incompatible with `#[serde(flatten)]`, on the flattened field as much as on the outer struct:

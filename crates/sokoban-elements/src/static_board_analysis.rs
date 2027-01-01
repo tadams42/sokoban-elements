@@ -17,7 +17,7 @@ use crate::{
 /// - ...
 ///
 /// This kind of analysis only makes sense when applied to finalized board designs, ie. a
-/// [`GameBoard`](crate::GameBoard) that is no longer being edited.
+/// [`GameBoard`] that is no longer being edited.
 ///
 /// # Glossary
 ///
@@ -153,13 +153,13 @@ impl StaticBoardAnalysis {
     /// Positions of pushers on the board this analysis was built from.
     pub fn pushers_positions(&self) -> &BoardArea { &self.pushers_positions }
 
-    /// See also: [`GameBoard::boxes()`](crate::GameBoard::boxes())
+    /// See also: [`GameBoard::boxes()`]
     pub fn boxes(&self) -> &[Boxbox] { &self.boxes }
 
-    /// See also: [`GameBoard::goals()`](crate::GameBoard::goals())
+    /// See also: [`GameBoard::goals()`]
     pub fn goals(&self) -> &[Goal] { &self.goals }
 
-    /// See also: [`GameBoard::pushers()`](crate::GameBoard::pushers())
+    /// See also: [`GameBoard::pushers()`]
     pub fn pushers(&self) -> &[Pusher] { &self.pushers }
 
     /// All positions outside of the board outline.
@@ -244,8 +244,7 @@ impl StaticBoardAnalysis {
     /// no boxes and no other pushers on board.
     ///
     /// Any tile not included in this area may be replaced by wall. Resulting
-    /// [`GameBoard`](crate::GameBoard) would no longer look exactly the same but will still have
-    /// exact same solution.
+    /// [`GameBoard`] would no longer look exactly the same but will still have exact same solution.
     ///
     /// In following image, greyed out squares are the ones that will not be in set returned by this
     /// method:
@@ -282,7 +281,7 @@ impl StaticBoardAnalysis {
     /// A board with no [`Pusher`] has no play area at all and is vacuously confined, as is the
     /// empty board.
     ///
-    /// See also: [`GameBoard::enclose()`](crate::GameBoard::enclose())
+    /// See also: [`GameBoard::enclose()`]
     pub fn is_playable_area_confined(&self) -> bool {
         let Some((top_left, bottom_right)) = self.playable_area().bounds() else {
             return true;
@@ -528,11 +527,10 @@ impl StaticBoardAnalysis {
     ///
     /// # Usage
     ///
-    /// [`GameBoard::normalize()`](crate::GameBoard::normalize()) keeps these walls, builds the
-    /// missing ones and removes all others. Counting vertices is not needed to keep pushers in, but
-    /// without it normalized boards would have holes in the corners of their outline. In
-    /// [`Trioban`](Tessellation::Trioban) that includes the triangle on the opposite side of a
-    /// vertex.
+    /// [`GameBoard::normalize()`] keeps these walls, builds the missing ones and removes all
+    /// others. Counting vertices is not needed to keep pushers in, but without it normalized boards
+    /// would have holes in the corners of their outline. In [`Trioban`](Tessellation::Trioban) that
+    /// includes the triangle on the opposite side of a vertex.
     pub fn significant_walls(&self) -> BoardArea {
         let playable_area = self.playable_area();
         let mut retv = BoardArea::new(self.size);

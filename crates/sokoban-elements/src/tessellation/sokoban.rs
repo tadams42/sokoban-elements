@@ -1,5 +1,5 @@
 //! [`Sokoban`](crate::Tessellation::Sokoban) geometry: the raw coordinate maps that
-//! [`Tessellation`](crate::Tessellation) dispatches to.
+//! [`Tessellation`] dispatches to.
 
 use super::{Tessellation, TessellationError, validate_and_apply_delta};
 use crate::game_board::BoardTransform;

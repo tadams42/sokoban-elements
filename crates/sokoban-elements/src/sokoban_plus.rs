@@ -21,7 +21,7 @@ use crate::{BoxID, GameBoard, GoalID, PieceIdError, PieceIdErrorKind};
 ///
 /// `Sokoban+` is slightly modified variant of game rules that changes game victory conditions.
 ///
-/// In addition to [regular game piece identifiers](crate::BoxID), boxes and goals get additional
+/// In addition to [regular game piece identifiers](BoxID), boxes and goals get additional
 /// identifier, called `Sokoban+ ID`. This identifier can be a number, a color or any other kind a
 /// of "tag".
 ///
@@ -160,9 +160,8 @@ impl SokobanPlus {
 
     /// Parses serialized `Sokoban+` data.
     ///
-    /// Each parsed [`PlusID`](crate::PlusID) must be integer in range `[0, PlusID::MAX]`, and
-    /// neither sequence can be longer than the number of pieces that [`BoxID`] and [`GoalID`] can
-    /// represent.
+    /// Each parsed [`PlusID`] must be integer in range `[0, PlusID::MAX]`, and neither sequence can
+    /// be longer than the number of pieces that [`BoxID`] and [`GoalID`] can represent.
     ///
     /// Parser checks nothing else, because it doesn't know the board. It will successfully parse
     /// `boxorder` and `goalorder` that define more `Sokoban+ IDs` than there are boxes on the
@@ -264,9 +263,8 @@ impl SokobanPlus {
     /// # }
     /// ```
     ///
-    /// Therefore, to set [`PlusID`](crate::PlusID) of a piece to "doesn't have Sokoban+ ID" value,
-    /// use `None`, not `99`. Setting it to `99` will designate `Sokoban+ ID` of 99 to given piece
-    /// ID.
+    /// Therefore, to set [`PlusID`] of a piece to "doesn't have Sokoban+ ID" value, use `None`, not
+    /// `99`. Setting it to `99` will designate `Sokoban+ ID` of 99 to given piece ID.
     pub fn parsed_legacy(boxorder: &str, goalorder: &str) -> Result<Self, SokobanPlusSyntaxError> {
         Self::parsed_impl(boxorder, goalorder, false)
     }
@@ -349,8 +347,7 @@ impl SokobanPlus {
     /// positions are omitted, re-exporting may produce a shorter string than was parsed.
     ///
     /// Reading the exported text back with [`parsed_legacy()`](Self::parsed_legacy())
-    /// instead is lossy for a [`PlusID`](crate::PlusID) of `99`, which that method reads as "no
-    /// `Sokoban+ ID`".
+    /// instead is lossy for a [`PlusID`] of `99`, which that method reads as "no `Sokoban+ ID`".
     pub fn boxorder(&self) -> String { Self::print(&Self::plus_ids(&self.boxorder)) }
 
     /// Exports `Sokoban+ IDs` of goals as the textual `goalorder` sequence.
@@ -371,7 +368,7 @@ impl SokobanPlus {
     /// about the `0` / `99` conventions to decode it. That is why the serde wire format is built
     /// from this method rather than from the text.
     ///
-    /// Position in the returned [`Vec`] is the box's [`BoxID`](crate::BoxID).
+    /// Position in the returned [`Vec`] is the box's [`BoxID`].
     ///
     /// # Examples
     ///
@@ -507,8 +504,8 @@ impl SokobanPlus {
     ///
     /// There is no writer counterpart to [`parsed_legacy()`](Self::parsed_legacy()): "no `Sokoban+
     /// ID`" is always written as `0`, never as `99`, and `99` is written only for a real
-    /// [`PlusID`](crate::PlusID) of `99`. This is by design. We want to allow intentional reading
-    /// of legacy `Sokoban+` but never writing it.
+    /// [`PlusID`] of `99`. This is by design. We want to allow intentional reading of legacy
+    /// `Sokoban+` but never writing it.
     fn print(plus_ids: &[Option<PlusID>]) -> String {
         plus_ids
             .iter()
@@ -1098,28 +1095,6 @@ mod tests {
             assert!(bool::from(sokoban_plus.validate_for(&board)));
 
             Ok(())
-        }
-
-        #[test]
-        fn it_converts_to_true_only_when_no_flag_is_set() {
-            assert!(bool::from(SokobanPlusValidity::default()));
-
-            for validity in [
-                SokobanPlusValidity {
-                    has_ids_of_missing_boxes: true,
-                    ..SokobanPlusValidity::default()
-                },
-                SokobanPlusValidity {
-                    has_ids_of_missing_goals: true,
-                    ..SokobanPlusValidity::default()
-                },
-                SokobanPlusValidity {
-                    has_different_box_and_goal_ids: true,
-                    ..SokobanPlusValidity::default()
-                },
-            ] {
-                assert!(!bool::from(validity));
-            }
         }
     }
 

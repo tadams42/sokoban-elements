@@ -57,8 +57,8 @@ impl TileKind {
 
     /// Tile holds nothing at all: no wall, no piece and no goal.
     ///
-    /// This is [`Floor`](Self::Floor), the [`Default`](std::default::Default) variant, and it is
-    /// the only tile kind that carries no board content. Its negation is exactly what
+    /// This is [`Floor`](Self::Floor), the [`Default`] variant, and it is the only tile kind that
+    /// carries no board content. Its negation is exactly what
     /// [`GameBoard::trim()`](crate::GameBoard::trim()) retains, and a board of nothing but empty
     /// floor is what [`GameBoard::is_blank()`](crate::GameBoard::is_blank()) reports.
     pub fn is_empty_floor(&self) -> bool { *self == Self::Floor }
