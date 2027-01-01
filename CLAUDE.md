@@ -156,7 +156,8 @@ unreadable. The reader's side is `SokReader::find_text_lines()`. The rules are p
 
 Each subsystem that can fail has a public `XxxErrorKind` enum and a newtype
 `XxxError(Box<ErrorPayload>)` with `kind()`, a hand-written `Display` and `Error::source`. The `Box`
-keeps `Result` small. Do the same for new errors. There is no `thiserror` or `anyhow` dependency.
+keeps `Result` small. A boxed source is `Box<dyn Error + Send + Sync>`, otherwise the whole error is
+neither `Send` nor `Sync`. Do the same for new errors. There is no `thiserror` or `anyhow` dependency.
 
 `SokobanPlus::validate_for()` is not an error but a report, a struct with a `bool` flag for each
 broken rule. **Don't call it from `parsed()`, file readers or `Puzzle`.** One bad `goalorder` would

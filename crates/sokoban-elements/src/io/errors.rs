@@ -20,7 +20,7 @@ pub enum IoReadErrorKind {
 #[derive(Debug)]
 struct IoReadErrorPayload {
     kind:   IoReadErrorKind,
-    source: Option<Box<dyn Error>>,
+    source: Option<Box<dyn Error + Send + Sync>>,
     msg:    Option<String>,
 }
 
@@ -32,7 +32,7 @@ impl IoReadError {
     pub fn kind(&self) -> &IoReadErrorKind { &self.0.kind }
 
     pub(in crate::io) fn new_xml_syntax_error(
-        ln: usize, source: Option<Box<dyn Error>>, msg: String,
+        ln: usize, source: Option<Box<dyn Error + Send + Sync>>, msg: String,
     ) -> Self {
         Self(Box::new(IoReadErrorPayload {
             kind: IoReadErrorKind::XMLSyntaxError { ln },
@@ -187,7 +187,7 @@ pub enum IoWriteErrorKind {
 struct IoWriteErrorPayload {
     kind:       IoWriteErrorKind,
     puzzle_idx: usize,
-    source:     Option<Box<dyn Error>>,
+    source:     Option<Box<dyn Error + Send + Sync>>,
 }
 
 /// [`std::Error`](std::error::Error) when writing [`FileFormat`](crate::FileFormat).
@@ -259,4 +259,19 @@ impl Error for IoWriteError {
 
 impl From<std::io::Error> for IoWriteError {
     fn from(value: std::io::Error) -> Self { Self::new_io_error(value, 0) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without this, callers can't send an error to another thread or convert it to
+    /// `Box<dyn Error + Send + Sync>`.
+    #[test]
+    fn errors_are_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync + 'static>() {}
+
+        assert_send_sync::<IoReadError>();
+        assert_send_sync::<IoWriteError>();
+    }
 }

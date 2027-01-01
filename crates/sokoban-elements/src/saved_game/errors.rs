@@ -25,7 +25,7 @@ pub enum SavedGameSyntaxErrorKind {
 #[derive(Debug)]
 struct ErrorPayload {
     kind:         SavedGameSyntaxErrorKind,
-    source:       Option<Box<dyn Error>>,
+    source:       Option<Box<dyn Error + Send + Sync>>,
     parser_input: Option<String>,
 }
 
@@ -124,5 +124,19 @@ impl Error for SavedGameSyntaxError {
             Some(ref_box_dyn) => Some(ref_box_dyn.as_ref()),
             None => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without this, callers can't send an error to another thread or convert it to
+    /// `Box<dyn Error + Send + Sync>`.
+    #[test]
+    fn errors_are_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync + 'static>() {}
+
+        assert_send_sync::<SavedGameSyntaxError>();
     }
 }

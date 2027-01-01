@@ -49,7 +49,7 @@ pub enum SavedGameConversionErrorKind {
 #[derive(Debug)]
 struct ConversionErrorPayload {
     kind:   SavedGameConversionErrorKind,
-    source: Option<Box<dyn Error>>,
+    source: Option<Box<dyn Error + Send + Sync>>,
 }
 
 /// [`std::Error`](std::error::Error) when converting a [`SavedGame`](sokoban_elements::SavedGame)
@@ -64,12 +64,10 @@ impl SavedGameConversionError {
         Self(Box::new(ConversionErrorPayload { kind, source: None }))
     }
 
-    /// The bound is `Into<Box<dyn Error>>`, not the `+ Send + Sync` of
-    /// `SavedGameSyntaxError::new_with_source()`: the causes carried here are this crate's own
-    /// error types, whose boxed payloads are neither.
+    /// Same as [`new()`](Self::new()), with the error that caused this one.
     pub fn new_with_source<E>(kind: SavedGameConversionErrorKind, source: E) -> Self
     where
-        E: Into<Box<dyn Error>>,
+        E: Into<Box<dyn Error + Send + Sync>>,
     {
         Self(Box::new(ConversionErrorPayload {
             kind,
@@ -126,5 +124,19 @@ impl Error for SavedGameConversionError {
             Some(ref_box_dyn) => Some(ref_box_dyn.as_ref()),
             None => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without this, callers can't send an error to another thread or convert it to
+    /// `Box<dyn Error + Send + Sync>`.
+    #[test]
+    fn errors_are_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync + 'static>() {}
+
+        assert_send_sync::<SavedGameConversionError>();
     }
 }

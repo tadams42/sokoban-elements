@@ -44,7 +44,7 @@ pub enum BoardSyntaxErrorKind {
 #[derive(Debug)]
 struct ErrorPayload {
     kind:   BoardSyntaxErrorKind,
-    source: Option<Box<dyn Error>>,
+    source: Option<Box<dyn Error + Send + Sync>>,
 }
 
 /// [`std::Error`](std::error::Error) when parsing [`GameBoard`](crate::GameBoard).
@@ -139,5 +139,19 @@ impl Error for BoardSyntaxError {
             Some(ref_box_dyn) => Some(ref_box_dyn.as_ref()),
             None => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without this, callers can't send an error to another thread or convert it to
+    /// `Box<dyn Error + Send + Sync>`.
+    #[test]
+    fn errors_are_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync + 'static>() {}
+
+        assert_send_sync::<BoardSyntaxError>();
     }
 }
