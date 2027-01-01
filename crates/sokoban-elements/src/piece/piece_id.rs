@@ -7,7 +7,7 @@ use super::errors::{PieceIdError, PieceIdErrorKind};
 
 /// Box identifier.
 ///
-/// It can't be larger than `BoxID::MAX`.
+/// It can't be larger than [`BoxID::MAX`].
 ///
 /// # Assigning and managing identifiers for game board pieces
 ///
@@ -40,7 +40,7 @@ use super::errors::{PieceIdError, PieceIdErrorKind};
 /// # Serde
 ///
 /// With the `serde` feature, this serializes as a bare integer and deserializes through
-/// [`TryFrom`](std::convert::TryFrom), so the `BoxID::MAX` bound is enforced on the way in. The
+/// [`TryFrom`](std::convert::TryFrom), so the [`BoxID::MAX`] bound is enforced on the way in. The
 /// same applies to [`GoalID`], [`PusherID`] and [`PlusID`](crate::PlusID).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
@@ -54,7 +54,7 @@ pub struct BoxID(u16);
 ///
 /// See [`BoxID`] docs on how these identifiers are assigned and managed.
 ///
-/// It can't be larger than `GoalID::MAX`.
+/// It can't be larger than [`GoalID::MAX`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "serde",
@@ -67,7 +67,7 @@ pub struct GoalID(u16);
 ///
 /// See [`BoxID`] docs on how these identifiers are assigned and managed.
 ///
-/// It can't be larger than `PusherID::MAX`.
+/// It can't be larger than [`PusherID::MAX`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "serde",

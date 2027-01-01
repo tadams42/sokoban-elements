@@ -7,8 +7,8 @@ use crate::{
 
 /// Static analysis of game boards (outer walls, corners, play area...)
 ///
-/// Static board features are categories of board positions that don't change semantics
-/// even after pushers and boxes had been moved around board. For example:
+/// Static board features are categories of board positions that don't change semantics even after
+/// pushers and boxes had been moved around board. For example:
 ///
 /// - positions of outer walls
 /// - position of "corners"
@@ -29,9 +29,10 @@ use crate::{
 /// - **Corner**: a playable position from which a box can never be pushed, because walls or the
 ///   board edge block at least one side of every push direction. See
 ///   [`corners()`](Self::corners()).
-/// - **Touching**: two positions touch when they share an edge or a vertex. In `Hexoban` and
-///   `Octoban` tiles that share a vertex always share an edge too. In `Sokoban` and `Trioban` they
-///   don't have to.
+/// - **Touching**: two positions touch when they share an edge or a vertex. In
+///   [`Hexoban`](Tessellation::Hexoban) and [`Octoban`](Tessellation::Octoban) tiles that share a
+///   vertex always share an edge too. In [`Sokoban`](Tessellation::Sokoban) and
+///   [`Trioban`](Tessellation::Trioban) they don't have to.
 /// - **Significant wall**: a non-playable position that touches the playable area. See
 ///   [`significant_walls()`](Self::significant_walls()).
 /// - **Outer area**: positions outside of the board outline. See
@@ -60,15 +61,13 @@ pub struct StaticBoardAnalysis {
 }
 
 impl StaticBoardAnalysis {
-    /// Builds a new [`StaticBoardAnalysis`] from a board scan.
+    /// Builds a new `StaticBoardAnalysis` from a board scan.
     ///
     /// That way it is decoupled from [`GameBoard`](crate::GameBoard), with no loss of
     /// functionality.
     ///
     /// `board` has to yield exactly as many tiles as `size` declares, otherwise this returns
-    /// [`InputSizeNotMatchedByDeclaredSize`](crate::BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize).
-    /// Tiles missing from a scan that is too short would be treated as floors, and the analysis
-    /// would describe a different board.
+    /// [`InputSizeNotMatchedByDeclaredSize`](BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize).
     pub fn new<I>(
         board: I, size: Size2D, tessellation: Tessellation, sokoban_plus: Option<&SokobanPlus>,
     ) -> Result<Self, BoardSyntaxError>
@@ -345,7 +344,7 @@ impl StaticBoardAnalysis {
     /// arguments rather than reading them off `self`, so a caller is free to define "obstacle"
     /// however its rules require.
     ///
-    /// Returns [`Some`] empty path when `from == to`, and [`None`] when either endpoint is
+    /// Returns `Some` empty path when `from == to`, and `None` when either endpoint is
     /// off-board or `to` cannot be reached.
     pub fn flood_path<F>(
         from: Point2D, to: Point2D, is_obstacle: F, size: Size2D, tessellation: Tessellation,
@@ -443,7 +442,7 @@ impl StaticBoardAnalysis {
         retv
     }
 
-    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [Boxbox] for the `maybe_id`-th
+    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [`Boxbox`] for the `maybe_id`-th
     /// box of a scan, tagged from `sokoban_plus`.
     pub fn build_box(
         maybe_id: usize, x: usize, y: usize, sokoban_plus: Option<&SokobanPlus>,
@@ -460,7 +459,7 @@ impl StaticBoardAnalysis {
         })
     }
 
-    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [Goal] for the `maybe_id`-th
+    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [`Goal`] for the `maybe_id`-th
     /// goal of a scan, tagged from `sokoban_plus`.
     pub fn build_goal(
         maybe_id: usize, x: usize, y: usize, sokoban_plus: Option<&SokobanPlus>,
@@ -477,7 +476,7 @@ impl StaticBoardAnalysis {
         })
     }
 
-    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [Pusher] for the `maybe_id`-th
+    /// Helper for [`GameBoard`](crate::GameBoard) scanners. Builds a [`Pusher`] for the `maybe_id`-th
     /// pusher of a scan.
     pub fn build_pusher(maybe_id: usize, x: usize, y: usize) -> Result<Pusher, BoardSyntaxError> {
         let pusher_id = PusherID::try_from(maybe_id).map_err(|e| {
@@ -620,8 +619,9 @@ impl StaticBoardAnalysis {
     ///
     /// [`GameBoard::normalize()`](crate::GameBoard::normalize()) keeps these walls, builds the
     /// missing ones and removes all others. Counting vertices is not needed to keep pushers in, but
-    /// without it normalized boards would have holes in the corners of their outline. In `Trioban`
-    /// that includes the triangle on the opposite side of a vertex.
+    /// without it normalized boards would have holes in the corners of their outline. In
+    /// [`Trioban`](Tessellation::Trioban) that includes the triangle on the opposite side of a
+    /// vertex.
     pub fn significant_walls(&self) -> BoardArea {
         let playable_area = self.playable_area();
         let mut retv = BoardArea::new(self.size);

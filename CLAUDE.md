@@ -357,8 +357,9 @@ be re-indented by hand.
 ### Docs
 
 `///` on public items, with `# Usage`/`# Examples`/`# Grammar`/`# Todo` headings. Intra-doc links
-use the explicit-path form: `[TileKind](crate::TileKind)`. Doc examples are compiled and run, and
-use the hidden-`main` pattern:
+use the explicit-path form only when it can't be avoided: `[TileKind](crate::TileKind)`. Use shorter
+paths where referenced type is already used in module: `[TileKind]`. Doc examples are compiled and
+run, and use the hidden-`main` pattern:
 
 ````rust
 /// ```rust

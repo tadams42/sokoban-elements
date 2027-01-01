@@ -65,6 +65,52 @@ above that heading, check that this prints nothing:
 diff <(sed '/^## Examples/q' README.md) <(sed '/^## Examples/q' crates/sokoban-elements/src/lib.rs.md)
 ```
 
+## Live preview of the docs
+
+This setup runs `cargo docs` after each saved change and reloads the page in the browser. It needs
+two tools installed: [watchexec](https://github.com/watchexec/watchexec) and
+[live-server](https://github.com/lomirus/live-server).
+
+With either variant below, open <http://127.0.0.1:8000/sokoban_elements/>. A tab opened from a
+`file://` path does not reload, because `live-server` adds its reload script to the pages it serves.
+
+Images do not come from the local `doc/img/`. The docs load them from GitHub, so a changed image
+shows up only after it is pushed (see [Doc images](#doc-images)).
+
+### Two terminals
+
+Serve the docs in the first one:
+
+```sh
+wezterm cli set-tab-title serve-docs
+live-server -H 127.0.0.1 -p 8000 --hard target/doc
+```
+
+Rebuild them on save in the second one:
+
+```sh
+wezterm cli set-tab-title watch-docs
+watchexec -c -o queue -w crates/sokoban-elements -e rs,md,toml 'cargo docs'
+```
+
+The `wezterm` lines only name the terminal tabs. Skip them in any other terminal.
+
+### Single terminal
+
+Ctrl+C stops both programs:
+
+```sh
+(
+  trap : INT
+  live-server -H 127.0.0.1 -p 8000 --hard target/doc &
+  watchexec -c -o queue -w crates/sokoban-elements -e rs,md,toml 'cargo docs'
+  kill $!
+)
+```
+
+`trap : INT` keeps the subshell alive after Ctrl+C, so that it reaches `kill $!`. Without it,
+`live-server` keeps running and holds the port.
+
 ## Doc images
 
 Doc comments link images by absolute URL to `doc/img/` on `main`:
@@ -167,3 +213,22 @@ the crates.io side without publishing anything.
 Trusted publishing is configured on crates.io against **this repository and this workflow's
 filename**, so renaming `.github/workflows/publish.yml` breaks publishing until the crates.io
 settings are updated to match.
+
+## some useful links
+
+[wrapping_coords2d](https://crates.io/crates/wrapping_coords2d)
+Rust crate to translate between 1D indices and 2D coordinates with wrapping.
+
+[Array2D](https://docs.rs/array2d/latest/array2d/)
+Array2D provides a fixed sized two-dimensional array. It is more efficient and is easier to use than
+a vector of vectors, i.e. `Vec<Vec<T>>`.
+
+[hexgrid](https://github.com/RoguishStudios/hexgrid)
+Hexagonal Grid Map Utility library based on [RedBlogGames hexagon
+page](https://www.redblobgames.com/grids/hexagons/) and [Hex2d-rs](https://github.com/dpc/hex2d-rs)
+
+[Grid parts and relationships](https://www.redblobgames.com/grids/parts/)
+General overview of square, triangular and hexagonal grids
+
+[Hexagonal Grids](https://www.redblobgames.com/grids/hexagons/)
+Probably everything ever known about hexagonal grids...ever... :-)

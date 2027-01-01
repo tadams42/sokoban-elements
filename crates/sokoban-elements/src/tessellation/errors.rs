@@ -14,7 +14,7 @@ use super::{Direction, Tessellation};
 /// For example, exported, public method [`Tessellation::neighbor()`] returns `Option<Point2D>`.
 /// This method also documents all possible causes for returning `None`. All these documented causes
 /// could arguably be `TessellationError` variants and method could return `Result<Point2D,
-/// TessellationError>`, but it we deliberately chose to return `Option` instead of `Result`:
+/// TessellationError>`, but we deliberately chose to return `Option` instead of `Result`:
 ///
 /// - on call sites of this method, it is often already known what directions are or are not
 ///   supported: having this method return error that describes conditions on requested `Direction`

@@ -3,10 +3,10 @@ use std::num::NonZeroU16;
 
 use crate::{PieceIdError, PieceIdErrorKind};
 
-/// `Sokoban+` identifier for box and goal.
+/// [`Sokoban+`](crate::SokobanPlus) identifier for box and goal.
 ///
-/// See [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID) and
-/// [`SokobanPlus`](crate::SokobanPlus) for more details.
+/// See [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID) and [`SokobanPlus`](crate::SokobanPlus)
+/// for more details.
 ///
 /// It can't be zero or larger than [`PlusID::MAX`].
 ///

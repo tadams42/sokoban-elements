@@ -14,7 +14,7 @@ use itertools::{self, Itertools};
 /// north-west move, but success will depend on concrete board position. If that concrete position
 /// happens to be square, then that move is not allowed.
 ///
-/// Note though that [`Direction`] doesn't try to encode or resolve what is or isn't allowed, it
+/// Note though that `Direction` doesn't try to encode or resolve what is or isn't allowed, it
 /// just enumerates all possible directions.
 #[repr(u8)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -31,10 +31,10 @@ pub enum Direction {
 }
 
 impl Direction {
-    /// Number of all possible [`Direction`]s.
+    /// Number of all possible `Direction`s.
     pub const COUNT: usize = 8;
 
-    /// All possible [`Direction`]s in clockwise order.
+    /// All possible `Direction`s in clockwise order.
     pub const ALL: [Direction; Direction::COUNT] = [
         Direction::Up,
         Direction::NorthEast,
@@ -82,7 +82,7 @@ const FLAGS_DIRECTIONS: [Direction; Direction::COUNT] = [
     Direction::NorthWest,
 ];
 
-/// Immutable `Set` of [`Direction`] with small memory footprint.
+/// Immutable `Set` of `Direction` with small memory footprint.
 ///
 /// Can be used as key representing some aggregated quality of game board position. For example, in
 /// puzzle:
@@ -96,7 +96,7 @@ const FLAGS_DIRECTIONS: [Direction; Direction::COUNT] = [
 /// ```
 ///
 /// we can see that position `(0, 0)` is a wall that has neighbor wall on the right and below. Or,
-/// in terms of [`DirectionsSet`]:
+/// in terms of `DirectionsSet`:
 ///
 /// ```rust
 /// use sokoban_elements::*;

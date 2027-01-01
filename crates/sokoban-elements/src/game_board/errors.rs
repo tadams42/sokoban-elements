@@ -18,8 +18,10 @@ pub enum BoardSyntaxErrorKind {
     /// supported layout schemes.
     InvalidHexobanLayout { x: usize, y: usize },
 
-    /// When creating game board from [`TileKind`](crate::TileKind) slice, length of provided slice
-    /// doesn't match declared size of final game board.
+    /// When creating game board from [`TileKind`](crate::TileKind) slice:
+    ///
+    /// - length of provided slice didn't match declared size (`width * height`) of new game board
+    /// - specified sizes were too large to be represented
     InputSizeNotMatchedByDeclaredSize {
         input:           usize,
         declared_width:  usize,

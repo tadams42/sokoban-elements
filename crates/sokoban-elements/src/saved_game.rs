@@ -60,7 +60,7 @@ use crate::Tessellation;
 ///
 /// # Step counts, and the metrics that are not here
 ///
-/// [`moves_count()`](SavedGame::moves_count()) and [`pushes_count()`](SavedGame::pushes_count())
+/// [`moves_count()`](Self::moves_count()) and [`pushes_count()`](Self::pushes_count())
 /// are facts about the step sequence, so they live here.
 ///
 /// The rest of the standard metric set does not. Box lines and box changes need to know *which* box
@@ -128,17 +128,17 @@ pub struct SavedGame {
 
     /// Index of currently played move from [`steps()`](Self::steps()).
     ///
-    /// This can be found in some sokoban file formats so [`SavedGame`] has a place for it. On the
-    /// other hand, [`SavedGame`] doesn't use it in any way, so it doesn't validate it against
-    /// [`steps()`](SavedGame::steps()) either. [`SavedGame`] clients are advised to maintain and
-    /// validate this value themselves.
+    /// This can be found in some sokoban file formats so `SavedGame` has a place for it. On the
+    /// other hand, `SavedGame` doesn't use it in any way, so it doesn't validate it against
+    /// [`steps()`](Self::steps()) either. `SavedGame` clients are advised to maintain and validate
+    /// this value themselves.
     pub current_move_idx: usize,
 }
 
 /// Tests if `input` contains only characters that are valid in saved game strings.
 ///
 /// This method doesn't test if `input` is a valid saved game. The only way to do that is
-/// to actually [parse](SavedGame::parsed()) it.
+/// to actually [parse](Self::parsed()) it.
 pub(crate) fn is_saved_game_line(line: &str) -> bool {
     !line
         .chars()
@@ -156,8 +156,7 @@ pub(crate) fn is_saved_game_line(line: &str) -> bool {
 }
 
 impl SavedGame {
-    /// Constructs `SavedGame` from parsed string of moves in context of
-    /// [`Tessellation`](crate::Tessellation).
+    /// Constructs `SavedGame` from parsed string of moves in context of [`Tessellation`].
     ///
     /// # Examples
     ///
@@ -184,15 +183,14 @@ impl SavedGame {
     /// | End pusher change   | '{'                                    |
     /// | Current position    | '*'                                    |
     ///
-    /// Mapping between characters and movement direction depends on
-    /// [`Tessellation`](crate::Tessellation) context and is not the same in every
-    /// [`Tessellation`](crate::Tessellation). Also, not all [`Tessellation`](crate::Tessellation)s
-    /// use all movement characters, so this method may return error if it finds legal movement
-    /// character but in wrong game tessellation context. Ie.
-    /// [`Sokoban`](crate::Tessellation::Sokoban) will return error for character `'W'`.
+    /// Mapping between characters and movement direction depends on [`Tessellation`] context and is
+    /// not the same in every [`Tessellation`]. Also, not all [`Tessellation`]s use all movement
+    /// characters, so this method may return error if it finds legal movement character but in
+    /// wrong game tessellation context. Ie. [`Sokoban`](Tessellation::Sokoban) will return error
+    /// for character `'W'`.
     ///
-    /// `SavedGame` strings mostly follow [SokobanYASC](https://sourceforge.net/projects/sokobanyasc/)
-    /// specification:
+    /// `SavedGame` strings mostly follow
+    /// [SokobanYASC](https://sourceforge.net/projects/sokobanyasc/) specification:
     ///
     /// ```sok_file_format
     /// ::::::::::::::::::::::::::: Moves ::::::::::::::::::::::::::
@@ -314,27 +312,27 @@ impl SavedGame {
         })
     }
 
-    /// Serializes [`steps()`](SavedGame::steps()) into saved game string.
+    /// Serializes [`steps()`](Self::steps()) into saved game string.
     pub fn printed_steps(&self) -> String {
         Parser::print(&self.steps, self.tessellation, self.solving_mode)
     }
 
-    /// [`SolvingMode`] this [`SavedGame`] was recorded in.
+    /// [`SolvingMode`] this `SavedGame` was recorded in.
     pub fn solving_mode(&self) -> SolvingMode { self.solving_mode }
 
-    /// [`Tessellation`](crate::Tessellation) this [`SavedGame`] was recorded against.
+    /// [`Tessellation`] this `SavedGame` was recorded against.
     pub fn tessellation(&self) -> Tessellation { self.tessellation }
 
-    /// Slice of [`Step`]s in this [`SavedGame`].
+    /// Slice of [`Step`]s in this `SavedGame`.
     pub fn steps(&self) -> &[Step] { &self.steps }
 
-    /// Total number of steps in this [`SavedGame`].
+    /// Total number of steps in this `SavedGame`.
     pub fn len(&self) -> usize { self.steps.len() }
 
-    /// True if this [`SavedGame`] has no steps.
+    /// True if this `SavedGame` has no steps.
     pub fn is_empty(&self) -> bool { self.steps.is_empty() }
 
-    /// Total number of [`Step::Move`] steps in this [`SavedGame`].
+    /// Total number of [`Step::Move`] steps in this `SavedGame`.
     pub fn moves_count(&self) -> usize {
         self.steps
             .iter()
@@ -342,7 +340,7 @@ impl SavedGame {
             .count()
     }
 
-    /// Total number of [`Step::PushOrPull`] steps in this [`SavedGame`].
+    /// Total number of [`Step::PushOrPull`] steps in this `SavedGame`.
     pub fn pushes_count(&self) -> usize {
         self.steps
             .iter()

@@ -4,15 +4,21 @@ use std::fmt::{Display, Formatter};
 /// Variants of [`PieceIdError`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum PieceIdErrorKind {
+    /// Value is negative or larger than [`BoxID::MAX`](crate::BoxID::MAX).
     InvalidBoxID,
+
+    /// Value is negative or larger than [`GoalID::MAX`](crate::GoalID::MAX).
     InvalidGoalID,
+
+    /// Value is negative or larger than [`PusherID::MAX`](crate::PusherID::MAX).
     InvalidPusherID,
+
     /// Value is zero, negative or larger than [`PlusID::MAX`](crate::PlusID::MAX).
     InvalidPlusID,
 }
 
-/// Errors when working with [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID) and
-/// [`PusherID`](crate::PusherID).
+/// Errors when working with [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID),
+/// [`PusherID`](crate::PusherID) and [`PlusID`](crate::PlusID).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PieceIdError {
     pub kind:  PieceIdErrorKind,

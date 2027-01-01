@@ -53,8 +53,8 @@ use crate::{BoxID, GoalID, PieceIdError, PieceIdErrorKind};
 /// and `goalorder`. `SokobanPlus` abstracts away working directly with `boxorder` and `goalorder`.
 /// Instead, it provides API for
 ///
-/// - [parsing Sokoban+ IDs](SokobanPlus::parsed()) from strings
-/// - editing [`PlusID`](crate::PlusID) of individual game pieces directly
+/// - [parsing Sokoban+ IDs](Self::parsed()) from strings
+/// - editing [`PlusID`] of individual game pieces directly
 /// - exporting `boxorder` and `goalorder` back into strings
 /// - exporting `boxorder` and `goalorder` as sequences of `Option<PlusID>`
 ///
@@ -106,21 +106,21 @@ use crate::{BoxID, GoalID, PieceIdError, PieceIdErrorKind};
 /// { "boxorder": [1, null, null, 2], "goalorder": [2, null, null, 1] }
 /// ```
 ///
-/// This deliberately does *not* reuse the textual [`boxorder()`](SokobanPlus::boxorder()) /
-/// [`goalorder()`](SokobanPlus::goalorder()) forms, even though those round trip losslessly too.
-/// The text encodes "no `Sokoban+ ID`" as the marker value `0`, and reading it back therefore
-/// depends on which marker convention the reader picks - see
-/// [`parsed_legacy()`](SokobanPlus::parsed_legacy()). The array form has no marker at all: absence
-/// is `null` and every number is an ordinary ID, so the wire format carries no parse mode decision.
+/// This deliberately does *not* reuse the textual [`boxorder()`](Self::boxorder()) /
+/// [`goalorder()`](Self::goalorder()) forms, even though those round trip losslessly too. The text
+/// encodes "no Sokoban+ ID" as the marker value `0`, and reading it back therefore depends on
+/// which marker convention the reader picks - see [`parsed_legacy()`](Self::parsed_legacy()). The
+/// array form has no marker at all: absence is `null` and every number is an ordinary ID, so the
+/// wire format carries no parse mode decision.
 ///
 /// That is what a consumer in another language gets for free. Deserializing the array yields
 /// `Option<Sokoban+ ID>` per piece directly, while the text would leave every such client
 /// reimplementing this crate's marker rules - which is fragile.
 ///
 /// Both fields may be omitted, trailing `null`s are never written, and unknown fields are rejected.
-/// Deserialization goes through [`set_box_plus_id()`](SokobanPlus::set_box_plus_id()) /
-/// [`set_goal_plus_id()`](SokobanPlus::set_goal_plus_id()), so piece indexes are bound checked
-/// against [`BoxID`](crate::BoxID) and [`GoalID`](crate::GoalID).
+/// Deserialization goes through [`set_box_plus_id()`](Self::set_box_plus_id()) /
+/// [`set_goal_plus_id()`](Self::set_goal_plus_id()), so piece indexes are bound checked against
+/// [`BoxID`](crate::BoxID) and [`GoalID`](crate::GoalID).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SokobanPlus {
     boxorder:  AHashMap<u16, u16>,
@@ -196,14 +196,13 @@ impl SokobanPlus {
     /// Note that [type implementing Sokoban+ ID](crate::PlusID) doesn't allow value `0`. Instead of
     /// using value `0`, `SokobanPlus` uses `None`.
     ///
-    /// `99` is an ordinary `Sokoban+ ID` here. Some old puzzles used it as a second "no
-    /// `Sokoban+ ID`" marker; to read those, use
-    /// [`parsed_legacy()`](SokobanPlus::parsed_legacy()).
+    /// `99` is an ordinary `Sokoban+ ID` here. Some old puzzles used it as a second "no `Sokoban+
+    /// ID`" marker; to read those, use [`parsed_legacy()`](Self::parsed_legacy()).
     pub fn parsed(boxorder: &str, goalorder: &str) -> Result<Self, SokobanPlusSyntaxError> {
         Self::parsed_impl(boxorder, goalorder, true)
     }
 
-    /// Same as [`parsed()`](SokobanPlus::parsed()), but with legacy behavior.
+    /// Same as [`parsed()`](Self::parsed()), but with legacy behavior.
     ///
     /// For historical reasons, `Sokoban+` requires treating ID number `99` specially. In some old
     /// puzzles, `99` was used to represent `this piece doesn't have a Sokoban+ ID` value.
@@ -310,7 +309,7 @@ impl SokobanPlus {
     ///
     /// The sequence is dense: one position for each box from `0` up to the last box that has a
     /// `Sokoban+ ID`, with `0` in every position whose box has none. Boxes past that one are
-    /// omitted entirely - per the [grammar](SokobanPlus::parsed()), a missing trailing position
+    /// omitted entirely - per the [grammar](Self::parsed()), a missing trailing position
     /// already means "no `Sokoban+ ID`". [`SokobanPlus::new()`] exports as the empty string.
     ///
     /// # Examples
@@ -333,7 +332,7 @@ impl SokobanPlus {
     /// `sokoban_plus`. The invariant is on the value, not on the string: because trailing
     /// positions are omitted, re-exporting may produce a shorter string than was parsed.
     ///
-    /// Reading the exported text back with [`parsed_legacy()`](SokobanPlus::parsed_legacy())
+    /// Reading the exported text back with [`parsed_legacy()`](Self::parsed_legacy())
     /// instead is lossy for a [`PlusID`](crate::PlusID) of `99`, which that method reads as "no
     /// `Sokoban+ ID`".
     pub fn boxorder(&self) -> String {
@@ -343,7 +342,7 @@ impl SokobanPlus {
 
     /// Exports `Sokoban+ IDs` of goals as the textual `goalorder` sequence.
     ///
-    /// See [`boxorder()`](SokobanPlus::boxorder()), which is its counterpart for boxes and
+    /// See [`boxorder()`](Self::boxorder()), which is its counterpart for boxes and
     /// documents the shape of both sequences.
     pub fn goalorder(&self) -> String {
         let data = Self::pieces_order(&self.goalorder);
@@ -355,7 +354,7 @@ impl SokobanPlus {
 
     /// `Sokoban+ IDs` assigned to boxes, as one dense slot per box: [`None`] where a box has no ID.
     ///
-    /// The typed counterpart of [`boxorder()`](SokobanPlus::boxorder()), and the same expansion:
+    /// The typed counterpart of [`boxorder()`](Self::boxorder()), and the same expansion:
     /// interior gaps are padded, boxes past the last one that has an ID are omitted, and the result
     /// is independent of hash map iteration order. Where the textual form has to spell "no
     /// `Sokoban+ ID`" as a marker value, this one says [`None`] - so a reader needs to know nothing
@@ -387,7 +386,7 @@ impl SokobanPlus {
 
     /// `Sokoban+ IDs` assigned to goals, as one dense slot per goal.
     ///
-    /// See [`box_plus_ids()`](SokobanPlus::box_plus_ids()), which is its counterpart for boxes and
+    /// See [`box_plus_ids()`](Self::box_plus_ids()), which is its counterpart for boxes and
     /// documents the shape of both.
     pub fn goal_plus_ids(&self) -> Vec<Option<PlusID>> { Self::plus_ids(&self.goalorder) }
 
@@ -423,7 +422,7 @@ impl SokobanPlus {
         }
     }
 
-    /// There is no writer counterpart to [`parsed_legacy()`](SokobanPlus::parsed_legacy()):
+    /// There is no writer counterpart to [`parsed_legacy()`](Self::parsed_legacy()):
     /// `boxorder` and `goalorder` are always written with `0` as the "no `Sokoban+ ID`" marker,
     /// never `99`. `print()` maps both `0` and a real [`PlusID`](crate::PlusID) of `99` to `"99"`
     /// and is therefore lossy for legacy Sokoban+.
@@ -438,7 +437,7 @@ impl SokobanPlus {
     ///
     /// Gaps must be padded, including interior ones: emitting only the values that are present
     /// would shift every later piece down and silently renumber it. Pieces past the last one that
-    /// has an ID are omitted - per the [grammar](SokobanPlus::parsed()), a missing trailing
+    /// has an ID are omitted - per the [grammar](Self::parsed()), a missing trailing
     /// position already means "no `Sokoban+ ID`".
     ///
     /// [`plus_ids()`](Self::plus_ids()) performs the same expansion in typed form, and the two are
