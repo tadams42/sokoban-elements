@@ -10,6 +10,7 @@ pub struct Size2D {
 }
 
 impl Size2D {
+    /// Creates `Size2D` with `width` columns and `height` rows.
     pub fn new(width: usize, height: usize) -> Self { Self { width, height } }
 
     /// Returns the total number of cells in the board.

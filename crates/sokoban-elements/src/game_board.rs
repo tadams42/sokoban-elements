@@ -268,6 +268,7 @@ impl GameBoard {
         }
     }
 
+    /// [`Tessellation`] of this board.
     pub fn tessellation(&self) -> Tessellation { self.tessellation }
 
     /// Parses board string in context of given [`Tessellation`].
@@ -404,6 +405,7 @@ impl GameBoard {
     /// or both greater than zero.
     pub fn height(&self) -> usize { self.data.height() }
 
+    /// Board [`width()`](Self::width) and [`height()`](Self::height).
     pub fn size(&self) -> Size2D {
         Size2D {
             width:  self.width(),
@@ -411,6 +413,7 @@ impl GameBoard {
         }
     }
 
+    /// Number of pushers, including the ones that stand on a goal.
     pub fn pushers_count(&self) -> usize {
         self.data
             .tiles()
@@ -419,14 +422,17 @@ impl GameBoard {
             .count()
     }
 
+    /// Number of boxes, including the ones that are on a goal.
     pub fn boxes_count(&self) -> usize {
         self.data.tiles().iter().filter(|&&x| x.has_box()).count()
     }
 
+    /// Number of goals, including the ones under a box or a pusher.
     pub fn goals_count(&self) -> usize {
         self.data.tiles().iter().filter(|&&x| x.has_goal()).count()
     }
 
+    /// Returns `true` if all tiles are floors. This is also `true` for a board without tiles.
     pub fn is_blank(&self) -> bool { self.data.tiles().iter().all(TileKind::is_empty_floor) }
 
     /// All [`Pusher`] pieces on this board, in row major order.

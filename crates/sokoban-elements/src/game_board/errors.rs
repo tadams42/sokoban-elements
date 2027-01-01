@@ -52,12 +52,15 @@ struct ErrorPayload {
 pub struct BoardSyntaxError(Box<ErrorPayload>);
 
 impl BoardSyntaxError {
+    /// Tells what went wrong.
     pub fn kind(&self) -> &BoardSyntaxErrorKind { &self.0.kind }
 
+    /// Constructs an error without a source.
     pub fn new(kind: BoardSyntaxErrorKind) -> Self {
         Self(Box::new(ErrorPayload { kind, source: None }))
     }
 
+    /// Same as [`new()`](Self::new()), with the error that caused this one.
     pub fn new_with_source<E>(kind: BoardSyntaxErrorKind, source: Option<E>) -> Self
     where
         E: Into<Box<dyn Error + Send + Sync>>,

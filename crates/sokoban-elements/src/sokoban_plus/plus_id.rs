@@ -21,8 +21,14 @@ use crate::{PieceIdError, PieceIdErrorKind};
 pub struct PlusID(NonZeroU16);
 
 impl PlusID {
+    /// The largest valid ID.
     pub const MAX: u16 = u16::MAX;
 
+    /// Constructs an ID.
+    ///
+    /// # Errors
+    ///
+    /// [`PieceIdError`] when `id` is zero.
     pub fn new(id: u16) -> Result<Self, PieceIdError> { id.try_into() }
 }
 

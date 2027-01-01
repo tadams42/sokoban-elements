@@ -55,6 +55,7 @@ pub struct Collection {
 }
 
 impl Collection {
+    /// Constructs a collection without puzzles, with all texts empty.
     pub fn new() -> Self {
         Self {
             title:      String::new(),

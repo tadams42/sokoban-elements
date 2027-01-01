@@ -33,6 +33,7 @@ struct IoReadErrorPayload {
 pub struct IoReadError(Box<IoReadErrorPayload>);
 
 impl IoReadError {
+    /// Tells what went wrong.
     pub fn kind(&self) -> &IoReadErrorKind { &self.0.kind }
 
     pub(in crate::io) fn new_xml_syntax_error(

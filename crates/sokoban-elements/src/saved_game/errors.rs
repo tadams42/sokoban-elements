@@ -34,8 +34,10 @@ struct ErrorPayload {
 pub struct SavedGameSyntaxError(Box<ErrorPayload>);
 
 impl SavedGameSyntaxError {
+    /// Tells what went wrong.
     pub fn kind(&self) -> &SavedGameSyntaxErrorKind { &self.0.kind }
 
+    /// Constructs an error without a source.
     pub fn new(kind: SavedGameSyntaxErrorKind) -> Self {
         Self(Box::new(ErrorPayload {
             kind,
@@ -44,6 +46,10 @@ impl SavedGameSyntaxError {
         }))
     }
 
+    /// Same as [`new()`](Self::new()), with the error that caused this one.
+    ///
+    /// `input` is the text that failed to parse. The message of
+    /// [`ParsingFailed`](SavedGameSyntaxErrorKind::ParsingFailed) includes it.
     pub fn new_with_source<E>(
         kind: SavedGameSyntaxErrorKind, source: Option<E>, input: Option<&str>,
     ) -> Self

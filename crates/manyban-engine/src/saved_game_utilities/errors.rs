@@ -58,8 +58,10 @@ struct ConversionErrorPayload {
 pub struct SavedGameConversionError(Box<ConversionErrorPayload>);
 
 impl SavedGameConversionError {
+    /// Tells what went wrong.
     pub fn kind(&self) -> &SavedGameConversionErrorKind { &self.0.kind }
 
+    /// Constructs an error without a source.
     pub fn new(kind: SavedGameConversionErrorKind) -> Self {
         Self(Box::new(ConversionErrorPayload { kind, source: None }))
     }

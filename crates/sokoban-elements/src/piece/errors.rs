@@ -26,6 +26,7 @@ pub struct PieceIdError {
 }
 
 impl PieceIdError {
+    /// Tells what went wrong.
     pub fn kind(&self) -> PieceIdErrorKind { self.kind }
 }
 

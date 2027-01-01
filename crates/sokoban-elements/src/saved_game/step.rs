@@ -10,6 +10,10 @@ pub enum Step {
 }
 
 impl Step {
+    /// Direction of this step.
+    ///
+    /// Consecutive [`PusherChange`](Self::PusherChange) steps are a path from the active pusher to
+    /// the next one. No pusher moves along it.
     pub fn direction(&self) -> Direction {
         match *self {
             Step::Move(direction)

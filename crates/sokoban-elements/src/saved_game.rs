@@ -181,7 +181,7 @@ impl SavedGame {
     /// | Begin jump          | '['                                    |
     /// | End jump            | ']'                                    |
     /// | Begin pusher change | '{'                                    |
-    /// | End pusher change   | '{'                                    |
+    /// | End pusher change   | '}'                                    |
     /// | Current position    | '*'                                    |
     ///
     /// Mapping between characters and movement direction depends on [`Tessellation`] context and is

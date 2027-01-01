@@ -47,6 +47,7 @@ impl Direction {
         Direction::NorthWest,
     ];
 
+    /// Direction that points the other way, ie. [`Down`](Self::Down) for [`Up`](Self::Up).
     #[expect(clippy::as_conversions)]
     pub fn opposite(&self) -> Direction { OPPOSITES[usize::from(*self as u8)] }
 }
@@ -115,13 +116,17 @@ const FLAGS_DIRECTIONS: [Direction; Direction::COUNT] = [
 pub struct DirectionsSet(u8);
 
 impl DirectionsSet {
+    /// Returns `true` if there are no directions in `self`.
     pub fn is_empty(&self) -> bool { self.0 == EMPTY }
 
+    /// Returns `true` if `direction` is in `self`.
     #[expect(clippy::as_conversions)]
     pub fn contains(&self, direction: Direction) -> bool {
         self.0 & DIRECTIONS_FLAGS[usize::from(direction as u8)] != 0
     }
 
+    /// Iterator over directions in `self`, in clockwise order that starts from
+    /// [`Up`](Direction::Up).
     pub fn iter(&self) -> DirectionsSetIter { DirectionsSetIter::new(*self) }
 }
 

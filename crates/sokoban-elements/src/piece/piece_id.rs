@@ -114,8 +114,14 @@ macro_rules! implement_piece_id {
     ( $PieceIdTy:ident, $MaxConst:ident, $ErrKind:expr ) => {
         impl $PieceIdTy {
             const FIRST: u16 = 0;
+            /// The largest valid ID.
             pub const MAX: u16 = $MaxConst - 1;
 
+            /// Constructs an ID.
+            ///
+            /// # Errors
+            ///
+            /// [`PieceIdError`] when `id` is larger than [`MAX`](Self::MAX).
             pub fn new(id: u16) -> Result<Self, PieceIdError> { id.try_into() }
         }
 

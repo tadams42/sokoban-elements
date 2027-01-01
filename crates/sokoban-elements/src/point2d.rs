@@ -71,6 +71,7 @@ pub struct Point2D {
 }
 
 impl Point2D {
+    /// Creates `Point2D` in column `x` and row `y`.
     pub fn new(x: usize, y: usize) -> Self { Self { x, y } }
 
     /// Creates `Point2D` from 1D array index and board size.
