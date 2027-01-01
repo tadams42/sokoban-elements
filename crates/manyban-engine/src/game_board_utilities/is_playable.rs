@@ -13,7 +13,7 @@ pub(super) const MIN_PLAYABLE_TILES: usize = 3;
 /// set.
 ///
 /// `Sokoban+` rules are out of scope here - see
-/// [`SokobanPlusUtilities::is_playable()`](crate::SokobanPlusUtilities::is_playable()) for those.
+/// [`SokobanPlus::validate_for()`](sokoban_elements::SokobanPlus::validate_for()) for those.
 ///
 /// # Examples
 ///

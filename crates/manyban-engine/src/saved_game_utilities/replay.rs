@@ -28,7 +28,7 @@ use sokoban_elements::{
     Step, Tessellation,
 };
 
-use crate::{GameBoardUtilities, SokobanPlusUtilities};
+use crate::GameBoardUtilities;
 
 /// Identity of a box within a single replay.
 ///
@@ -106,9 +106,7 @@ pub(super) fn is_solution(
 /// A board with no boxes would otherwise report itself solved by every game there is.
 fn is_playable(board: &GameBoard, sokoban_plus: Option<&SokobanPlus>) -> bool {
     bool::from(GameBoardUtilities::is_playable(board))
-        && sokoban_plus.is_none_or(|plus| {
-            bool::from(SokobanPlusUtilities::is_playable(plus, board.boxes_count()))
-        })
+        && sokoban_plus.is_none_or(|plus| bool::from(plus.validate_for(board)))
 }
 
 /// `Sokoban+ IDs` of the cells boxes start on and of the cells they must end on, keyed by position.
@@ -972,7 +970,7 @@ mod tests {
 
         // Tags chosen so the forward game's cyclic pairing is the one `Sokoban+` demands.
         let sokoban_plus = SokobanPlus::parsed("1 2 3", "3 1 2")?;
-        assert!(bool::from(SokobanPlusUtilities::is_playable(&sokoban_plus, 3)));
+        assert!(bool::from(sokoban_plus.validate_for(&board)));
 
         assert!(solves(CYCLE_BOARD, CYCLE_SOLUTION, Some(&sokoban_plus))?);
 
@@ -982,6 +980,18 @@ mod tests {
         // does not satisfy - so that reading fails here while leaving the forward case above and
         // every two-box case untouched.
         assert!(solves(CYCLE_BOARD, CYCLE_REVERSE_SOLUTION, Some(&sokoban_plus))?);
+
+        Ok(())
+    }
+
+    /// Box and goal without `Sokoban+ ID` match, so only validation can reject this one.
+    #[test]
+    fn when_sokoban_plus_ids_are_of_missing_pieces_it_is_not_a_solution()
+    -> Result<(), Box<dyn Error>> {
+        let sokoban_plus = SokobanPlus::parsed("0 0 0 1", "0 0 0 1")?;
+
+        assert!(solves("#@$.#", "R", None)?);
+        assert!(!solves("#@$.#", "R", Some(&sokoban_plus))?);
 
         Ok(())
     }

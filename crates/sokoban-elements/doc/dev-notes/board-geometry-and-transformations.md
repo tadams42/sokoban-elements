@@ -495,6 +495,7 @@ boards` section; the detail behind it:
   `.enumerate()`-ing (`GameBoard::boxes()`, `goals()`, `pushers()`). Any transform renumbers every
   piece.
 - **`SokobanPlus` is keyed to those IDs**, so it is silently invalidated. Nothing detects it.
+  `SokobanPlus::validate_for()` can't either, because a transform keeps the number of boxes and goals.
 - **`SavedGame` moves are directional** and no longer describe the board.
 - **`ZobristHasher`** values (`manyban-engine`) are position-keyed and do not survive.
 

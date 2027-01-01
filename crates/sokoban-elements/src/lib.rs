@@ -56,7 +56,9 @@ pub use saved_game::{
     SavedGame, SavedGameSyntaxError, SavedGameSyntaxErrorKind, SolvingMode, Step,
 };
 pub use size2d::Size2D;
-pub use sokoban_plus::{PlusID, SokobanPlus, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind};
+pub use sokoban_plus::{
+    PlusID, SokobanPlus, SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind, SokobanPlusValidity,
+};
 pub use static_board_analysis::StaticBoardAnalysis;
 pub use tessellation::Tessellation;
 pub use tile::{TileKind, TileShape};

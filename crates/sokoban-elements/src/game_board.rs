@@ -194,6 +194,7 @@ use crate::{
 /// - [`BoxID`](crate::BoxID), [`GoalID`](crate::GoalID), and [`PusherID`](crate::PusherID) are
 ///   reassigned by scanning the edited board in row-major order
 /// - [`SokobanPlus`] is keyed to those IDs and is silently invalidated.
+///   [`SokobanPlus::validate_for()`](crate::SokobanPlus::validate_for()) can't detect this.
 /// - [`SavedGame`](crate::SavedGame) moves are directional and no longer describe the transformed
 ///   board. In particular, [`Trioban`](Tessellation::Trioban) direction changes depend on each
 ///   triangle's orientation and cannot be repaired by substituting direction characters.

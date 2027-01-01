@@ -122,8 +122,9 @@ The engine answers questions about _playing_ a board: replaying a saved game, pl
 paths, Zobrist hashing. `sokoban-elements` handles what is written on it. See
 **`crates/manyban-engine/CLAUDE.md`**, which is loaded when you work in that directory.
 
-`StaticBoardAnalysis` stays in `sokoban-elements`, because it looks at a single board state and
-never at a series of them. When engine work needs something from this side, add an accessor here.
+`StaticBoardAnalysis` and `SokobanPlus::validate_for()` stay in `sokoban-elements`, because they look
+at a single board state and never at a series of them. When engine work needs something from this
+side, add an accessor here.
 
 ## Text formats and generated PEG parsers
 
@@ -150,6 +151,10 @@ unreadable. The reader's side is `SokReader::find_text_lines()`. The rules are p
 Each subsystem that can fail has a public `XxxErrorKind` enum and a newtype
 `XxxError(Box<ErrorPayload>)` with `kind()`, a hand-written `Display` and `Error::source`. The `Box`
 keeps `Result` small. Do the same for new errors. There is no `thiserror` or `anyhow` dependency.
+
+`SokobanPlus::validate_for()` is not an error but a report, a struct with a `bool` flag for each
+broken rule. **Don't call it from `parsed()`, file readers or `Puzzle`.** One bad `goalorder` would
+make a whole collection unreadable, and that puzzle can still be played without `Sokoban+`.
 
 ## ID newtypes and piece structs
 
@@ -294,6 +299,10 @@ hand.
 
 ### Docs
 
+- **Public docs of `sokoban-elements` should make sense without the engine**, which is unpublished.
+  Avoid relying on its API or docs. Where it has to be mentioned, don't write `manyban-engine` but
+  "game engine", "solver" or "optimizer". This covers `///` comments, `README.md`, `src/lib.rs.md`
+  and `CHANGELOG.md`.
 - `///` on public items, with headings like `# Examples`, `# Grammar` and `# Todo`.
 - Use the shortest link that works: `[TileKind]` if the type is already imported, otherwise
   `[TileKind](crate::TileKind)`.

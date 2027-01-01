@@ -15,7 +15,7 @@ written on one. Its public surface is a flat `pub use` list over private modules
 | ---------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `SavedGameUtilities`   | `src/saved_game_utilities.rs`   | `metrics`, `is_solution`, `is_replayable`, `converted_to_forward`, plus `SavedGameMetrics` and the `SavedGameConversionError` family |
 | `GameBoardUtilities`   | `src/game_board_utilities.rs`   | `is_playable`, `starting_boxes_and_goals`, plus `GameBoardIsPlayable`                                                                |
-| `SokobanPlusUtilities` | `src/sokoban_plus_utilities.rs` | `reversed`, `is_playable`, plus `SokobanPlusIsPlayable`                                                                              |
+| `SokobanPlusUtilities` | `src/sokoban_plus_utilities.rs` | `reversed`                                                                                                                           |
 | `PathUtilities`        | `src/path_utilities.rs`         | `pusher_path`, `pusher_reachable_area`, and the private `is_pusher_obstacle` they share                                              |
 | `ZobristHasher`        | `src/zobrist_hasher.rs`         | incremental game-state hashing (see `doc/dev-notes/zobrist-hash-canonical-pusher-position.md`)                                       |
 
@@ -92,29 +92,19 @@ place that notices, and it reports rather than enforces.
 
 ## Playability is a report, not an error
 
-`GameBoardUtilities::is_playable(&board)` and
-`SokobanPlusUtilities::is_playable(&plus, for_boxes_count)` deliberately break the error convention
-of the root `CLAUDE.md`: both return a struct of `pub bool` flags, one per cause, with
-`impl From<X> for bool` (`true` when no flag is set) and a `Display` listing the failures or
-`"playable"`.
+`GameBoardUtilities::is_playable(&board)` deliberately breaks the error convention of the root
+`CLAUDE.md`: it returns a struct of `pub bool` flags, one per cause, with `impl From<X> for bool`
+(`true` when no flag is set) and a `Display` listing the failures or `"playable"`.
+`SokobanPlus::validate_for(&board)` in `sokoban-elements` has the same shape.
 
 The reasoning, which applies to any similar check added later: unplayable data is a *state* to ask
 about, not a failure. Invalid Sokoban+ parses, exports and round trips deliberately, and `GameBoard`
-places no restrictions on itself at all — that is why *asking* moved to the engine while the data
-types stayed. Nothing in either crate calls either function on a caller's behalf except
-`replay.rs`'s private `is_playable()`, which combines the two for `is_solution()`.
+places no restrictions on itself at all. Nothing in either crate calls either function on a
+caller's behalf except `replay.rs`'s private `is_playable()`, which combines the two for
+`is_solution()`.
 
-Two traps:
-
-- `SokobanPlusUtilities::is_playable()` takes a **count** and never looks at a board. It compares
-  only the *assigned* tag multisets against each other and against that count, so an empty
-  `SokobanPlus` is playable for any board, and `has_non_equal_count_of_boxes_and_goals` is a
-  multiset comparison despite its name — `"1 1 3 3"` against `"1 1 1 3"` sets it though both assign
-  four tags.
-- `size_is_too_small` is a floor for degenerate boards only: a `1x3` corridor is playable, and no
-  real puzzle is ever rejected by it.
-
-Neither struct is `#[non_exhaustive]`, so adding a flag is a breaking change.
+`size_is_too_small` is a floor for degenerate boards only: a `1x3` corridor is playable, and no real
+puzzle is ever rejected by it.
 
 ## Tests
 

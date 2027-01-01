@@ -18,9 +18,8 @@
 //! - [`GameBoardUtilities`] reports whether a board [can be played at
 //!   all](GameBoardUtilities::is_playable()) and builds the [pieces a game starts
 //!   from](GameBoardUtilities::starting_boxes_and_goals()) in either solving mode.
-//! - [`SokobanPlusUtilities`] applies `Sokoban+` rules: the [reverse-mode
-//!   switch](SokobanPlusUtilities::reversed()) and [validity](SokobanPlusUtilities::is_playable())
-//!   against a board's piece count.
+//! - [`SokobanPlusUtilities`] switches `Sokoban+` data to [reverse
+//!   mode](SokobanPlusUtilities::reversed()).
 //! - [`PathUtilities`] walks a pusher - where it [can get
 //!   to](PathUtilities::pusher_reachable_area()) and [how](PathUtilities::pusher_path()).
 //! - [`ZobristHasher`] hashes a game state incrementally, for solvers and transposition tables.
@@ -100,5 +99,5 @@ pub use path_utilities::PathUtilities;
 pub use saved_game_utilities::{
     SavedGameConversionError, SavedGameConversionErrorKind, SavedGameMetrics, SavedGameUtilities,
 };
-pub use sokoban_plus_utilities::{SokobanPlusIsPlayable, SokobanPlusUtilities};
+pub use sokoban_plus_utilities::SokobanPlusUtilities;
 pub use zobrist_hasher::ZobristHasher;

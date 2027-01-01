@@ -1,5 +1,6 @@
 mod errors;
 mod plus_id;
+mod validity;
 
 use std::num::IntErrorKind;
 use std::str::FromStr;
@@ -10,8 +11,9 @@ pub use errors::{SokobanPlusSyntaxError, SokobanPlusSyntaxErrorKind};
 use itertools::Itertools;
 pub use plus_id::PlusID;
 use regex::Regex;
+pub use validity::SokobanPlusValidity;
 
-use crate::{BoxID, GoalID, PieceIdError, PieceIdErrorKind};
+use crate::{BoxID, GameBoard, GoalID, PieceIdError, PieceIdErrorKind};
 
 /// Data for `Sokoban+` variant of game rules.
 ///
@@ -57,10 +59,27 @@ use crate::{BoxID, GoalID, PieceIdError, PieceIdErrorKind};
 /// - editing [`PlusID`] of individual game pieces directly
 /// - exporting `boxorder` and `goalorder` back into strings
 /// - exporting `boxorder` and `goalorder` as sequences of `Option<PlusID>`
+/// - [validating Sokoban+ IDs](Self::validate_for()) against a board
 ///
-/// `SokobanPlus` assignments are keyed to [`BoxID`] and [`GoalID`], which are reassigned by
-/// scanning the board after editing. Mirroring, rotating, resizing, or trimming a board can
-/// therefore silently invalidate its Sokoban+ data.
+/// # Validation
+///
+/// `SokobanPlus` doesn't know which board it belongs to. Parsing, editing and reading it from a
+/// file never check it against a board, not even when it is a part of [`Puzzle`](crate::Puzzle).
+/// Therefore, it may assign IDs to boxes that don't exist, or assign an ID to a box and to no goal.
+///
+/// Such data is not an error, because the same puzzle can still be played without `Sokoban+` rules.
+/// Before using `Sokoban+` rules, ie. in a game engine or a solver, check the data with
+/// [`validate_for()`](Self::validate_for()).
+///
+/// # Editing the board invalidates `Sokoban+`
+///
+/// `Sokoban+ IDs` are assigned to [`BoxID`] and [`GoalID`], and these depend on positions of boxes
+/// and goals. Mirroring, rotating or otherwise editing a board can renumber its pieces, and then
+/// existing `SokobanPlus` assigns IDs to wrong ones.
+///
+/// **[`validate_for()`](Self::validate_for()) can't detect this.** For example, a mirrored board has
+/// as many boxes and goals as before, so old `SokobanPlus` is still valid for it, although it now
+/// describes a different puzzle. After editing a board, assign its `Sokoban+ IDs` again.
 ///
 /// # Examples
 ///
@@ -141,17 +160,14 @@ impl SokobanPlus {
 
     /// Parses serialized `Sokoban+` data.
     ///
-    /// Each parsed [`PlusID`](crate::PlusID) must be integer in range `[0, PlusID::MAX]`. Other
-    /// than that, parser doesn't enforce validation on `Sokoban+` data. It is perfectly fine to
-    /// parse `boxorder` and `goalorder` that specify incomplete `Sokoban+ IDs`.
+    /// Each parsed [`PlusID`](crate::PlusID) must be integer in range `[0, PlusID::MAX]`, and
+    /// neither sequence can be longer than the number of pieces that [`BoxID`] and [`GoalID`] can
+    /// represent.
     ///
-    /// For example, it will successfully parse `boxorder` and/or `goalorder` which define more
-    /// `Sokoban+ IDs` than there are boxes on the board, or more IDs for boxes than IDs for goals.
-    ///
-    /// The validity of `SokobanPlus` is relevant only when it is used to start puzzle solving
-    /// session. This crate doesn't implement puzzle solving, so it doesn't implement solving rules
-    /// either. And part of those rules are conditions on validity of `Sokoban+` data. Therefore,
-    /// this crate doesn't check validity of `SokobanPlus` at any time.
+    /// Parser checks nothing else, because it doesn't know the board. It will successfully parse
+    /// `boxorder` and `goalorder` that define more `Sokoban+ IDs` than there are boxes on the
+    /// board, or more IDs for boxes than for goals. To check for that, use
+    /// [`validate_for()`](Self::validate_for()).
     ///
     /// # Grammar
     ///
@@ -413,6 +429,76 @@ impl SokobanPlus {
             self.goalorder.insert(goal_id.into(), plus_id.into());
         } else {
             self.goalorder.remove(&goal_id.into());
+        }
+    }
+
+    /// Checks if `Sokoban+ IDs` are valid for `board`.
+    ///
+    /// The rules are:
+    ///
+    /// - every box and every goal that has `Sokoban+ ID` must exist on `board`. For example,
+    ///   `boxorder = "0 0 1"` is invalid for a board with two boxes, because it assigns an ID to
+    ///   the third one.
+    /// - `boxorder` and `goalorder` must assign the same `Sokoban+ IDs`, each the same number of
+    ///   times. For example, `boxorder = "1 1 3 3"` and `goalorder = "1 1 1 3"` are invalid.
+    ///
+    /// Pieces without `Sokoban+ ID` are ignored, so an [empty](Self::new()) `SokobanPlus` is valid
+    /// for any board.
+    ///
+    /// Nothing in this crate calls this method for you. See
+    /// [`Validation`](SokobanPlus#validation).
+    ///
+    /// # What it doesn't check
+    ///
+    /// - It can't detect IDs that became wrong because the board was edited. See [`Editing the
+    ///   board invalidates Sokoban+`](SokobanPlus#editing-the-board-invalidates-sokoban).
+    /// - It doesn't check `board` itself. A board that has no pusher, or has more boxes than goals,
+    ///   can't be solved, but `Sokoban+ IDs` may still be valid for it.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use sokoban_elements::*;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// #[rustfmt::skip]
+    /// let board_text = [
+    ///     "######",
+    ///     "#@$$ #",
+    ///     "# .. #",
+    ///     "######",
+    /// ]
+    /// .join("\n");
+    ///
+    /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
+    ///
+    /// let sokoban_plus = SokobanPlus::parsed("1 2", "2 1")?;
+    /// assert!(bool::from(sokoban_plus.validate_for(&board)));
+    ///
+    /// // Board doesn't have the third box.
+    /// let sokoban_plus = SokobanPlus::parsed("0 0 1", "1")?;
+    /// let validity = sokoban_plus.validate_for(&board);
+    ///
+    /// assert!(!bool::from(validity));
+    /// assert!(validity.has_ids_of_missing_boxes);
+    /// assert!(!validity.has_ids_of_missing_goals);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn validate_for(&self, board: &GameBoard) -> SokobanPlusValidity {
+        // Dense sequences end with the last piece that has an ID, so their length is enough to tell
+        // if that piece is on the board. Counting assigned IDs isn't: "0 0 1" has only one.
+        let box_plus_ids = self.box_plus_ids();
+        let goal_plus_ids = self.goal_plus_ids();
+
+        SokobanPlusValidity {
+            has_ids_of_missing_boxes:       box_plus_ids.len() > board.boxes_count(),
+            has_ids_of_missing_goals:       goal_plus_ids.len() > board.goals_count(),
+            has_different_box_and_goal_ids: !box_plus_ids
+                .into_iter()
+                .flatten()
+                .sorted()
+                .eq(goal_plus_ids.into_iter().flatten().sorted()),
         }
     }
 
@@ -894,6 +980,161 @@ mod tests {
         assert_eq!(sokoban_plus.goalorder(), "");
 
         Ok(())
+    }
+
+    mod test_validate_for {
+        use std::error::Error;
+
+        use super::*;
+        use crate::{MirrorAxis, Tessellation};
+
+        /// Single row with given number of boxes and goals. Validation doesn't look at anything
+        /// else.
+        fn validity(
+            boxorder: &str, goalorder: &str, boxes: usize, goals: usize,
+        ) -> Result<SokobanPlusValidity, Box<dyn Error>> {
+            let row = format!("#@{}{}#", "$".repeat(boxes), ".".repeat(goals));
+            let board = GameBoard::parsed(&row, Tessellation::Sokoban)?;
+
+            Ok(SokobanPlus::parsed(boxorder, goalorder)?.validate_for(&board))
+        }
+
+        #[test]
+        fn it_accepts_same_ids_in_any_order() -> Result<(), Box<dyn Error>> {
+            assert_eq!(validity("1 1 3 3", "3 1 3 1", 4, 4)?, SokobanPlusValidity::default());
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_rejects_different_ids_of_boxes_and_goals() -> Result<(), Box<dyn Error>> {
+            for (boxorder, goalorder) in [("1 1 3 3", "1 1 1 3"), ("1 2 3", "1 2 3 4"), ("1", "")] {
+                assert_eq!(
+                    validity(boxorder, goalorder, 4, 4)?,
+                    SokobanPlusValidity {
+                        has_different_box_and_goal_ids: true,
+                        ..SokobanPlusValidity::default()
+                    },
+                    "failed for {boxorder:?} / {goalorder:?}"
+                );
+            }
+
+            Ok(())
+        }
+
+        /// Comparing number of assigned IDs with number of pieces would accept all but the first.
+        #[test]
+        fn it_rejects_ids_of_pieces_that_are_not_on_board() -> Result<(), Box<dyn Error>> {
+            for order in ["1 2 3", "0 0 1", "1 0 2"] {
+                assert_eq!(
+                    validity(order, order, 2, 2)?,
+                    SokobanPlusValidity {
+                        has_ids_of_missing_boxes: true,
+                        has_ids_of_missing_goals: true,
+                        ..SokobanPlusValidity::default()
+                    },
+                    "failed for {order:?}"
+                );
+                assert_eq!(validity(order, order, 3, 3)?, SokobanPlusValidity::default());
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_compares_boxes_and_goals_with_their_own_counts() -> Result<(), Box<dyn Error>> {
+            assert_eq!(
+                validity("0 1", "0 1", 2, 1)?,
+                SokobanPlusValidity {
+                    has_ids_of_missing_goals: true,
+                    ..SokobanPlusValidity::default()
+                }
+            );
+            assert_eq!(
+                validity("0 1", "0 1", 1, 2)?,
+                SokobanPlusValidity {
+                    has_ids_of_missing_boxes: true,
+                    ..SokobanPlusValidity::default()
+                }
+            );
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_ignores_pieces_without_an_id() -> Result<(), Box<dyn Error>> {
+            assert_eq!(validity("1 0 0 2", "2 1", 4, 4)?, SokobanPlusValidity::default());
+            // Trailing zeros assign nothing, so there is no piece that could be missing.
+            assert_eq!(validity("1 0 0", "1 0 0", 1, 1)?, SokobanPlusValidity::default());
+
+            Ok(())
+        }
+
+        #[test]
+        fn when_sokoban_plus_is_empty_it_is_valid_for_any_board() {
+            for board in [
+                GameBoard::new(0, 0, Tessellation::Sokoban),
+                GameBoard::new(5, 5, Tessellation::Hexoban),
+            ] {
+                assert_eq!(
+                    SokobanPlus::new().validate_for(&board),
+                    SokobanPlusValidity::default()
+                );
+            }
+        }
+
+        /// Documented limit: IDs are on wrong pieces, but there is nothing to detect it by.
+        #[test]
+        fn it_does_not_detect_that_board_was_mirrored() -> Result<(), Box<dyn Error>> {
+            let mut board = GameBoard::parsed("#@$*.#", Tessellation::Sokoban)?;
+            let sokoban_plus = SokobanPlus::parsed("1 2", "2 1")?;
+            let before = board.boxes(Some(&sokoban_plus))?;
+
+            board.mirror(MirrorAxis::Vertical);
+
+            let after = board.boxes(Some(&sokoban_plus))?;
+            assert_eq!((before[0].x, before[0].plus_id), (2, PlusID::new(1).ok()));
+            // The same box, now the second one in the row.
+            assert_eq!((after[1].x, after[1].plus_id), (3, PlusID::new(2).ok()));
+            assert!(bool::from(sokoban_plus.validate_for(&board)));
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_describes_every_broken_rule() -> Result<(), Box<dyn Error>> {
+            assert_eq!(validity("1", "1", 1, 1)?.to_string(), "valid");
+            assert_eq!(
+                validity("1 2", "1 3", 1, 1)?.to_string(),
+                "boxorder and goalorder must assign the same Sokoban+ IDs, each the same number of \
+                 times; boxorder assigns a Sokoban+ ID to a box that is not on the board; \
+                 goalorder assigns a Sokoban+ ID to a goal that is not on the board"
+            );
+
+            Ok(())
+        }
+
+        #[test]
+        fn it_converts_to_true_only_when_no_flag_is_set() {
+            assert!(bool::from(SokobanPlusValidity::default()));
+
+            for validity in [
+                SokobanPlusValidity {
+                    has_ids_of_missing_boxes: true,
+                    ..SokobanPlusValidity::default()
+                },
+                SokobanPlusValidity {
+                    has_ids_of_missing_goals: true,
+                    ..SokobanPlusValidity::default()
+                },
+                SokobanPlusValidity {
+                    has_different_box_and_goal_ids: true,
+                    ..SokobanPlusValidity::default()
+                },
+            ] {
+                assert!(!bool::from(validity));
+            }
+        }
     }
 
     mod serde {

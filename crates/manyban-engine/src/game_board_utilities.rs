@@ -26,7 +26,7 @@ impl GameBoardUtilities {
     ///
     /// What it does *not* cover: whether a solution exists, whether every box can reach a goal, and
     /// `Sokoban+` rules - for those see
-    /// [`SokobanPlusUtilities::is_playable()`](crate::SokobanPlusUtilities::is_playable()).
+    /// [`SokobanPlus::validate_for()`](sokoban_elements::SokobanPlus::validate_for()).
     ///
     /// # Examples
     ///

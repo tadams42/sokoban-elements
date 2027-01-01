@@ -216,7 +216,7 @@ impl SavedGameUtilities {
     /// not a playable puzzle in the first place - see
     /// [`GameBoardUtilities::is_playable()`](crate::GameBoardUtilities::is_playable()) and, with
     /// `Sokoban+` rules,
-    /// [`SokobanPlusUtilities::is_playable()`](crate::SokobanPlusUtilities::is_playable()). Without
+    /// [`SokobanPlus::validate_for()`](sokoban_elements::SokobanPlus::validate_for()). Without
     /// that requirement a board with no boxes would report itself solved by any game at all.
     ///
     /// # Examples
