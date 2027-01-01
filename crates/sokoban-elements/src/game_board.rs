@@ -1011,12 +1011,7 @@ impl GameBoard {
     /// # }
     /// ```
     pub fn enclose(&mut self) -> Result<(), BoardSyntaxError> {
-        let analysis = StaticBoardAnalysis::new(
-            self.iter().map(|(_, t)| t),
-            self.size(),
-            self.tessellation,
-            None,
-        )?;
+        let analysis = StaticBoardAnalysis::new(self, None)?;
 
         // No play area means nothing to enclose: a board with no pusher, or the empty board.
         let Some((top_left, bottom_right)) = analysis.playable_area().bounds() else {
@@ -1096,12 +1091,7 @@ impl GameBoard {
     /// - change immovable boxes on goal squares to walls
     /// - fill unnecessary illegal box squares
     pub fn normalize(&mut self) -> Result<(), BoardSyntaxError> {
-        let analysis = StaticBoardAnalysis::new(
-            self.iter().map(|(_, t)| t),
-            self.size(),
-            self.tessellation,
-            None,
-        )?;
+        let analysis = StaticBoardAnalysis::new(self, None)?;
         let significant_walls = analysis.significant_walls();
 
         // Everything this method keeps: the play area itself plus the walls confining it. The crop
@@ -2035,12 +2025,7 @@ mod tests {
         use super::*;
 
         fn analysis_of(board: &GameBoard) -> Result<StaticBoardAnalysis, BoardSyntaxError> {
-            StaticBoardAnalysis::new(
-                board.iter().map(|(_, t)| t),
-                board.size(),
-                board.tessellation(),
-                None,
-            )
+            StaticBoardAnalysis::new(board, None)
         }
 
         #[test]

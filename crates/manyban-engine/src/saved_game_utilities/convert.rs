@@ -101,13 +101,7 @@ pub(super) fn to_forward(
         ));
     };
 
-    let analysis = StaticBoardAnalysis::new(
-        board.iter().map(|(_, tile)| tile),
-        board.size(),
-        board.tessellation(),
-        None,
-    )
-    .map_err(|err| {
+    let analysis = StaticBoardAnalysis::new(board, None).map_err(|err| {
         SavedGameConversionError::new_with_source(
             SavedGameConversionErrorKind::BoardNotAnalyzable,
             err,

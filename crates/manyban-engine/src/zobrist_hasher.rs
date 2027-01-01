@@ -5,9 +5,7 @@ use ahash::AHashMap;
 use fastrand::Rng;
 use indexmap::IndexSet;
 use itertools::Itertools;
-use sokoban_elements::{
-    Boxbox, PlusID, Point2D, Size2D, SokobanPlus, StaticBoardAnalysis, Tessellation, TileKind,
-};
+use sokoban_elements::{Boxbox, GameBoard, PlusID, Point2D, SokobanPlus, StaticBoardAnalysis};
 
 /// Implements [Zobrist hashing](https://en.wikipedia.org/wiki/Zobrist_hashing) for
 /// [`GameBoard`](sokoban_elements::GameBoard).
@@ -139,15 +137,7 @@ use sokoban_elements::{
 /// let box_old_pos = Point2D::new(4, 2);
 /// let box_new_pos = Point2D::new(4, 3);
 ///
-/// let mut hasher = ZobristHasher::new(
-///     board.iter().map(|(_, t)| t),
-///     board.size(),
-///     board.tessellation(),
-///     None,
-///     None,
-///     None,
-/// )
-/// .unwrap();
+/// let mut hasher = ZobristHasher::new(&board, None, None, None).unwrap();
 ///
 /// let old_hash = hasher.hash();
 /// hasher.pusher_moved(pusher_old_pos, pusher_new_pos);
@@ -194,7 +184,7 @@ impl ZobristHasher {
     ///
     /// Returns `None` if:
     ///
-    /// - `board` doesn't parse into a [`StaticBoardAnalysis`]
+    /// - [`StaticBoardAnalysis::new()`] returns an error for `board`
     /// - hasher predicts it would've used more than `max_mem_bytes` of memory
     /// - `board` has no pushers, and therefore no playable area to hash positions in
     /// - `board` has a box outside of its
@@ -204,14 +194,11 @@ impl ZobristHasher {
     /// The last two are not a full playability check - see
     /// [`GameBoardUtilities::is_playable()`](crate::GameBoardUtilities::is_playable()) for that.
     /// They are the preconditions this hasher itself needs.
-    pub fn new<I>(
-        board: I, size: Size2D, tessellation: Tessellation, sokoban_plus: Option<&SokobanPlus>,
-        seed: Option<NonZeroU64>, max_mem_bytes: Option<NonZeroUsize>,
-    ) -> Option<Self>
-    where
-        I: Iterator<Item = TileKind>,
-    {
-        let analysis = StaticBoardAnalysis::new(board, size, tessellation, sokoban_plus).ok()?;
+    pub fn new(
+        board: &GameBoard, sokoban_plus: Option<&SokobanPlus>, seed: Option<NonZeroU64>,
+        max_mem_bytes: Option<NonZeroUsize>,
+    ) -> Option<Self> {
+        let analysis = StaticBoardAnalysis::new(board, sokoban_plus).ok()?;
 
         let boxes = analysis.boxes();
         let pushers = analysis.pushers();
@@ -451,7 +438,7 @@ impl ZobristHasher {
 
 #[cfg(test)]
 mod tests {
-    use sokoban_elements::{BoardSyntaxError, GameBoard, SokobanPlusSyntaxError};
+    use sokoban_elements::{BoardSyntaxError, SokobanPlusSyntaxError, Tessellation};
 
     use super::*;
 
@@ -471,14 +458,7 @@ mod tests {
 
     fn hasher_for(board_text: &str, sokoban_plus: Option<&SokobanPlus>) -> Option<ZobristHasher> {
         let board = GameBoard::parsed(board_text, Tessellation::Sokoban).unwrap();
-        ZobristHasher::new(
-            board.iter().map(|(_, t)| t),
-            board.size(),
-            board.tessellation(),
-            sokoban_plus,
-            None,
-            None,
-        )
+        ZobristHasher::new(&board, sokoban_plus, None, None)
     }
 
     /// Hash of `board_text` as computed by a freshly constructed hasher.
@@ -489,15 +469,7 @@ mod tests {
     #[test]
     fn it_hashes_game_board() -> Result<(), BoardSyntaxError> {
         let board = GameBoard::parsed(&board_text(), Tessellation::Sokoban)?;
-        let hasher = ZobristHasher::new(
-            board.iter().map(|(_, t)| t),
-            board.size(),
-            board.tessellation(),
-            None,
-            None,
-            None,
-        )
-        .unwrap();
+        let hasher = ZobristHasher::new(&board, None, None, None).unwrap();
 
         assert_ne!(hasher.hash(), 0);
 
@@ -514,15 +486,7 @@ mod tests {
         let box_old_pos = Point2D::new(4, 2);
         let box_new_pos = Point2D::new(4, 3);
 
-        let mut hasher = ZobristHasher::new(
-            board.iter().map(|(_, t)| t),
-            board.size(),
-            board.tessellation(),
-            None,
-            None,
-            None,
-        )
-        .unwrap();
+        let mut hasher = ZobristHasher::new(&board, None, None, None).unwrap();
 
         let old_hash = hasher.hash();
         hasher.pusher_moved(pusher_old_pos, pusher_new_pos);
@@ -768,16 +732,7 @@ mod tests {
         let board = GameBoard::parsed(&board_text(), Tessellation::Sokoban)?;
 
         let hash_with_seed = |seed: Option<NonZeroU64>| -> u64 {
-            ZobristHasher::new(
-                board.iter().map(|(_, t)| t),
-                board.size(),
-                board.tessellation(),
-                None,
-                seed,
-                None,
-            )
-            .unwrap()
-            .hash()
+            ZobristHasher::new(&board, None, seed, None).unwrap().hash()
         };
 
         let default_seed = hash_with_seed(None);
@@ -797,14 +752,7 @@ mod tests {
         let board = GameBoard::parsed(&board_text(), Tessellation::Sokoban)?;
 
         let build = |max_mem_bytes: Option<NonZeroUsize>| -> Option<ZobristHasher> {
-            ZobristHasher::new(
-                board.iter().map(|(_, t)| t),
-                board.size(),
-                board.tessellation(),
-                None,
-                None,
-                max_mem_bytes,
-            )
+            ZobristHasher::new(&board, None, None, max_mem_bytes)
         };
 
         // Playable area of this board is its whole 7x5 interior, and without Sokoban+ its boxes
@@ -917,15 +865,7 @@ mod tests {
         let text = ["---#-#-#---", "--#-@-.-#--", "---#-$-#---", "----#-#----"].join("\n");
 
         let board = GameBoard::parsed(&text, Tessellation::Hexoban).unwrap();
-        let mut hasher = ZobristHasher::new(
-            board.iter().map(|(_, t)| t),
-            board.size(),
-            board.tessellation(),
-            None,
-            None,
-            None,
-        )
-        .unwrap();
+        let mut hasher = ZobristHasher::new(&board, None, None, None).unwrap();
 
         let before = hasher.hash();
         let pushers = board.pushers().unwrap();

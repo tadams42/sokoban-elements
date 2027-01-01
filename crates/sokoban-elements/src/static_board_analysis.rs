@@ -1,8 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 
 use crate::{
-    BoardArea, BoardSyntaxError, BoardSyntaxErrorKind, BoxID, Boxbox, Direction, Goal, GoalID,
-    Point2D, Pusher, PusherID, Size2D, SokobanPlus, Tessellation, TileKind,
+    BoardArea, BoardSyntaxError, BoardSyntaxErrorKind, BoxID, Boxbox, Direction, GameBoard, Goal,
+    GoalID, Point2D, Pusher, PusherID, Size2D, SokobanPlus, Tessellation, TileKind,
 };
 
 /// Static analysis of game boards (outer walls, corners, play area...)
@@ -61,84 +61,42 @@ pub struct StaticBoardAnalysis {
 }
 
 impl StaticBoardAnalysis {
-    /// Builds a new `StaticBoardAnalysis` from a board scan.
+    /// Analyzes `board`.
     ///
-    /// That way it is decoupled from [`GameBoard`](crate::GameBoard), with no loss of
-    /// functionality.
+    /// The result doesn't borrow `board`, so the board can be dropped or edited afterwards. Edits
+    /// don't update the analysis.
     ///
-    /// `board` has to yield exactly as many tiles as `size` declares, otherwise this returns
-    /// [`InputSizeNotMatchedByDeclaredSize`](BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize).
-    pub fn new<I>(
-        board: I, size: Size2D, tessellation: Tessellation, sokoban_plus: Option<&SokobanPlus>,
-    ) -> Result<Self, BoardSyntaxError>
-    where
-        I: Iterator<Item = TileKind>,
-    {
-        let expected_len = size.size();
-
-        let mut walls_pos = BoardArea::new(size);
-        let mut pushers_pos = BoardArea::new(size);
-        let mut boxes_pos = BoardArea::new(size);
-        let mut goals_pos = BoardArea::new(size);
-
-        let mut boxes: Vec<Boxbox> = Vec::default();
-        let mut pushers: Vec<Pusher> = Vec::default();
-        let mut goals: Vec<Goal> = Vec::default();
-
-        let size_mismatch = |input: usize| {
-            BoardSyntaxError::new(BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize {
-                input,
-                declared_width: size.width,
-                declared_height: size.height,
-            })
+    /// Programs that keep boards in their own data structure can make a board with
+    /// [`GameBoard::parsed_from_tiles()`].
+    ///
+    /// # Errors
+    ///
+    /// When `board` has more pushers, boxes or goals than their IDs can represent:
+    /// [`TooManyPushers`](BoardSyntaxErrorKind::TooManyPushers),
+    /// [`TooManyBoxes`](BoardSyntaxErrorKind::TooManyBoxes) or
+    /// [`TooManyGoals`](BoardSyntaxErrorKind::TooManyGoals).
+    pub fn new(
+        board: &GameBoard, sokoban_plus: Option<&SokobanPlus>,
+    ) -> Result<Self, BoardSyntaxError> {
+        let size = board.size();
+        let positions_of = |is_kind: fn(&TileKind) -> bool| {
+            let mut area = BoardArea::new(size);
+            for ((x, y), _) in board.iter().filter(|(_, tile)| is_kind(tile)) {
+                area.add_point(Point2D::new(x, y));
+            }
+            area
         };
-        let mut tiles_count: usize = 0;
-
-        for (idx, tile) in board.enumerate() {
-            tiles_count = idx.saturating_add(1);
-            if tiles_count > expected_len {
-                return Err(size_mismatch(tiles_count));
-            }
-
-            let pos = Point2D::new_from_idx(idx, &size);
-
-            if tile.is_wall() {
-                walls_pos.add_point(pos);
-            }
-
-            if tile.has_pusher() {
-                let p = Self::build_pusher(pushers.len(), pos.x, pos.y)?;
-                pushers_pos.add_point(pos);
-                pushers.push(p);
-            }
-
-            if tile.has_box() {
-                let b = Self::build_box(boxes.len(), pos.x, pos.y, sokoban_plus)?;
-                boxes_pos.add_point(pos);
-                boxes.push(b);
-            }
-
-            if tile.has_goal() {
-                let g = Self::build_goal(goals.len(), pos.x, pos.y, sokoban_plus)?;
-                goals_pos.add_point(pos);
-                goals.push(g);
-            }
-        }
-
-        if tiles_count < expected_len {
-            return Err(size_mismatch(tiles_count));
-        }
 
         Ok(Self {
-            tessellation,
-            walls_positions: walls_pos,
-            pushers_positions: pushers_pos,
-            boxes_positions: boxes_pos,
-            goals_positions: goals_pos,
+            tessellation: board.tessellation(),
             size,
-            boxes: boxes.into_boxed_slice(),
-            goals: goals.into_boxed_slice(),
-            pushers: pushers.into_boxed_slice(),
+            walls_positions: positions_of(TileKind::is_wall),
+            pushers_positions: positions_of(TileKind::has_pusher),
+            boxes_positions: positions_of(TileKind::has_box),
+            goals_positions: positions_of(TileKind::has_goal),
+            boxes: board.boxes(sokoban_plus)?.into_boxed_slice(),
+            goals: board.goals(sokoban_plus)?.into_boxed_slice(),
+            pushers: board.pushers()?.into_boxed_slice(),
         })
     }
 
@@ -644,7 +602,6 @@ mod tests {
     use indoc::indoc;
 
     use super::*;
-    use crate::{GameBoard, Tessellation};
 
     #[test]
     fn it_calculates_playable_areas() -> Result<(), BoardSyntaxError> {
@@ -681,15 +638,10 @@ mod tests {
 
         assert_eq!(
             HashSet::from_iter(
-                StaticBoardAnalysis::new(
-                    board.iter().map(|(_, t)| t),
-                    board.size(),
-                    board.tessellation(),
-                    None
-                )?
-                .playable_area()
-                .iter()
-                .map(|p| p.idx(board.size()))
+                StaticBoardAnalysis::new(&board, None)?
+                    .playable_area()
+                    .iter()
+                    .map(|p| p.idx(board.size()))
             ),
             expected_playable
         );
@@ -705,15 +657,10 @@ mod tests {
         ]);
         assert_eq!(
             HashSet::from_iter(
-                StaticBoardAnalysis::new(
-                    board.iter().map(|(_, t)| t),
-                    board.size(),
-                    board.tessellation(),
-                    None
-                )?
-                .significant_walls()
-                .iter()
-                .map(|p| p.idx(board.size()))
+                StaticBoardAnalysis::new(&board, None)?
+                    .significant_walls()
+                    .iter()
+                    .map(|p| p.idx(board.size()))
             ),
             expected_walls
         );
@@ -742,15 +689,10 @@ mod tests {
         ]);
         assert_eq!(
             HashSet::from_iter(
-                StaticBoardAnalysis::new(
-                    board.iter().map(|(_, t)| t),
-                    board.size(),
-                    board.tessellation(),
-                    None
-                )?
-                .outer_area()
-                .iter()
-                .map(|p| p.idx(board.size()))
+                StaticBoardAnalysis::new(&board, None)?
+                    .outer_area()
+                    .iter()
+                    .map(|p| p.idx(board.size()))
             ),
             expected
         );
@@ -763,12 +705,7 @@ mod tests {
         use crate::{MirrorAxis, Rotation};
 
         fn analyzed(board: &GameBoard) -> Result<StaticBoardAnalysis, BoardSyntaxError> {
-            StaticBoardAnalysis::new(
-                board.iter().map(|(_, tile)| tile),
-                board.size(),
-                board.tessellation(),
-                None,
-            )
+            StaticBoardAnalysis::new(board, None)
         }
 
         /// Puts a pusher on `at`, surrounds it with every possible combination of walls and returns
@@ -797,8 +734,9 @@ mod tests {
                     }
                 }
 
-                let analysis =
-                    StaticBoardAnalysis::new(tiles.into_iter(), size, tessellation, None)?;
+                let board =
+                    GameBoard::parsed_from_tiles(&tiles, size.width, size.height, tessellation)?;
+                let analysis = analyzed(&board)?;
                 if analysis.corners().contains(at) {
                     corners += 1;
                 }
@@ -845,9 +783,9 @@ mod tests {
                     tiles[pos.idx(size)] = TileKind::Wall;
                 }
             }
-            Ok(StaticBoardAnalysis::new(tiles.into_iter(), size, tessellation, None)?
-                .corners()
-                .contains(at))
+            let board =
+                GameBoard::parsed_from_tiles(&tiles, size.width, size.height, tessellation)?;
+            Ok(analyzed(&board)?.corners().contains(at))
         }
 
         #[test]
@@ -876,9 +814,13 @@ mod tests {
             let size = Size2D::new(3, 3);
             let mut tiles = vec![TileKind::Floor; size.size()];
             tiles[4] = TileKind::Pusher;
-            let corners =
-                StaticBoardAnalysis::new(tiles.into_iter(), size, Tessellation::Sokoban, None)?
-                    .corners();
+            let board = GameBoard::parsed_from_tiles(
+                &tiles,
+                size.width,
+                size.height,
+                Tessellation::Sokoban,
+            )?;
+            let corners = analyzed(&board)?.corners();
 
             assert_eq!(
                 Vec::from_iter(&corners),
@@ -973,9 +915,10 @@ mod tests {
         use super::*;
 
         fn analyzed(
-            tiles: Vec<TileKind>, size: Size2D, tessellation: Tessellation,
+            tiles: &[TileKind], size: Size2D, tessellation: Tessellation,
         ) -> Result<StaticBoardAnalysis, BoardSyntaxError> {
-            StaticBoardAnalysis::new(tiles.into_iter(), size, tessellation, None)
+            let board = GameBoard::parsed_from_tiles(tiles, size.width, size.height, tessellation)?;
+            StaticBoardAnalysis::new(&board, None)
         }
 
         /// One playable position with walls everywhere else, so significant walls are exactly the
@@ -998,7 +941,7 @@ mod tests {
                 let mut tiles = vec![TileKind::Wall; size.size()];
                 tiles[Point2D::from(at).idx(size)] = TileKind::Pusher;
                 assert_eq!(
-                    analyzed(tiles, size, tessellation)?
+                    analyzed(&tiles, size, tessellation)?
                         .significant_walls()
                         .len(),
                     expected,
@@ -1013,7 +956,7 @@ mod tests {
             let size = Size2D::new(7, 7);
             let mut tiles = vec![TileKind::Wall; size.size()];
             tiles[Point2D::new(3, 3).idx(size)] = TileKind::Pusher;
-            let walls = analyzed(tiles, size, Tessellation::Trioban)?.significant_walls();
+            let walls = analyzed(&tiles, size, Tessellation::Trioban)?.significant_walls();
 
             // (3, 3) points down. These are straight across its left, right and bottom vertex.
             for pos in [(1_usize, 2_usize), (5, 2), (3, 4)] {
@@ -1047,12 +990,7 @@ mod tests {
                     ####"},
                 Tessellation::Sokoban,
             )?;
-            let walls = analyzed(
-                board.iter().map(|(_, tile)| tile).collect(),
-                board.size(),
-                board.tessellation(),
-            )?
-            .significant_walls();
+            let walls = StaticBoardAnalysis::new(&board, None)?.significant_walls();
             assert!(walls.contains(Point2D::new(0, 0)));
             Ok(())
         }
@@ -1072,11 +1010,7 @@ mod tests {
                     ########"},
                 Tessellation::Sokoban,
             )?;
-            let analysis = analyzed(
-                board.iter().map(|(_, tile)| tile).collect(),
-                board.size(),
-                board.tessellation(),
-            )?;
+            let analysis = StaticBoardAnalysis::new(&board, None)?;
             let playable = analysis.playable_area();
             let walls = analysis.significant_walls();
 
@@ -1095,12 +1029,14 @@ mod tests {
         ) -> Result<StaticBoardAnalysis, BoardSyntaxError> {
             // `Hexoban` text uses two characters per tile, so build all boards from tiles
             let source = GameBoard::parsed(text, Tessellation::Sokoban)?;
-            StaticBoardAnalysis::new(
-                source.iter().map(|(_, tile)| tile),
-                source.size(),
+            let tiles = Vec::from_iter(source.iter().map(|(_, tile)| tile));
+            let board = GameBoard::parsed_from_tiles(
+                &tiles,
+                source.width(),
+                source.height(),
                 tessellation,
-                None,
-            )
+            )?;
+            StaticBoardAnalysis::new(&board, None)
         }
 
         const BLOCKS: &str = indoc! {"
@@ -1230,8 +1166,7 @@ mod tests {
 
             for tessellation in Tessellation::ALL {
                 for area in areas {
-                    let analysis =
-                        StaticBoardAnalysis::new(tiles.iter().copied(), size, tessellation, None)?;
+                    let analysis = analyzed(BLOCKS, tessellation)?;
                     let mut marks = vec![TileKind::Floor; size.size()];
                     for pos in area(&analysis).into_iter().flatten() {
                         marks[pos.idx(size)] = TileKind::Goal;
@@ -1253,12 +1188,7 @@ mod tests {
                         transform(&mut board);
                         transform(&mut marked);
 
-                        let found = StaticBoardAnalysis::new(
-                            board.iter().map(|(_, tile)| tile),
-                            board.size(),
-                            tessellation,
-                            None,
-                        )?;
+                        let found = StaticBoardAnalysis::new(&board, None)?;
                         let expected = BoardArea::from_points(
                             marked.size(),
                             marked
@@ -1274,41 +1204,13 @@ mod tests {
         }
 
         #[test]
-        fn when_one_dimension_is_zero_all_areas_are_empty() -> Result<(), BoardSyntaxError> {
-            for size in [Size2D::new(3, 0), Size2D::new(0, 3)] {
-                let analysis = StaticBoardAnalysis::new(
-                    std::iter::empty(),
-                    size,
-                    Tessellation::Sokoban,
-                    None,
-                )?;
-                assert!(analysis.outer_area().is_empty());
-                assert!(analysis.enclosed_area().is_empty());
-            }
+        fn when_board_is_empty_all_areas_are_empty() -> Result<(), BoardSyntaxError> {
+            let analysis = analyzed("", Tessellation::Sokoban)?;
+            assert!(analysis.playable_area().is_empty());
+            assert!(analysis.significant_walls().is_empty());
+            assert!(analysis.outer_area().is_empty());
+            assert!(analysis.enclosed_area().is_empty());
             Ok(())
-        }
-    }
-
-    #[test]
-    fn when_number_of_tiles_does_not_match_size_it_errors() {
-        let size = Size2D::new(3, 3);
-        for count in [0_usize, 8, 10] {
-            let result = StaticBoardAnalysis::new(
-                std::iter::repeat_n(TileKind::Floor, count),
-                size,
-                Tessellation::Sokoban,
-                None,
-            );
-            assert!(
-                result.is_err_and(|e| {
-                    matches!(
-                        e.kind(),
-                        BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize { input, .. }
-                            if *input == count
-                    )
-                }),
-                "{count}"
-            );
         }
     }
 }

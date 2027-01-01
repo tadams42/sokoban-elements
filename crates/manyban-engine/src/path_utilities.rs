@@ -46,12 +46,7 @@ impl PathUtilities {
     /// .join("\n");
     ///
     /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
-    /// let analysis = StaticBoardAnalysis::new(
-    ///     board.iter().map(|(_, tile)| tile),
-    ///     board.size(),
-    ///     board.tessellation(),
-    ///     None,
-    /// )?;
+    /// let analysis = StaticBoardAnalysis::new(&board, None)?;
     ///
     /// let reachable = PathUtilities::pusher_reachable_area(&analysis, Point2D::new(1, 1))
     ///     .expect("(1, 1) is on the board");
@@ -107,12 +102,7 @@ impl PathUtilities {
     /// .join("\n");
     ///
     /// let board = GameBoard::parsed(&board_text, Tessellation::Sokoban)?;
-    /// let analysis = StaticBoardAnalysis::new(
-    ///     board.iter().map(|(_, tile)| tile),
-    ///     board.size(),
-    ///     board.tessellation(),
-    ///     None,
-    /// )?;
+    /// let analysis = StaticBoardAnalysis::new(&board, None)?;
     ///
     /// // The box at (1, 2) blocks the direct way down, so the pusher walks around it.
     /// assert_eq!(
@@ -173,12 +163,7 @@ mod tests {
         src: &str, tessellation: Tessellation,
     ) -> Result<(GameBoard, StaticBoardAnalysis), BoardSyntaxError> {
         let board = GameBoard::parsed(src, tessellation)?;
-        let analysis = StaticBoardAnalysis::new(
-            board.iter().map(|(_, t)| t),
-            board.size(),
-            board.tessellation(),
-            None,
-        )?;
+        let analysis = StaticBoardAnalysis::new(&board, None)?;
 
         Ok((board, analysis))
     }
