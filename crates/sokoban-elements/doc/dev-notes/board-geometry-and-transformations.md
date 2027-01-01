@@ -648,7 +648,7 @@ its `BROKE` results remain as regression evidence. Part F exercises the finished
 API and must report only `OK`.
 
 ```
-=== A. naive index flips (what BoardResizer's defaults do) ===
+=== A. naive index flips (the old reverse_rows and reverse_columns) ===
   OK    Sokoban 5x5 reverse_columns      OK    Sokoban 5x5 reverse_rows
   OK    Sokoban 4x5 reverse_columns      OK    Sokoban 4x5 reverse_rows
   OK    Sokoban 5x4 reverse_columns      OK    Sokoban 5x4 reverse_rows

@@ -180,6 +180,21 @@ impl Tessellation {
         }
     }
 
+    /// Position of `(x, y)` after the whole board is moved by `dx` columns and `dy` rows, or `None`
+    /// if that is not a rigid motion of the tiling.
+    ///
+    /// Every integer translation that is rigid is also possible here. `Hexoban` can be moved by an
+    /// odd number of rows too, see [`hexoban::shifted_raw()`].
+    pub(crate) fn shifted_raw(self, x: i64, y: i64, dx: i64, dy: i64) -> Option<(i64, i64)> {
+        match self {
+            Tessellation::Hexoban => Some(hexoban::shifted_raw(x, y, dx, dy)),
+            Tessellation::Sokoban | Tessellation::Trioban | Tessellation::Octoban => {
+                self.is_rigid_translation(dx, dy)
+                    .then_some((x + dx, y + dy))
+            }
+        }
+    }
+
     /// Result of applying `transform` to `(x, y)`.
     pub(crate) fn transformed_raw(self, transform: BoardTransform, x: i64, y: i64) -> (i64, i64) {
         match self {
@@ -364,6 +379,24 @@ mod tests {
             for (transform, expected) in transforms.into_iter().zip(transformed) {
                 assert_eq!(tessellation.transformed_raw(transform, 2, 1), expected);
             }
+        }
+    }
+
+    /// Position `(2, 1)` is in an odd row, where a Hexoban shift by an odd number of rows moves
+    /// tiles half a column further.
+    #[test]
+    fn it_shifts_positions_only_by_rigid_motions() {
+        let expectations = [
+            (Tessellation::Sokoban, [Some((2, 2)), Some((3, 1)), Some((3, 2))]),
+            (Tessellation::Hexoban, [Some((3, 2)), Some((3, 1)), Some((4, 2))]),
+            (Tessellation::Trioban, [None, None, Some((3, 2))]),
+            (Tessellation::Octoban, [None, None, Some((3, 2))]),
+        ];
+
+        for (tessellation, expected) in expectations {
+            let shifted =
+                [(0, 1), (1, 0), (1, 1)].map(|(dx, dy)| tessellation.shifted_raw(2, 1, dx, dy));
+            assert_eq!(shifted, expected, "{tessellation:?}");
         }
     }
 

@@ -5,6 +5,8 @@ mod index;
 mod iterator;
 mod octoban_board;
 mod parser;
+mod reindexing;
+mod resizing;
 mod sokoban_board;
 mod transform;
 mod trioban_board;
@@ -16,10 +18,9 @@ pub use errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 use hexoban_board::HexobanBoardParser;
 pub use iterator::GameBoardIter;
 use octoban_board::OctobanBoardParser;
-use parser::{
-    BoardParser, BoardPrinter, BoardRect, BoardResizer, ParsedBoard, grown, normalize_dimensions,
-};
+use parser::{BoardParser, BoardPrinter, ParsedBoard, normalize_dimensions};
 pub(crate) use parser::{ParserCommon, is_board_line, is_floor_line, is_walled_line};
+use reindexing::BoardRect;
 use sokoban_board::SokobanBoardParser;
 pub(crate) use transform::BoardTransform;
 pub use transform::{MirrorAxis, Rotation};
@@ -662,12 +663,7 @@ impl GameBoard {
     fn normalize_dimensions(&mut self) { normalize_dimensions(&mut self.data); }
 
     fn crop(&mut self, source: BoardRect) {
-        match self.tessellation {
-            Tessellation::Sokoban => SokobanBoardParser::crop(&mut self.data, source),
-            Tessellation::Trioban => TriobanBoardParser::crop(&mut self.data, source),
-            Tessellation::Hexoban => HexobanBoardParser::crop(&mut self.data, source),
-            Tessellation::Octoban => OctobanBoardParser::crop(&mut self.data, source),
-        }
+        resizing::crop(&mut self.data, self.tessellation, source);
         self.normalize_dimensions();
     }
 
@@ -780,7 +776,7 @@ impl GameBoard {
         let target_width = self.width().max(usize::from(width.get()));
         let target_height = self.height().max(usize::from(height.get()));
 
-        grown(&mut self.data, target_width, target_height);
+        self.data = resizing::resized(&self.data, target_width, target_height);
         self.normalize_dimensions();
     }
 
@@ -806,12 +802,7 @@ impl GameBoard {
     /// assert_eq!(board.height(), 4);
     /// ```
     pub fn add_rows(&mut self, edge: HorizontalEdge, count: usize) -> usize {
-        let applied = match self.tessellation {
-            Tessellation::Sokoban => SokobanBoardParser::add_rows(&mut self.data, edge, count),
-            Tessellation::Trioban => TriobanBoardParser::add_rows(&mut self.data, edge, count),
-            Tessellation::Hexoban => HexobanBoardParser::add_rows(&mut self.data, edge, count),
-            Tessellation::Octoban => OctobanBoardParser::add_rows(&mut self.data, edge, count),
-        };
+        let applied = resizing::add_rows(&mut self.data, self.tessellation, edge, count);
         self.normalize_dimensions();
         applied
     }
@@ -837,12 +828,7 @@ impl GameBoard {
     /// assert_eq!(board.height(), 0);
     /// ```
     pub fn remove_rows(&mut self, edge: HorizontalEdge, count: usize) -> usize {
-        let applied = match self.tessellation {
-            Tessellation::Sokoban => SokobanBoardParser::remove_rows(&mut self.data, edge, count),
-            Tessellation::Trioban => TriobanBoardParser::remove_rows(&mut self.data, edge, count),
-            Tessellation::Hexoban => HexobanBoardParser::remove_rows(&mut self.data, edge, count),
-            Tessellation::Octoban => OctobanBoardParser::remove_rows(&mut self.data, edge, count),
-        };
+        let applied = resizing::remove_rows(&mut self.data, self.tessellation, edge, count);
         self.normalize_dimensions();
         applied
     }
@@ -869,12 +855,7 @@ impl GameBoard {
     /// assert_eq!(board.height(), 2);
     /// ```
     pub fn add_columns(&mut self, edge: VerticalEdge, count: usize) -> usize {
-        let applied = match self.tessellation {
-            Tessellation::Sokoban => SokobanBoardParser::add_columns(&mut self.data, edge, count),
-            Tessellation::Trioban => TriobanBoardParser::add_columns(&mut self.data, edge, count),
-            Tessellation::Hexoban => HexobanBoardParser::add_columns(&mut self.data, edge, count),
-            Tessellation::Octoban => OctobanBoardParser::add_columns(&mut self.data, edge, count),
-        };
+        let applied = resizing::add_columns(&mut self.data, self.tessellation, edge, count);
         self.normalize_dimensions();
         applied
     }
@@ -901,20 +882,7 @@ impl GameBoard {
     /// assert_eq!(board.height(), 0);
     /// ```
     pub fn remove_columns(&mut self, edge: VerticalEdge, count: usize) -> usize {
-        let applied = match self.tessellation {
-            Tessellation::Sokoban => {
-                SokobanBoardParser::remove_columns(&mut self.data, edge, count)
-            }
-            Tessellation::Trioban => {
-                TriobanBoardParser::remove_columns(&mut self.data, edge, count)
-            }
-            Tessellation::Hexoban => {
-                HexobanBoardParser::remove_columns(&mut self.data, edge, count)
-            }
-            Tessellation::Octoban => {
-                OctobanBoardParser::remove_columns(&mut self.data, edge, count)
-            }
-        };
+        let applied = resizing::remove_columns(&mut self.data, self.tessellation, edge, count);
         self.normalize_dimensions();
         applied
     }
@@ -930,12 +898,7 @@ impl GameBoard {
     /// Trimming leaves the [empty board](Self::new) exactly when there is nothing to retain, which
     /// is what [`is_blank()`](Self::is_blank) reports.
     pub fn trim(&mut self) {
-        match self.tessellation {
-            Tessellation::Sokoban => SokobanBoardParser::trim(&mut self.data),
-            Tessellation::Trioban => TriobanBoardParser::trim(&mut self.data),
-            Tessellation::Hexoban => HexobanBoardParser::trim(&mut self.data),
-            Tessellation::Octoban => OctobanBoardParser::trim(&mut self.data),
-        }
+        resizing::trim(&mut self.data, self.tessellation);
         self.normalize_dimensions();
     }
 
@@ -1806,14 +1769,6 @@ mod tests {
             assert_invariant(&board);
 
             Ok(())
-        }
-
-        #[test]
-        fn resizer_implementors_identify_their_tessellation() {
-            assert_eq!(SokobanBoardParser::TESSELLATION, Tessellation::Sokoban);
-            assert_eq!(HexobanBoardParser::TESSELLATION, Tessellation::Hexoban);
-            assert_eq!(TriobanBoardParser::TESSELLATION, Tessellation::Trioban);
-            assert_eq!(OctobanBoardParser::TESSELLATION, Tessellation::Octoban);
         }
 
         #[test]

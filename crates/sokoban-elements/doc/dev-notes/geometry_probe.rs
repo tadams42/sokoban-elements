@@ -67,7 +67,7 @@ fn report(label: &str, r: Result<(), String>) {
 // ---------------------------------------------------------------- part A: the existing mirrors
 
 fn part_a() {
-    println!("\n=== A. naive index flips (what BoardResizer's defaults do) ===");
+    println!("\n=== A. naive index flips (the old reverse_rows and reverse_columns) ===");
     for t in ALL {
         for (w, h) in [(5usize, 5usize), (4, 5), (5, 4), (4, 4)] {
             report(

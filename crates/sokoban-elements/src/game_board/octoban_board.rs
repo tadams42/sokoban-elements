@@ -1,19 +1,13 @@
-//! [`Octoban`](crate::Tessellation::Octoban) board text: parsing, printing and resizing.
+//! [`Octoban`](crate::Tessellation::Octoban) board text: parsing and printing.
 //!
-//! A stub by design, and it should stay one. Every method body comes from the `BoardParser` /
-//! `BoardPrinter` / `BoardResizer` defaults in `parser.rs`; all this module declares is which
-//! tessellation's padding rule those defaults apply. Shared behavior therefore belongs in a trait
-//! default rather than here.
+//! A stub by design, and it should stay one. Every method body comes from the `BoardParser` and
+//! `BoardPrinter` defaults in `parser.rs`. Shared behavior therefore belongs in a trait default
+//! rather than here.
 
-use super::parser::{BoardParser, BoardPrinter, BoardResizer};
-use crate::Tessellation;
+use super::parser::{BoardParser, BoardPrinter};
 
 pub struct OctobanBoardParser {}
 
 impl BoardParser for OctobanBoardParser {}
 
 impl BoardPrinter for OctobanBoardParser {}
-
-impl BoardResizer for OctobanBoardParser {
-    const TESSELLATION: Tessellation = Tessellation::Octoban;
-}

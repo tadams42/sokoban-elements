@@ -1,5 +1,5 @@
-//! [`Hexoban`](crate::Tessellation::Hexoban) board text: parsing and the schemes it is encoded in,
-//! printing and resizing.
+//! [`Hexoban`](crate::Tessellation::Hexoban) board text: the schemes it is encoded in, parsing
+//! and printing.
 //!
 //! Hexagonal boards are held as a dense 2D matrix ("internal" form) but written as text
 //! ("external" form) in which only every other character is a board tile, and successive rows are
@@ -60,17 +60,12 @@
 //!
 //! # Editing stays internal
 //!
-//! These conversions are an I/O boundary, not a board-editing mechanism. Hexoban Top resizing
-//! works directly on the dense odd-r coordinates. An odd batched row shift reindexes alternating
-//! source rows horizontally and may retain one padding column; it never applies the canonical
-//! printing rules above.
+//! These conversions are only for reading and writing. Editing works on the dense form, in
+//! `resizing.rs` and `transform.rs`, and never goes through text.
 
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
-use super::parser::{
-    BoardParser, BoardPrinter, BoardRect, BoardResizer, ParsedBoard, ParserCommon,
-    assert_width_normalized,
-};
-use crate::{Tessellation, TileKind};
+use super::parser::{BoardParser, BoardPrinter, ParsedBoard, ParserCommon};
+use crate::TileKind;
 
 /// Column of board text in which tile `(x, y)` is printed.
 const fn text_column(x: usize, y: usize) -> usize { 2 * x + 1 + y % 2 }
@@ -100,80 +95,6 @@ fn printed_width(board: &ParsedBoard) -> usize {
 }
 
 pub struct HexobanBoardParser {}
-
-impl HexobanBoardParser {
-    fn reindexed_rect(
-        body: &ParsedBoard, source: BoardRect, destination_top: usize,
-    ) -> ParsedBoard {
-        assert_width_normalized(body);
-        assert!(source.left.saturating_add(source.width) <= Self::width(body));
-        assert!(source.top.saturating_add(source.height) <= Self::height(body));
-
-        if source.width == 0 || source.height == 0 {
-            return ParsedBoard::new();
-        }
-
-        let parity_flips = source.top.is_multiple_of(2) != destination_top.is_multiple_of(2);
-        let shifts_span_both_parities = parity_flips && source.height > 1;
-        let minimum_shift = if parity_flips && !shifts_span_both_parities {
-            source.top % 2
-        } else {
-            0
-        };
-        let destination_width = source
-            .width
-            .saturating_add(usize::from(shifts_span_both_parities));
-        let destination_height = destination_top.saturating_add(source.height);
-        let mut destination = vec![vec![TileKind::Floor; destination_width]; destination_height];
-
-        // Odd-r row parity flips need a half-column compensation. Offsetting source odd rows by
-        // one column is the integer representation of that rigid shift; subtracting the minimum
-        // offset keeps the complete-cell bounding box tight when only one row parity remains.
-        for (source_y, source_row) in body.iter().enumerate().skip(source.top).take(source.height) {
-            let destination_y = destination_top + (source_y - source.top);
-            let raw_shift = if parity_flips { source_y % 2 } else { 0 };
-            let destination_x = raw_shift - minimum_shift;
-            destination[destination_y][destination_x..destination_x + source.width]
-                .copy_from_slice(&source_row[source.left..source.left + source.width]);
-        }
-
-        destination
-    }
-}
-
-impl BoardResizer for HexobanBoardParser {
-    const TESSELLATION: Tessellation = Tessellation::Hexoban;
-
-    fn add_rows_top(body: &mut ParsedBoard, count: usize) {
-        *body = Self::reindexed_rect(
-            body,
-            BoardRect {
-                left:   0,
-                top:    0,
-                width:  Self::width(body),
-                height: Self::height(body),
-            },
-            count,
-        );
-    }
-
-    fn remove_rows_top(body: &mut ParsedBoard, count: usize) {
-        *body = Self::reindexed_rect(
-            body,
-            BoardRect {
-                left:   0,
-                top:    count,
-                width:  Self::width(body),
-                height: Self::height(body).saturating_sub(count),
-            },
-            0,
-        );
-    }
-
-    fn crop(body: &mut ParsedBoard, source: BoardRect) {
-        *body = Self::reindexed_rect(body, source, 0);
-    }
-}
 
 impl BoardParser for HexobanBoardParser {
     fn parse(board: &str) -> Result<ParsedBoard, BoardSyntaxError> {
@@ -256,9 +177,6 @@ mod tests {
 
     use indoc::indoc;
 
-    // `super::*` is this module's own scope; `super::super::*` is `game_board`'s, which the
-    // `GameBoard`-level submodules below need. Both supply `TileKind`, `ParsedBoard` and
-    // friends, but always the same item by two paths, so the overlap is not ambiguous.
     use super::super::*;
     use super::*;
     use crate::Size2D;
@@ -271,11 +189,11 @@ mod tests {
     fn assert_round_trips(
         name: &str, src: &str, expected: &str, width: usize, height: usize,
     ) -> Result<(), BoardSyntaxError> {
-        let puzzle = HexobanBoardParser::parse(src)?;
+        let puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-        assert_eq!(HexobanBoardParser::print(&puzzle, true), expected, "{name}");
-        assert_eq!(HexobanBoardParser::width(&puzzle), width, "{name}");
-        assert_eq!(HexobanBoardParser::height(&puzzle), height, "{name}");
+        assert_eq!(puzzle.printed(true), expected, "{name}");
+        assert_eq!(puzzle.width(), width, "{name}");
+        assert_eq!(puzzle.height(), height, "{name}");
 
         Ok(())
     }
@@ -352,7 +270,7 @@ mod tests {
                                        #---------------#--
                                        #-#-#-#-#-#-#-#-#--"};
 
-            let res = HexobanBoardParser::parse(illegal_scheme1);
+            let res = GameBoard::parsed(illegal_scheme1, Tessellation::Hexoban);
             assert!(res.is_err());
             let err = res.err().unwrap();
             assert!(matches!(
@@ -360,7 +278,7 @@ mod tests {
                 BoardSyntaxErrorKind::InvalidHexobanLayout { .. }
             ));
 
-            let res = HexobanBoardParser::parse(illegal_scheme2);
+            let res = GameBoard::parsed(illegal_scheme2, Tessellation::Hexoban);
             assert!(res.is_err());
             let err = res.err().unwrap();
             assert!(matches!(
@@ -384,7 +302,7 @@ mod tests {
             ];
 
             for (text, (x, y)) in cases {
-                let kind = HexobanBoardParser::parse(text).map_err(|e| *e.kind());
+                let kind = GameBoard::parsed(text, Tessellation::Hexoban).map_err(|e| *e.kind());
                 assert_eq!(
                     kind,
                     Err(BoardSyntaxErrorKind::InvalidHexobanLayout { x, y }),
@@ -941,27 +859,17 @@ mod tests {
     mod test_resizing {
         use super::*;
 
-        /// The four `BoardResizer` edge-dispatch wrappers, with a count above one, on a board that
-        /// has rows.
-        ///
-        /// The 16 `it_resizes_*` tests below call the leaf methods (`add_columns_right` and
-        /// friends) directly and always with a count of one, so without this nothing drives
-        /// `add_columns`/`remove_columns`'s `match edge` on a non-empty board — the only other
-        /// Hexoban calls are in `test_empty_boards`, where the early returns fire first — and
-        /// nothing resizes a Hexoban board by more than one line on any edge but Top.
+        /// The 16 `it_resizes_*` tests below always use a count of one, so this is the only test
+        /// that resizes a Hexoban board by more than one line on any edge but Top.
         ///
         /// A batched call is asserted to equal two single steps rather than against a new expected
-        /// board, which pins the batched text transitively: the count-one text is already pinned
-        /// below for every edge. The equality holds only because Bottom and Right never shift
-        /// content and never add a perpendicular padding line (§6 of
-        /// `doc/dev-notes/board-geometry-and-transformations.md`), and because
-        /// `impl BoardResizer for HexobanBoardParser` overrides only the Top row methods and
-        /// `crop`, so both edges here fall through to count-insensitive generic defaults. On Top or
-        /// Left it would fail, which is the subject of `parser.rs`'s
-        /// `even_batch_differs_from_two_odd_resizes_on_trioban_and_octoban`.
+        /// board, because text for a count of one is already pinned below for every edge. The
+        /// equality holds only because Bottom and Right never shift content and never add a
+        /// perpendicular padding line (§6 of
+        /// `doc/dev-notes/board-geometry-and-transformations.md`). On Top it would fail, see
+        /// `hexoban_even_top_resize_is_one_batched_shift`.
         #[test]
-        fn it_resizes_by_more_than_one_line_through_the_edge_dispatch()
-        -> Result<(), BoardSyntaxError> {
+        fn it_resizes_by_more_than_one_line() -> Result<(), BoardSyntaxError> {
             let src = indoc! {"---#-#-#-#----------
                                --#-------#---------
                                -#-@-----#----------
@@ -971,57 +879,42 @@ mod tests {
                                -#-#-#-#-#-#-#-#-#--"};
 
             // The source board is 10x7; each operation applies two lines to one edge.
-            type Resize = dyn Fn(&mut ParsedBoard, usize) -> usize;
+            type Resize = dyn Fn(&mut GameBoard, usize) -> usize;
             let operations: [(&str, &Resize, (usize, usize)); 4] = [
                 (
                     "add_columns(Right)",
-                    &|body, count| {
-                        HexobanBoardParser::add_columns(body, VerticalEdge::Right, count)
-                    },
+                    &|body, count| body.add_columns(VerticalEdge::Right, count),
                     (12, 7),
                 ),
                 (
                     "add_rows(Bottom)",
-                    &|body, count| {
-                        HexobanBoardParser::add_rows(body, HorizontalEdge::Bottom, count)
-                    },
+                    &|body, count| body.add_rows(HorizontalEdge::Bottom, count),
                     (10, 9),
                 ),
                 (
                     "remove_columns(Right)",
-                    &|body, count| {
-                        HexobanBoardParser::remove_columns(body, VerticalEdge::Right, count)
-                    },
+                    &|body, count| body.remove_columns(VerticalEdge::Right, count),
                     (8, 7),
                 ),
                 (
                     "remove_rows(Bottom)",
-                    &|body, count| {
-                        HexobanBoardParser::remove_rows(body, HorizontalEdge::Bottom, count)
-                    },
+                    &|body, count| body.remove_rows(HorizontalEdge::Bottom, count),
                     (10, 5),
                 ),
             ];
 
             for (label, resize, expected_size) in operations {
-                let mut batched = HexobanBoardParser::parse(src)?;
+                let mut batched = GameBoard::parsed(src, Tessellation::Hexoban)?;
                 assert_eq!(resize(&mut batched, 2), 2, "{label} should apply both lines");
 
-                let mut stepwise = HexobanBoardParser::parse(src)?;
+                let mut stepwise = GameBoard::parsed(src, Tessellation::Hexoban)?;
                 assert_eq!(resize(&mut stepwise, 1), 1, "{label} should apply one line");
                 assert_eq!(resize(&mut stepwise, 1), 1, "{label} should apply one line");
 
+                assert_eq!((batched.width(), batched.height()), expected_size, "{label}");
                 assert_eq!(
-                    (
-                        HexobanBoardParser::width(&batched),
-                        HexobanBoardParser::height(&batched)
-                    ),
-                    expected_size,
-                    "{label}"
-                );
-                assert_eq!(
-                    HexobanBoardParser::print(&batched, true),
-                    HexobanBoardParser::print(&stepwise, true),
+                    batched.printed(true),
+                    stepwise.printed(true),
                     "{label}: one batched call should match two single steps"
                 );
             }
@@ -1052,13 +945,13 @@ mod tests {
 
             let resized_width: usize = 11;
             let resized_height: usize = 8;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Top, 1);
+            puzzle.add_rows(HorizontalEdge::Top, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1086,13 +979,13 @@ mod tests {
 
             let resized_width: usize = 10;
             let resized_height: usize = 8;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
+            puzzle.add_rows(HorizontalEdge::Bottom, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1120,13 +1013,13 @@ mod tests {
 
             let resized_width: usize = 11;
             let resized_height: usize = 8;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Top, 1);
+            puzzle.add_rows(HorizontalEdge::Top, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1154,13 +1047,13 @@ mod tests {
 
             let resized_width: usize = 10;
             let resized_height: usize = 8;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::add_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
+            puzzle.add_rows(HorizontalEdge::Bottom, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1186,13 +1079,13 @@ mod tests {
 
             let resized_width: usize = 11;
             let resized_height: usize = 6;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Top, 1);
+            puzzle.remove_rows(HorizontalEdge::Top, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1218,13 +1111,13 @@ mod tests {
 
             let resized_width: usize = 10;
             let resized_height: usize = 6;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
+            puzzle.remove_rows(HorizontalEdge::Bottom, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1250,13 +1143,13 @@ mod tests {
 
             let resized_width: usize = 11;
             let resized_height: usize = 6;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Top, 1);
+            puzzle.remove_rows(HorizontalEdge::Top, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1282,13 +1175,13 @@ mod tests {
 
             let resized_width: usize = 10;
             let resized_height: usize = 6;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::remove_rows(&mut puzzle, HorizontalEdge::Bottom, 1);
+            puzzle.remove_rows(HorizontalEdge::Bottom, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1315,13 +1208,13 @@ mod tests {
 
             let resized_width: usize = 11;
             let resized_height: usize = 7;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::add_columns_left(&mut puzzle, 1);
+            puzzle.add_columns(VerticalEdge::Left, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1348,13 +1241,13 @@ mod tests {
 
             let resized_width: usize = 11;
             let resized_height: usize = 7;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::add_columns_right(&mut puzzle, 1);
+            puzzle.add_columns(VerticalEdge::Right, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1381,13 +1274,13 @@ mod tests {
 
             let resized_width: usize = 11;
             let resized_height: usize = 7;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::add_columns_left(&mut puzzle, 1);
+            puzzle.add_columns(VerticalEdge::Left, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1414,13 +1307,13 @@ mod tests {
 
             let resized_width: usize = 11;
             let resized_height: usize = 7;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::add_columns_right(&mut puzzle, 1);
+            puzzle.add_columns(VerticalEdge::Right, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1447,13 +1340,13 @@ mod tests {
 
             let resized_width: usize = 9;
             let resized_height: usize = 7;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::remove_columns_left(&mut puzzle, 1);
+            puzzle.remove_columns(VerticalEdge::Left, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1480,13 +1373,13 @@ mod tests {
 
             let resized_width: usize = 9;
             let resized_height: usize = 7;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::remove_columns_right(&mut puzzle, 1);
+            puzzle.remove_columns(VerticalEdge::Right, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1513,13 +1406,13 @@ mod tests {
 
             let resized_width: usize = 9;
             let resized_height: usize = 7;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::remove_columns_left(&mut puzzle, 1);
+            puzzle.remove_columns(VerticalEdge::Left, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1546,13 +1439,13 @@ mod tests {
 
             let resized_width: usize = 9;
             let resized_height: usize = 7;
-            let mut puzzle = HexobanBoardParser::parse(src)?;
+            let mut puzzle = GameBoard::parsed(src, Tessellation::Hexoban)?;
 
-            HexobanBoardParser::remove_columns_right(&mut puzzle, 1);
+            puzzle.remove_columns(VerticalEdge::Right, 1);
 
-            assert_eq!(HexobanBoardParser::print(&puzzle, true), result, "{fail_msg}");
-            assert_eq!(HexobanBoardParser::width(&puzzle), resized_width);
-            assert_eq!(HexobanBoardParser::height(&puzzle), resized_height);
+            assert_eq!(puzzle.printed(true), result, "{fail_msg}");
+            assert_eq!(puzzle.width(), resized_width);
+            assert_eq!(puzzle.height(), resized_height);
 
             Ok(())
         }
@@ -1569,11 +1462,11 @@ mod tests {
             // Search for the first non floor tile used to iterate rows up to board *width*,
             // indexing out of bounds on any board having more columns than rows and no non floor
             // tile to stop the search.
-            let parsed = HexobanBoardParser::parse("---")?;
+            let parsed = GameBoard::parsed("---", Tessellation::Hexoban)?;
 
-            assert_eq!(HexobanBoardParser::width(&parsed), 1);
-            assert_eq!(HexobanBoardParser::height(&parsed), 1);
-            assert_eq!(parsed[0][0], TileKind::Floor);
+            assert_eq!(parsed.width(), 1);
+            assert_eq!(parsed.height(), 1);
+            assert_eq!(parsed[(0, 0)], TileKind::Floor);
 
             Ok(())
         }
@@ -1587,12 +1480,12 @@ mod tests {
             ]
             .join("\n");
 
-            let parsed = HexobanBoardParser::parse(&src)?;
+            let parsed = GameBoard::parsed(&src, Tessellation::Hexoban)?;
 
-            assert_eq!(HexobanBoardParser::width(&parsed), 2);
-            assert_eq!(HexobanBoardParser::height(&parsed), 8);
-            assert_eq!(parsed[5][0], TileKind::Wall);
-            assert_eq!(HexobanBoardParser::print(&parsed, true), src);
+            assert_eq!(parsed.width(), 2);
+            assert_eq!(parsed.height(), 8);
+            assert_eq!(parsed[(0, 5)], TileKind::Wall);
+            assert_eq!(parsed.printed(true), src);
 
             Ok(())
         }
@@ -1606,12 +1499,12 @@ mod tests {
             // layout.
             let src = ["---", "--#"].join("\n");
 
-            let parsed = HexobanBoardParser::parse(&src)?;
+            let parsed = GameBoard::parsed(&src, Tessellation::Hexoban)?;
 
-            assert_eq!(HexobanBoardParser::width(&parsed), 1);
-            assert_eq!(HexobanBoardParser::height(&parsed), 2);
-            assert_eq!(parsed[1][0], TileKind::Wall);
-            assert_eq!(HexobanBoardParser::print(&parsed, true), src);
+            assert_eq!(parsed.width(), 1);
+            assert_eq!(parsed.height(), 2);
+            assert_eq!(parsed[(0, 1)], TileKind::Wall);
+            assert_eq!(parsed.printed(true), src);
 
             Ok(())
         }
@@ -1625,16 +1518,11 @@ mod tests {
                 for height in 1..10_usize {
                     for wall_y in 0..height {
                         for wall_x in 0..width {
-                            let mut expected: ParsedBoard = std::iter::repeat_n(
-                                std::iter::repeat_n(TileKind::Floor, width)
-                                    .collect::<Vec<TileKind>>(),
-                                height,
-                            )
-                            .collect();
-                            expected[wall_y][wall_x] = TileKind::Wall;
+                            let mut expected = GameBoard::new(width, height, Tessellation::Hexoban);
+                            expected[(wall_x, wall_y)] = TileKind::Wall;
 
-                            let printed = HexobanBoardParser::print(&expected, true);
-                            let parsed = HexobanBoardParser::parse(&printed);
+                            let printed = expected.printed(true);
+                            let parsed = GameBoard::parsed(&printed, Tessellation::Hexoban);
 
                             assert_eq!(
                                 parsed.as_ref().ok(),
@@ -1663,11 +1551,11 @@ mod tests {
                 ("#---#-", 3, 1),
                 ("#-\n--", 1, 2),
             ] {
-                let parsed = HexobanBoardParser::parse(text)?;
+                let parsed = GameBoard::parsed(text, Tessellation::Hexoban)?;
 
-                assert_eq!(HexobanBoardParser::width(&parsed), width, "parsing {text:?}");
-                assert_eq!(HexobanBoardParser::height(&parsed), height, "parsing {text:?}");
-                assert_eq!(parsed[0][0], TileKind::Wall, "parsing {text:?}");
+                assert_eq!(parsed.width(), width, "parsing {text:?}");
+                assert_eq!(parsed.height(), height, "parsing {text:?}");
+                assert_eq!(parsed[(0, 0)], TileKind::Wall, "parsing {text:?}");
             }
 
             Ok(())
@@ -1680,7 +1568,9 @@ mod tests {
         #[test]
         fn when_input_has_no_columns_parse_returns_empty_board() -> Result<(), BoardSyntaxError> {
             for text in ["|", "3|", "  |  "] {
-                assert!(HexobanBoardParser::parse(text)?.is_empty());
+                assert!(
+                    GameBoard::parsed(text, Tessellation::Hexoban)?.size() == Size2D::new(0, 0)
+                );
             }
 
             Ok(())
@@ -1689,16 +1579,16 @@ mod tests {
         #[test]
         fn when_board_is_empty_editing_does_not_panic() -> Result<(), BoardSyntaxError> {
             // Editing an empty board exercises every resizer path.
-            let mut board = HexobanBoardParser::parse("")?;
+            let mut board = GameBoard::parsed("", Tessellation::Hexoban)?;
 
-            HexobanBoardParser::add_rows(&mut board, HorizontalEdge::Top, 1);
-            HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Top, 1);
-            HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Bottom, 1);
-            HexobanBoardParser::trim(&mut board);
-            HexobanBoardParser::add_rows(&mut board, HorizontalEdge::Top, 1);
-            HexobanBoardParser::add_columns(&mut board, VerticalEdge::Left, 1);
-            HexobanBoardParser::remove_rows(&mut board, HorizontalEdge::Bottom, 1);
-            HexobanBoardParser::remove_columns(&mut board, VerticalEdge::Right, 1);
+            board.add_rows(HorizontalEdge::Top, 1);
+            board.remove_rows(HorizontalEdge::Top, 1);
+            board.remove_rows(HorizontalEdge::Bottom, 1);
+            board.trim();
+            board.add_rows(HorizontalEdge::Top, 1);
+            board.add_columns(VerticalEdge::Left, 1);
+            board.remove_rows(HorizontalEdge::Bottom, 1);
+            board.remove_columns(VerticalEdge::Right, 1);
 
             Ok(())
         }
@@ -1745,9 +1635,7 @@ mod tests {
             .collect()
     }
 
-    /// Resizing through [`GameBoard`](crate::GameBoard) rather than through
-    /// [`HexobanBoardParser`] directly, so these also see `normalize_dimensions()` -
-    /// `hexoban_top_resize_does_not_normalize_by_content` only means anything at that level.
+    /// Positions, sizes and neighbors after resizing, rather than the printed text.
     mod test_game_board_resizing {
         use super::*;
 
@@ -1927,6 +1815,22 @@ mod tests {
             assert_eq!(board.size(), Size2D::new(4, 2));
             assert_eq!(board[(1, 0)], TileKind::Wall);
             assert_eq!(board[(2, 1)], TileKind::BoxOnGoal);
+        }
+
+        /// Tiles start in an odd row, so moving them to row 0 takes half a column. Adding a blank
+        /// row instead would give a smaller board here, 2x8 instead of 3x7, but `trim()` may not
+        /// leave a blank row when there is a way without it.
+        #[test]
+        fn hexoban_trim_of_a_tall_board_leaves_no_blank_row() {
+            let mut board = GameBoard::new(4, 9, Tessellation::Hexoban);
+            board[(1, 1)] = TileKind::Wall;
+            board[(2, 7)] = TileKind::Box;
+
+            board.trim();
+
+            assert_eq!(board.size(), Size2D::new(3, 7));
+            assert_eq!(board[(1, 0)], TileKind::Wall);
+            assert_eq!(board[(2, 6)], TileKind::Box);
         }
 
         #[test]

@@ -21,6 +21,15 @@ pub const fn tile_shape_from_pos() -> TileShape { TileShape::Hexagon }
 /// Odd row shifts require a half-column adjustment, so they are not integer translations.
 pub const fn is_rigid_translation(_dx: i64, dy: i64) -> bool { dy.rem_euclid(2) == 0 }
 
+/// Position of `(x, y)` after the whole board is moved by `dx` columns and `dy` rows.
+///
+/// Odd rows are drawn half a tile to the right of even ones. When `dy` is odd, rows change parity,
+/// so tiles of odd rows are moved by one column more. That moves the whole board by another half
+/// tile to the right, and keeps all neighbors.
+pub const fn shifted_raw(x: i64, y: i64, dx: i64, dy: i64) -> (i64, i64) {
+    (x + dx + dy.rem_euclid(2) * y.rem_euclid(2), y + dy)
+}
+
 fn mirror_vertical(x: i64, y: i64) -> (i64, i64) { (-x - y.rem_euclid(2), y) }
 
 fn rotate_clockwise(x: i64, y: i64) -> (i64, i64) {
@@ -235,6 +244,27 @@ mod tests {
                 .count();
 
             assert_eq!(rigid, 21);
+        }
+
+        /// Center of a tile is `x + (y mod 2) / 2`, so twice that is an integer. A shift is rigid
+        /// if it moves centers of all tiles by the same distance.
+        #[test]
+        fn it_shifts_every_tile_by_the_same_distance() {
+            let doubled_center = |(x, y): (i64, i64)| (2 * x + y.rem_euclid(2), y);
+
+            for (dx, dy) in (-3_i64..=3).flat_map(|dy| (-3_i64..=3).map(move |dx| (dx, dy))) {
+                let wanted = (2 * dx + dy.rem_euclid(2), dy);
+
+                for (x, y) in (-3_i64..=3).flat_map(|y| (-3_i64..=3).map(move |x| (x, y))) {
+                    let from = doubled_center((x, y));
+                    let to = doubled_center(shifted_raw(x, y, dx, dy));
+                    assert_eq!(
+                        (to.0 - from.0, to.1 - from.1),
+                        wanted,
+                        "({x}, {y}) shifted by ({dx}, {dy})"
+                    );
+                }
+            }
         }
 
         /// `mirror_vertical` is `(-x - y.rem_euclid(2), y)`, so the two row parities mirror to
