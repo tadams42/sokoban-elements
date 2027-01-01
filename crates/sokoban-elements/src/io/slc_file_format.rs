@@ -238,13 +238,11 @@ impl FileFormatWriter for SlcWriter {
         );
 
         for puzzle in &collection.puzzles {
-            if puzzle.board.tessellation() == Tessellation::Sokoban {
-                Self::puzzle_writer(
-                    puzzle,
-                    !is_blank(&puzzle.author) && puzzle.author != collection.author,
-                    &mut col,
-                );
-            }
+            Self::puzzle_writer(
+                puzzle,
+                !is_blank(&puzzle.author) && puzzle.author != collection.author,
+                &mut col,
+            );
         }
 
         doc.add_child(col);

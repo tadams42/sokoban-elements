@@ -51,9 +51,8 @@ fn single_line(text: &str) -> String {
 }
 
 pub struct SokWriter {
-    restrict_tessellation: Option<Tessellation>,
-    suppress_extra:        bool,
-    settings:              WriterSettings,
+    suppress_extra: bool,
+    settings:       WriterSettings,
 }
 
 impl FileFormatWriter for SokWriter {
@@ -85,11 +84,8 @@ impl FileFormatWriter for SokWriter {
 }
 
 impl SokWriter {
-    pub fn new(
-        restrict_tessellation: Option<Tessellation>, suppress_extra: bool, settings: WriterSettings,
-    ) -> Self {
+    pub fn new(suppress_extra: bool, settings: WriterSettings) -> Self {
         Self {
-            restrict_tessellation,
             suppress_extra,
             settings,
         }
@@ -166,15 +162,6 @@ impl SokWriter {
     where
         W: Write,
     {
-        if let Some(restricted) = self.restrict_tessellation
-            && restricted != puzzle.board.tessellation()
-        {
-            return Err(IoWriteError::new_variant_not_allowed_error(
-                puzzle_idx,
-                puzzle.board.tessellation(),
-            ));
-        }
-
         if puzzle.board.is_blank() {
             return Ok(());
         }

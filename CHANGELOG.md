@@ -34,6 +34,8 @@ Notable changes to `sokoban-elements`.
 - Reading `.sok` and the other text formats accepts titles that look like a board row, like `#1` or `Bob`. Before, they were read as an extra puzzle, or the whole file failed to load.
 - Reading `.sok` and the other text formats keeps lines like `-----` in notes as text. Before, they were read as an extra puzzle.
 - `GameBoard::enclose()` no longer makes the playable area larger. On Trioban, Hexoban and Octoban boards that are open on more than one edge, some of the added tiles stayed floor, and the board could stay open. Now all of them are walls.
+- Writing a puzzle that isn't Sokoban to `.slc` returns an error, as documented. Before, the puzzle was left out without an error.
+- `FileFormat::save_to_file()` keeps the existing file when the collection has a puzzle with a tessellation that the file format doesn't allow. Before, it returned an error, but the file was already overwritten. `FileFormat::write()` also writes nothing in that case.
 
 ## v0.3.0 (2026-12-29)
 

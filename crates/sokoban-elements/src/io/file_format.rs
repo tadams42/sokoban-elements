@@ -468,6 +468,9 @@ impl FileFormat {
     ///
     /// Assumes `dest` is not buffered.
     ///
+    /// Nothing is written if [`Collection`] has a [`Puzzle`] with [`Tessellation`] that the file
+    /// format doesn't allow.
+    ///
     /// # Examples
     ///
     /// Write collection to file:
@@ -532,18 +535,17 @@ impl FileFormat {
     where
         W: Write,
     {
-        let mut dest = BufWriter::new(dest);
+        settings.file_format.check_tessellations(collection)?;
 
-        let restrict_tessellation = settings.file_format.restricted_to_tessellation();
+        let mut dest = BufWriter::new(dest);
 
         match settings.file_format {
             FileFormat::SokobanSLC => SlcWriter::new().write_collection(collection, &mut dest),
             FileFormat::SokobanYASC => {
-                SokWriter::new(None, false, settings).write_collection(collection, &mut dest)
+                SokWriter::new(false, settings).write_collection(collection, &mut dest)
             }
             FileFormat::Xsb | FileFormat::Hsb | FileFormat::Tsb | FileFormat::Txt => {
-                SokWriter::new(restrict_tessellation, true, settings)
-                    .write_collection(collection, &mut dest)
+                SokWriter::new(true, settings).write_collection(collection, &mut dest)
             }
             FileFormat::Json => JsonWriter::new().write_collection(collection, &mut dest),
         }?;
@@ -553,7 +555,26 @@ impl FileFormat {
         dest.flush().map_err(|e| IoWriteError::new_io_error(e, 0))
     }
 
+    /// Writers don't check this on their own, so it has to be done before calling any of them.
+    fn check_tessellations(self, collection: &Collection) -> Result<(), IoWriteError> {
+        let Some(allowed) = self.restricted_to_tessellation() else {
+            return Ok(());
+        };
+
+        for (puzzle_idx, puzzle) in collection.puzzles.iter().enumerate() {
+            let tessellation = puzzle.board.tessellation();
+            if tessellation != allowed {
+                return Err(IoWriteError::new_variant_not_allowed_error(puzzle_idx, tessellation));
+            }
+        }
+
+        Ok(())
+    }
+
     /// Writes [`Collection`] to file.
+    ///
+    /// An existing file is overwritten. It is left as it is if [`Collection`] has a [`Puzzle`] with
+    /// [`Tessellation`] that the file format doesn't allow.
     ///
     /// ⚠️ [`WriterSettings::file_format`] is ignored and is instead constructed from
     /// `dest_file_path`.
@@ -562,6 +583,9 @@ impl FileFormat {
         settings: Option<WriterSettings>,
     ) -> Result<(), IoWriteError> {
         if let Some(file_format) = FileFormat::from_file_extension(&dest_file_path) {
+            // `write()` checks this too, but creating the file already deletes its old contents.
+            file_format.check_tessellations(collection)?;
+
             // Deliberately unbuffered: `write()` does its own buffering and flushes it. Wrapping
             // here too would add a second buffer that only `Drop` ever empties, discarding any
             // error it hit.
@@ -693,6 +717,64 @@ mod tests {
         });
 
         Ok(collection)
+    }
+
+    fn with_trioban_puzzle() -> Result<Collection, crate::BoardSyntaxError> {
+        let mut collection = tiny_collection()?;
+        let mut puzzle = collection.puzzles[0].clone();
+        puzzle.board = crate::GameBoard::parsed("#@$.#", Tessellation::Trioban)?;
+        collection.puzzles.push(puzzle);
+
+        Ok(collection)
+    }
+
+    #[test]
+    fn when_tessellation_is_not_allowed_nothing_is_written()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let collection = with_trioban_puzzle()?;
+
+        for file_format in all_file_formats() {
+            let Some(allowed) = file_format.restricted_to_tessellation() else {
+                continue;
+            };
+
+            let mut data: Vec<u8> = Vec::new();
+            let error = FileFormat::write(
+                &mut data,
+                &collection,
+                WriterSettings {
+                    file_format,
+                    ..WriterSettings::default()
+                },
+            )
+            .unwrap_err();
+
+            let first_rejected = usize::from(allowed == Tessellation::Sokoban);
+            assert_eq!(error.puzzle_idx(), first_rejected, "{file_format:?}");
+            assert!(data.is_empty(), "{file_format:?}");
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_tessellation_is_not_allowed_existing_file_is_kept()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let collection = with_trioban_puzzle()?;
+
+        for file_format in [FileFormat::SokobanSLC, FileFormat::Xsb] {
+            let file = tempfile::Builder::new()
+                .suffix(&format!(".{}", file_format.file_extension()))
+                .tempfile()?;
+            std::fs::write(file.path(), "old contents")?;
+
+            let result = file_format.save_to_file(&collection, file.path(), None);
+
+            assert!(result.is_err(), "{file_format:?}");
+            assert_eq!(std::fs::read_to_string(file.path())?, "old contents");
+        }
+
+        Ok(())
     }
 
     /// Writers write into a buffer, so a broken destination is only found out when that buffer is

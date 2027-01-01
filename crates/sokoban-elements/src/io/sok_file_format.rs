@@ -273,7 +273,7 @@ mod tests {
             // Re-open it.
             let mut file2 = BufReader::new(file1.reopen()?);
             // Write some test data to the first handle.
-            SokWriter::new(None, false, WriterSettings::default())
+            SokWriter::new(false, WriterSettings::default())
                 .write_collection(&original, &mut file1)?;
             // Read collect from second handle
 
@@ -331,8 +331,7 @@ mod tests {
 
         let mut file1 = NamedTempFile::new()?;
         let mut file2 = BufReader::new(file1.reopen()?);
-        SokWriter::new(None, false, WriterSettings::default())
-            .write_collection(&original, &mut file1)?;
+        SokWriter::new(false, WriterSettings::default()).write_collection(&original, &mut file1)?;
 
         let written = std::fs::read_to_string(file1.path())?;
         assert!(written.contains("boxorder: 1 0 0 2"), "{written}");
@@ -352,7 +351,7 @@ mod tests {
         assert_eq!(original.puzzles[0].title, "First");
 
         let mut written: Vec<u8> = Vec::new();
-        SokWriter::new(None, false, WriterSettings::default())
+        SokWriter::new(false, WriterSettings::default())
             .write_collection(&original, &mut written)?;
         let reread = SokReader::new(None, false).read(&mut Cursor::new(written))?;
 
@@ -481,7 +480,7 @@ mod tests {
             collection: &Collection, suppress_extra: bool,
         ) -> Result<String, Box<dyn std::error::Error>> {
             let mut data: Vec<u8> = Vec::new();
-            SokWriter::new(None, suppress_extra, WriterSettings::default())
+            SokWriter::new(suppress_extra, WriterSettings::default())
                 .write_collection(collection, &mut data)?;
 
             Ok(String::from_utf8(data)?)
