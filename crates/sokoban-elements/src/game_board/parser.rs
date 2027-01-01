@@ -178,46 +178,47 @@ pub(super) fn grown(body: &mut ParsedBoard, width: usize, height: usize) {
 
 pub(super) trait BoardParser {
     fn parse(board: &str) -> Result<ParsedBoard, BoardSyntaxError> {
-        if is_blank(board) {
-            return Ok(ParsedBoard::new());
-        }
-
-        let lines: Vec<String> = match Rle::decode(board, false) {
-            Ok(v) => v,
-            Err(e) => {
-                return Err(BoardSyntaxError::new_with_source(
-                    BoardSyntaxErrorKind::RleDecodingFailed,
-                    Some(e),
-                ));
-            }
-        }
-        .trim_start_matches('\n')
-        .trim_end()
-        .split('\n')
-        .map(str::to_owned)
-        .collect();
-        let max_width = lines.iter().map(|s| s.chars().count()).max().unwrap_or(0);
+        let mut rows = Self::parsed_rows(board)?;
+        let max_width = rows.iter().map(Vec::len).max().unwrap_or(0);
 
         // A board with no columns is the empty board. Reachable for input that is not blank, but
-        // RLE-decodes to nothing, ie. "|" or "3 ". No character validation is skipped here:
-        // `max_width` of zero means every decoded line was empty.
+        // RLE-decodes to nothing, ie. "|" or "3 ".
         if max_width == 0 {
             return Ok(ParsedBoard::new());
         }
 
-        let mut body: ParsedBoard = Vec::with_capacity(lines.len());
-        for (row_idx, line) in lines.iter().enumerate() {
-            let mut row: Vec<TileKind> = Vec::with_capacity(max_width);
-            for (col_idx, ch) in line.chars().enumerate() {
-                row.push(Self::tile_kind_from_char(ch, row_idx, col_idx)?);
-            }
-            // Board data is always width-normalized: shorter rows are padded with floor tiles. See
-            // `GameBoard` docs.
+        // Board data is always width-normalized: shorter rows are padded with floor tiles. See
+        // `GameBoard` docs.
+        for row in &mut rows {
             row.resize(max_width, TileKind::Floor);
-            body.push(row);
         }
 
-        Ok(body)
+        Ok(rows)
+    }
+
+    /// Decodes board text and reads every character of it as a tile.
+    ///
+    /// Rows are as long as their lines of text, so their widths may differ.
+    fn parsed_rows(board: &str) -> Result<Vec<Vec<TileKind>>, BoardSyntaxError> {
+        if is_blank(board) {
+            return Ok(Vec::new());
+        }
+
+        Rle::decode(board, false)
+            .map_err(|e| {
+                BoardSyntaxError::new_with_source(BoardSyntaxErrorKind::RleDecodingFailed, Some(e))
+            })?
+            .trim_start_matches('\n')
+            .trim_end()
+            .split('\n')
+            .enumerate()
+            .map(|(row_idx, line)| {
+                line.chars()
+                    .enumerate()
+                    .map(|(col_idx, ch)| Self::tile_kind_from_char(ch, row_idx, col_idx))
+                    .collect()
+            })
+            .collect()
     }
 
     fn tile_kind_from_char(

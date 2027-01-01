@@ -114,9 +114,9 @@ odd `y`, `NW = (x, y-1)` and `NE = (x+1, y-1)`. That is the odd-r convention. Ev
 > This describes the **internal** dense form, which is what all transforms operate on. Hexoban's
 > **external** text form (the interlocked `-#-#-` picture; see the module docs at the top of
 > `src/game_board/hexoban_board.rs`) is a separate encoding used only for parsing and printing.
-> The two differ by at least a global half-tile shift. Do not read the internal row-offset
-> convention off the external ASCII, and do not implement geometry through the external form —
-> that dance was removed precisely because it obscured this.
+> Tile `(x, y)` is printed in text column `2x + 1 + (y mod 2)`, and parsing accepts a few other
+> left margins too. Do not implement geometry through the external form. Editing used to do that,
+> and it was removed because it hid the geometry described here.
 
 ### Trioban — triangular grid
 
