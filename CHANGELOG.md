@@ -6,6 +6,7 @@ Notable changes to `sokoban-elements`.
 
 ### Breaking changes
 
+- `FileFormat::save_to_file()` has no `self` argument. Call `FileFormat::save_to_file(&collection, path, None)`. The format was always taken from the file extension, so `FileFormat::Json.save_to_file(..)` with a `.sok` path wrote a `.sok` file.
 - `SokobanPlus::parsed()` and `parsed_legacy()` return the new `SokobanPlusSyntaxErrorKind::InvalidPlusID` for a `Sokoban+ ID` larger than `PlusID::MAX`, with `PieceIdError` as its source. Before, they returned `ParseIntError`.
 - The `serde` and `json` cargo features are removed, and what they enabled is always available. Remove them from `features` in your `Cargo.toml`, because `cargo` rejects unknown features.
 - `StaticBoardAnalysis::new()` takes a `&GameBoard` and optional `SokobanPlus`, instead of tiles, size, tessellation and `SokobanPlus`. If you have only tiles, make a board with `GameBoard::parsed_from_tiles()` first.

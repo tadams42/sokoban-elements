@@ -584,8 +584,7 @@ impl FileFormat {
     /// ⚠️ [`WriterSettings::file_format`] is ignored and is instead constructed from
     /// `dest_file_path`.
     pub fn save_to_file(
-        &self, collection: &Collection, dest_file_path: impl AsRef<Path>,
-        settings: Option<WriterSettings>,
+        collection: &Collection, dest_file_path: impl AsRef<Path>, settings: Option<WriterSettings>,
     ) -> Result<(), IoWriteError> {
         if let Some(file_format) = FileFormat::from_file_extension(&dest_file_path) {
             // `write()` checks this too, but creating the file already deletes its old contents.
@@ -774,7 +773,7 @@ mod tests {
                 .tempfile()?;
             std::fs::write(file.path(), "old contents")?;
 
-            let result = file_format.save_to_file(&collection, file.path(), None);
+            let result = FileFormat::save_to_file(&collection, file.path(), None);
 
             assert!(result.is_err(), "{file_format:?}");
             assert_eq!(std::fs::read_to_string(file.path())?, "old contents");
@@ -909,7 +908,7 @@ mod tests {
                 .suffix(&format!(".{}", file_format.file_extension()))
                 .tempfile()?;
 
-            file_format.save_to_file(&collection, file.path(), None)?;
+            FileFormat::save_to_file(&collection, file.path(), None)?;
             let reread = FileFormat::read_from_path(file.path(), None)?;
 
             assert_eq!(reread, collection, "failed for {file_format:?}");
