@@ -266,7 +266,7 @@ impl_point2d_from_2D!(i8);
 // ----------------------------------------
 
 /// Iterator over [`Point2D`] neighboring tuples of `(Direction, Point2D)`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct IterNeighbors {
     tessellation:             Tessellation,
     src:                      Point2D,

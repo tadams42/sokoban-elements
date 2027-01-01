@@ -136,7 +136,7 @@ impl Default for DirectionsSet {
 }
 
 /// Iterator over [`Direction`] in [`DirectionsSet`] in clockwise order.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DirectionsSetIter {
     src:     u8,
     current: usize,

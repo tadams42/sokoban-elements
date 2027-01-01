@@ -6,6 +6,7 @@ Notable changes to `sokoban-elements`.
 
 ### Breaking changes
 
+- `DirectionsSetIter` and the iterator returned by `Point2D::neighbors()` are no longer `Copy`. Advancing a copy left the original where it was. Use `clone()` where a copy is needed.
 - `FileFormat::save_to_file()` has no `self` argument. Call `FileFormat::save_to_file(&collection, path, None)`. The format was always taken from the file extension, so `FileFormat::Json.save_to_file(..)` with a `.sok` path wrote a `.sok` file.
 - `SokobanPlus::parsed()` and `parsed_legacy()` return the new `SokobanPlusSyntaxErrorKind::InvalidPlusID` for a `Sokoban+ ID` larger than `PlusID::MAX`, with `PieceIdError` as its source. Before, they returned `ParseIntError`.
 - The `serde` and `json` cargo features are removed, and what they enabled is always available. Remove them from `features` in your `Cargo.toml`, because `cargo` rejects unknown features.
