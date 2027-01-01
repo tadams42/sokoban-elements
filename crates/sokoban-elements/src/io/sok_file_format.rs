@@ -15,7 +15,7 @@ mod tests {
     use tempfile::NamedTempFile;
 
     use super::super::file_format::{FileFormatReader, FileFormatWriter};
-    use super::super::{IoReadError, WriterSettings};
+    use super::super::{IoReadError, IoReadErrorKind, WriterSettings};
     use super::*;
     use crate::utilities::is_blank;
     use crate::{Collection, GameBoard, Puzzle, SavedGame, SokobanPlus, Tessellation};
@@ -257,6 +257,41 @@ mod tests {
         assert!(collection.puzzles[1].board.tessellation() == Tessellation::Hexoban);
 
         Ok(())
+    }
+
+    #[test]
+    fn errors_have_line_numbers() {
+        let puzzle = "A title\n\n#####\n#@$.#\n#####\n\n";
+
+        for (rest, expected) in [
+            ("save\nRnE\n", IoReadErrorKind::SavedGameSyntaxError { ln: 8 }),
+            (
+                "Game: Foo\n",
+                IoReadErrorKind::UnknownTessellationName {
+                    ln:   7,
+                    name: "Foo".to_string(),
+                },
+            ),
+            (
+                "boxorder: x\ngoalorder: 1\n",
+                IoReadErrorKind::SokobanPlusSyntaxError { ln: 7 },
+            ),
+            (
+                "boxorder: 1\ngoalorder: x\n",
+                IoReadErrorKind::SokobanPlusSyntaxError { ln: 8 },
+            ),
+            (
+                "B title\n\n99999999999#\n#@#\n",
+                IoReadErrorKind::BoardSyntaxError { ln: 9 },
+            ),
+        ] {
+            let data = format!("{puzzle}{rest}");
+            let error = SokReader::new(None, false)
+                .read(&mut data.as_bytes())
+                .unwrap_err();
+
+            assert_eq!(error.kind(), &expected, "{data}");
+        }
     }
 
     #[test]

@@ -26,7 +26,7 @@ pub struct SokReader {
     notes_parser:        SokNotesTags,
     legacy_sokoban_plus: bool,
 
-    /// `idx` of lines that [`find_text_lines()`](Self::find_text_lines()) found.
+    /// `number` of lines that [`find_text_lines()`](Self::find_text_lines()) found.
     text_lines: HashSet<usize>,
 }
 
@@ -66,8 +66,8 @@ impl SokReader {
     {
         let mut lines: Vec<NumberedLine> = Vec::new();
 
-        for (idx, line) in src.lines().enumerate() {
-            lines.push(NumberedLine { ln: line?, idx });
+        for (number, line) in (1..).zip(src.lines()) {
+            lines.push(NumberedLine { ln: line?, number });
         }
         self.text_lines = Self::find_text_lines(&lines);
         self.split_input(&mut lines);
@@ -118,7 +118,7 @@ impl SokReader {
             };
 
             if run.iter().all(|l| is_floor_line(&l.ln)) || is_title() {
-                text_lines.extend(run.iter().map(|l| l.idx));
+                text_lines.extend(run.iter().map(|l| l.number));
             }
         }
 
@@ -126,11 +126,11 @@ impl SokReader {
     }
 
     fn is_board(text_lines: &HashSet<usize>, line: &NumberedLine) -> bool {
-        is_board_line(&line.ln) && !text_lines.contains(&line.idx)
+        is_board_line(&line.ln) && !text_lines.contains(&line.number)
     }
 
     fn is_moves(text_lines: &HashSet<usize>, line: &NumberedLine) -> bool {
-        is_saved_game_line(&line.ln) && !text_lines.contains(&line.idx)
+        is_saved_game_line(&line.ln) && !text_lines.contains(&line.number)
     }
 
     fn parse_notes(&mut self) -> Result<bool, IoReadError> {
@@ -191,7 +191,7 @@ impl SokReader {
 
     fn split_into_puzzles(&mut self, input_lines: &mut Vec<NumberedLine>) {
         while !input_lines.is_empty() {
-            let mut puzzle = PuzzleData::new(input_lines[0].idx);
+            let mut puzzle = PuzzleData::new(input_lines[0].number);
 
             // first take the board lines if there are some
             let first_note_line_idx = input_lines
@@ -248,7 +248,7 @@ impl SokReader {
             }
 
             while !input_lines.is_empty() {
-                let mut saved_game = SavedGameData::new(input_lines[0].idx);
+                let mut saved_game = SavedGameData::new(input_lines[0].number);
 
                 let first_note_line_idx = input_lines
                     .iter()
@@ -363,16 +363,16 @@ impl SokReader {
     fn drain_into(from: &mut Vec<NumberedLine>, at: usize, into: &mut Vec<NumberedLine>) {
         for num_ln in &mut from[..at] {
             into.push(NumberedLine {
-                idx: num_ln.idx,
-                ln:  mem::take(&mut num_ln.ln),
+                number: num_ln.number,
+                ln:     mem::take(&mut num_ln.ln),
             });
         }
 
         let mut remainder: Vec<NumberedLine> = Vec::with_capacity(from[at..].len());
         for num_ln in &mut from[at..] {
             remainder.push(NumberedLine {
-                idx: num_ln.idx,
-                ln:  mem::take(&mut num_ln.ln),
+                number: num_ln.number,
+                ln:     mem::take(&mut num_ln.ln),
             });
         }
         mem::swap(from, &mut remainder);
@@ -386,8 +386,8 @@ impl SokReader {
             .dedup_by(|l, r| is_blank(&l.ln) && is_blank(&r.ln))
         {
             cleaned.push(NumberedLine {
-                idx: num_ln.idx,
-                ln:  mem::take(&mut num_ln.ln),
+                number: num_ln.number,
+                ln:     mem::take(&mut num_ln.ln),
             });
         }
 
@@ -445,13 +445,13 @@ impl SokNotesTags {
             } else if let Some(s) = self.get_tag_data(DATE_OF_LAST_CHANGE, &line.ln) {
                 dest.updated_at = s;
             } else if let Some(s) = self.get_tag_data(VARIANT, &line.ln) {
-                let tessellation = Self::parse_tessellation_str(line.idx, s.as_str())?;
+                let tessellation = Self::parse_tessellation_str(line.number, s.as_str())?;
                 dest.was_tessellation_in_header = true;
                 dest.header_tessellation_hint = Some(tessellation);
             } else if !Self::is_raw_file_notes_line(&line.ln) && !is_blank(&line.ln) {
                 remaining_lines.push(NumberedLine {
-                    idx: line.idx,
-                    ln:  mem::take(&mut line.ln),
+                    number: line.number,
+                    ln:     mem::take(&mut line.ln),
                 });
             }
         }
@@ -473,17 +473,17 @@ impl SokNotesTags {
                 dest.author = s;
             } else if let Some(s) = self.get_tag_data(BOXORDER, &line.ln) {
                 dest.boxorder = s;
-                dest.sokplus_ln_idx = line.idx;
+                dest.boxorder_ln_number = line.number;
             } else if let Some(s) = self.get_tag_data(GOALORDER, &line.ln) {
                 dest.goalorder = s;
-                dest.sokplus_ln_idx = line.idx;
+                dest.goalorder_ln_number = line.number;
             } else if let Some(s) = self.get_tag_data(VARIANT, &line.ln) {
-                let t = Self::parse_tessellation_str(line.idx, s.as_str())?;
+                let t = Self::parse_tessellation_str(line.number, s.as_str())?;
                 tessellation = Some(t);
             } else {
                 remaining_lines.push(NumberedLine {
-                    idx: line.idx,
-                    ln:  mem::take(&mut line.ln),
+                    number: line.number,
+                    ln:     mem::take(&mut line.ln),
                 });
             }
         }
@@ -512,8 +512,8 @@ impl SokNotesTags {
                 dest.solver = s;
             } else {
                 remaining_lines.push(NumberedLine {
-                    idx: line.idx,
-                    ln:  mem::take(&mut line.ln),
+                    number: line.number,
+                    ln:     mem::take(&mut line.ln),
                 });
             }
         }
@@ -525,13 +525,13 @@ impl SokNotesTags {
     // `SokWriter::variant_name()`, matches on the variant itself and so has to gain an arm - this
     // matches on text and keeps compiling, which means the crate would write a tessellation name it
     // then refuses to read back. Nothing fails until a round trip.
-    fn parse_tessellation_str(ln_pos: usize, value: &str) -> Result<Tessellation, IoReadError> {
+    fn parse_tessellation_str(ln_number: usize, value: &str) -> Result<Tessellation, IoReadError> {
         match value.trim().to_lowercase().as_str() {
             "hexoban" => Ok(Tessellation::Hexoban),
             "octoban" => Ok(Tessellation::Octoban),
             "trioban" => Ok(Tessellation::Trioban),
             "sokoban" | "" => Ok(Tessellation::Sokoban),
-            _ => Err(IoReadError::new_unknown_tessellation_error(ln_pos, value)),
+            _ => Err(IoReadError::new_unknown_tessellation_error(ln_number, value)),
         }
     }
 }

@@ -62,7 +62,13 @@ impl SokobanPlusSyntaxError {
         }))
     }
 
+    /// Tells what went wrong.
     pub fn kind(&self) -> SokobanPlusSyntaxErrorKind { self.0.kind }
+
+    /// `true` if the error is in `goalorder`, `false` if it is in `boxorder`.
+    pub(crate) fn is_in_goalorder(&self) -> bool {
+        self.0.input_kind == SokobanPlusInputKind::Goalorder
+    }
 }
 
 impl Display for SokobanPlusSyntaxError {

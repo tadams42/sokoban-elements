@@ -5,6 +5,10 @@ use crate::utilities::is_blank;
 use crate::{BoardSyntaxError, SavedGameSyntaxError, SokobanPlusSyntaxError, Tessellation};
 
 /// Variants of [`IoReadError`].
+///
+/// `ln` is a line number in the file, starting from 1. For a board or a saved game it is the line
+/// where that board or saved game starts, and `Error::source` may know the position inside of it.
+/// In `.slc` files it is the line of the `<Level>` tag.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum IoReadErrorKind {
     BoardSyntaxError { ln: usize },

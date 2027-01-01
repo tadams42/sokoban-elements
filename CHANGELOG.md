@@ -25,6 +25,7 @@ Notable changes to `sokoban-elements`.
 
 ### Fixed
 
+- `ln` in all variants of `IoReadErrorKind`, and in error messages, is a line number that starts from 1. Before, it was one too low for `.sok` and the other text formats, and a byte offset or `0` for some `.slc` errors. An error in `boxorder` no longer has the line of `goalorder`.
 - `IoReadError`, `IoWriteError`, `BoardSyntaxError` and `SavedGameSyntaxError` are `Send` and `Sync`. They can be sent to another thread and converted to `Box<dyn Error + Send + Sync>` or `anyhow::Error` with `?`.
 - `InvalidHexobanLayout` errors have the position of the first character that breaks the layout. Before, it was usually one column too far, or `(0, 0)` when that character was the last one in its row.
 - `SokobanPlusSyntaxErrorKind::TooManyPlusIDs` errors have `PieceIdError` as their source, and their message gives the correct maximum, `BoxID::MAX + 1` or `GoalID::MAX + 1`. Before, it was one too low.

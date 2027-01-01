@@ -19,23 +19,24 @@ pub const TAG_DELIMITERS: &str = "=:";
 
 #[derive(Debug, Clone)]
 pub struct NumberedLine {
-    pub idx: usize,
-    pub ln:  String,
+    /// Line number in the source, starting from 1.
+    pub number: usize,
+    pub ln:     String,
 }
 
 #[derive(Debug, Clone)]
 pub struct SavedGameData {
-    pub ln_idx: usize,
-    pub moves:  String,
-    pub title:  String,
-    pub solver: String,
-    pub notes:  Vec<NumberedLine>,
+    pub ln_number: usize,
+    pub moves:     String,
+    pub title:     String,
+    pub solver:    String,
+    pub notes:     Vec<NumberedLine>,
 }
 
 impl SavedGameData {
-    pub fn new(ln_idx: usize) -> Self {
+    pub fn new(ln_number: usize) -> Self {
         Self {
-            ln_idx,
+            ln_number,
             moves: String::new(),
             title: String::new(),
             solver: String::new(),
@@ -54,30 +55,32 @@ impl SavedGameData {
 
                 Ok(saved_game)
             }
-            Err(e) => Err(IoReadError::new_saved_game_syntax_error(self.ln_idx, e)),
+            Err(e) => Err(IoReadError::new_saved_game_syntax_error(self.ln_number, e)),
         }
     }
 }
 
 #[derive(Debug, Clone)]
 pub struct PuzzleData {
-    pub board_ln_idx:   usize,
-    pub sokplus_ln_idx: usize,
-    pub board:          String,
-    pub tessellation:   Tessellation,
-    pub title:          String,
-    pub author:         String,
-    pub boxorder:       String,
-    pub goalorder:      String,
-    pub notes:          Vec<NumberedLine>,
-    pub saved_games:    Vec<SavedGameData>,
+    pub board_ln_number:     usize,
+    pub boxorder_ln_number:  usize,
+    pub goalorder_ln_number: usize,
+    pub board:               String,
+    pub tessellation:        Tessellation,
+    pub title:               String,
+    pub author:              String,
+    pub boxorder:            String,
+    pub goalorder:           String,
+    pub notes:               Vec<NumberedLine>,
+    pub saved_games:         Vec<SavedGameData>,
 }
 
 impl PuzzleData {
-    pub fn new(board_ln_idx: usize) -> Self {
+    pub fn new(board_ln_number: usize) -> Self {
         Self {
-            board_ln_idx,
-            sokplus_ln_idx: 0,
+            board_ln_number,
+            boxorder_ln_number: 0,
+            goalorder_ln_number: 0,
             board: String::new(),
             tessellation: Tessellation::Sokoban,
             title: String::new(),
@@ -108,21 +111,25 @@ impl PuzzleData {
                 puzzle.notes = self.notes.iter().map(|num_ln| &num_ln.ln).join("\n");
 
                 let result = if legacy_sokoban_plus {
-                    SokobanPlus::parsed_legacy(&self.boxorder, &self.goalorder).map_err(|e| {
-                        IoReadError::new_sokoban_plus_syntax_error(self.sokplus_ln_idx, e)
-                    })?
+                    SokobanPlus::parsed_legacy(&self.boxorder, &self.goalorder)
                 } else {
-                    SokobanPlus::parsed(&self.boxorder, &self.goalorder).map_err(|e| {
-                        IoReadError::new_sokoban_plus_syntax_error(self.sokplus_ln_idx, e)
-                    })?
-                };
+                    SokobanPlus::parsed(&self.boxorder, &self.goalorder)
+                }
+                .map_err(|e| {
+                    let ln = if e.is_in_goalorder() {
+                        self.goalorder_ln_number
+                    } else {
+                        self.boxorder_ln_number
+                    };
+                    IoReadError::new_sokoban_plus_syntax_error(ln, e)
+                })?;
                 if !result.is_empty() {
                     puzzle.sokoban_plus = Some(result);
                 }
 
                 Ok(puzzle)
             }
-            Err(e) => Err(IoReadError::new_puzzle_syntax_error(self.board_ln_idx, e)),
+            Err(e) => Err(IoReadError::new_puzzle_syntax_error(self.board_ln_number, e)),
         }
     }
 }

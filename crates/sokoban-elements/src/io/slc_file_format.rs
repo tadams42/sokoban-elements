@@ -1,7 +1,7 @@
 use std::io::{BufRead, Write};
 
 use itertools::Itertools;
-use roxmltree::Document;
+use roxmltree::{Document, TextPos};
 use simple_xml_builder::XMLElement;
 
 use super::file_format::{FileFormatReader, FileFormatWriter};
@@ -43,22 +43,22 @@ impl SlcReader {
     pub fn new() -> Self { SlcReader {} }
 
     fn parse(data: &str) -> Result<Collection, IoReadError> {
-        #[expect(clippy::as_conversions)]
         let document = match Document::parse(data) {
             Ok(doc) => doc,
             Err(e) => {
                 return Err(IoReadError::new_xml_syntax_error(
-                    e.pos().row as usize,
+                    Self::line_number(e.pos()),
                     Some(Box::new(e)),
                     String::new(),
                 ));
             }
         };
 
-        let root_name = document.root_element().tag_name().name();
+        let root = document.root_element();
+        let root_name = root.tag_name().name();
         if root_name != TAG_ROOT {
             return Err(IoReadError::new_xml_syntax_error(
-                0,
+                Self::line_number(document.text_pos_at(root.range().start)),
                 None,
                 format!("invalid XML root element, expected \"{TAG_ROOT}\", got \"{root_name}\"!"),
             ));
@@ -100,7 +100,8 @@ impl SlcReader {
 
                         let board =
                             GameBoard::parsed(&board, Tessellation::Sokoban).map_err(|e| {
-                                IoReadError::new_puzzle_syntax_error(level_node.range().start, e)
+                                let start = document.text_pos_at(level_node.range().start);
+                                IoReadError::new_puzzle_syntax_error(Self::line_number(start), e)
                             })?;
 
                         let puzzle = Puzzle {
@@ -127,6 +128,9 @@ impl SlcReader {
 
         Ok(collection)
     }
+
+    #[expect(clippy::as_conversions)]
+    fn line_number(position: TextPos) -> usize { position.row as usize }
 }
 
 pub struct SlcWriter {}
@@ -241,6 +245,7 @@ mod tests {
     use tempfile::NamedTempFile;
 
     use super::*;
+    use crate::IoReadErrorKind;
 
     macro_rules! tests_data_dir {
         () => {
@@ -283,6 +288,30 @@ mod tests {
         assert_eq!(collection.puzzles[2].board.printed(true), board);
 
         Ok(())
+    }
+
+    #[test]
+    fn errors_have_line_numbers() {
+        let bad_board = indoc! {r#"
+            <SokobanLevels>
+              <LevelCollection>
+                <Level Id="good"><L>#@$.#</L></Level>
+                <Level Id="bad">
+                  <L>#####</L>
+                  <L>#@!.#</L>
+                </Level>
+              </LevelCollection>
+            </SokobanLevels>"#};
+        let bad_xml = "<SokobanLevels>\n<Title>\n</Url>\n</SokobanLevels>";
+        let bad_root = "<?xml version=\"1.0\"?>\n\n<Levels/>";
+
+        for (data, expected) in [
+            (bad_board, IoReadErrorKind::BoardSyntaxError { ln: 4 }),
+            (bad_xml, IoReadErrorKind::XMLSyntaxError { ln: 3 }),
+            (bad_root, IoReadErrorKind::XMLSyntaxError { ln: 3 }),
+        ] {
+            assert_eq!(SlcReader::parse(data).unwrap_err().kind(), &expected, "{data}");
+        }
     }
 
     #[test]
