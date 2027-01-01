@@ -262,7 +262,7 @@ show up only with `--all-targets`, and `clippy` skips files it has already check
 Tests are in `#[cfg(test)] mod tests` at the bottom of the file they test. There is no `tests/`
 directory.
 
-- `use super::*;` and plain `#[test]` with `assert!`, `assert_eq!` or `assert!(matches!(..))`. No
+- `use super::*;` and plain `#[test]` with `assert!`, `assert_eq!` or `assert_matches!`. No
   `rstest`, no `pretty_assertions`.
 - Tests that can fail early return `Result<(), XxxError>` and use `?`.
 - Names read like sentences, ie. `it_*` and `when_*`.

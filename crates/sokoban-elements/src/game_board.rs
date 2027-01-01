@@ -1090,6 +1090,7 @@ mod serde_impl {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
     use std::error::Error;
 
     use indoc::indoc;
@@ -1344,10 +1345,10 @@ mod tests {
             let err = GameBoard::parsed_from_tiles(&[TileKind::Wall], 0, 5, Tessellation::Sokoban)
                 .err()
                 .unwrap();
-            assert!(matches!(
+            assert_matches!(
                 err.kind(),
                 BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize { .. }
-            ));
+            );
 
             // Declared size too large to be represented is reported the same way, not panicked on.
             let err = GameBoard::parsed_from_tiles(
@@ -1358,10 +1359,10 @@ mod tests {
             )
             .err()
             .unwrap();
-            assert!(matches!(
+            assert_matches!(
                 err.kind(),
                 BoardSyntaxErrorKind::InputSizeNotMatchedByDeclaredSize { .. }
-            ));
+            );
         }
     }
 
@@ -1397,7 +1398,7 @@ mod tests {
 
             // row major means positions are non decreasing in linear board position
             let positions: Vec<usize> = boxes.iter().map(|b| b.y * board.width() + b.x).collect();
-            assert!(positions.windows(2).all(|w| w[0] < w[1]));
+            assert!(positions.array_windows().all(|[l, r]| l < r));
 
             for (idx, goal) in board.goals(None)?.iter().enumerate() {
                 assert_eq!(goal.id, GoalID::try_from(idx)?);
@@ -1489,14 +1490,14 @@ mod tests {
             let error = GameBoard::parsed(&boxes, Tessellation::Sokoban)?
                 .boxes(None)
                 .unwrap_err();
-            assert!(matches!(error.kind(), BoardSyntaxErrorKind::TooManyBoxes));
+            assert_matches!(error.kind(), BoardSyntaxErrorKind::TooManyBoxes);
             assert!(error.to_string().contains("BoxID::MAX + 1"));
 
             let goals = ".".repeat(usize::from(GoalID::MAX) + 2);
             let error = GameBoard::parsed(&goals, Tessellation::Sokoban)?
                 .goals(None)
                 .unwrap_err();
-            assert!(matches!(error.kind(), BoardSyntaxErrorKind::TooManyGoals));
+            assert_matches!(error.kind(), BoardSyntaxErrorKind::TooManyGoals);
             assert!(error.to_string().contains("GoalID::MAX + 1"));
 
             Ok(())
@@ -1515,7 +1516,7 @@ mod tests {
             let result = one_too_many.pushers();
             assert!(result.is_err(), "one pusher over PusherID::MAX must be an error");
             if let Err(err) = result {
-                assert!(matches!(err.kind(), BoardSyntaxErrorKind::TooManyPushers));
+                assert_matches!(err.kind(), BoardSyntaxErrorKind::TooManyPushers);
                 assert!(err.source().is_some(), "cause of TooManyPushers must be preserved");
                 assert!(
                     err.to_string().contains("PusherID::MAX + 1"),

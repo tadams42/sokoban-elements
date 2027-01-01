@@ -133,15 +133,8 @@ impl Display for IoReadError {
 
             IoReadErrorKind::XMLSyntaxError { ln } => {
                 let msg = match &self.0.msg {
-                    Some(v) => {
-                        if is_blank(v) {
-                            String::new()
-                        } else {
-                            format!(": {v}")
-                        }
-                    }
-
-                    None => String::new(),
+                    Some(v) if !is_blank(v) => format!(": {v}"),
+                    _ => String::new(),
                 };
                 write!(f, "XML syntax error at line {ln} while reading Sokoban data{msg}")
             }

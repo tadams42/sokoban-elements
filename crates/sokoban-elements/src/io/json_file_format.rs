@@ -51,6 +51,7 @@ impl FileFormatWriter for JsonWriter {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
     use std::error::Error;
     use std::fs::File;
     use std::io::{BufReader, Cursor};
@@ -153,11 +154,7 @@ mod tests {
             .read(&mut Cursor::new(data.as_bytes()))
             .expect_err("malformed JSON must be rejected");
 
-        assert!(
-            matches!(err.kind(), IoReadErrorKind::JsonSyntaxError { ln } if *ln == 3),
-            "{:?}",
-            err.kind()
-        );
+        assert_matches!(err.kind(), IoReadErrorKind::JsonSyntaxError { ln: 3 });
     }
 
     /// `GameBoard`'s `Deserialize` routes a board syntax error through `serde::de::Error::custom`,
@@ -171,7 +168,7 @@ mod tests {
             .read(&mut Cursor::new(data.as_bytes()))
             .expect_err("an unparsable board must be rejected");
 
-        assert!(matches!(err.kind(), IoReadErrorKind::JsonSyntaxError { .. }));
+        assert_matches!(err.kind(), IoReadErrorKind::JsonSyntaxError { .. });
 
         let source = err
             .source()

@@ -94,6 +94,8 @@ impl Goal {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
@@ -119,17 +121,23 @@ mod tests {
     fn when_idx_is_larger_than_max_id_it_errors() {
         let idx = usize::from(u16::MAX);
 
-        assert!(
+        assert_matches!(
             Pusher::new(idx, 0, 0)
-                .is_err_and(|e| { matches!(e.kind(), BoardSyntaxErrorKind::TooManyPushers) })
+                .as_ref()
+                .map_err(BoardSyntaxError::kind),
+            Err(BoardSyntaxErrorKind::TooManyPushers)
         );
-        assert!(
+        assert_matches!(
             Boxbox::new(idx, 0, 0, None)
-                .is_err_and(|e| { matches!(e.kind(), BoardSyntaxErrorKind::TooManyBoxes) })
+                .as_ref()
+                .map_err(BoardSyntaxError::kind),
+            Err(BoardSyntaxErrorKind::TooManyBoxes)
         );
-        assert!(
+        assert_matches!(
             Goal::new(idx, 0, 0, None)
-                .is_err_and(|e| { matches!(e.kind(), BoardSyntaxErrorKind::TooManyGoals) })
+                .as_ref()
+                .map_err(BoardSyntaxError::kind),
+            Err(BoardSyntaxErrorKind::TooManyGoals)
         );
     }
 }

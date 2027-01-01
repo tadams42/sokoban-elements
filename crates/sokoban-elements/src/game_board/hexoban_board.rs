@@ -168,6 +168,7 @@ impl BoardPrinter for HexobanBoardParser {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
     use std::collections::HashSet;
 
     use indoc::indoc;
@@ -268,18 +269,12 @@ mod tests {
             let res = GameBoard::parsed(illegal_scheme1, Tessellation::Hexoban);
             assert!(res.is_err());
             let err = res.err().unwrap();
-            assert!(matches!(
-                err.kind(),
-                BoardSyntaxErrorKind::InvalidHexobanLayout { .. }
-            ));
+            assert_matches!(err.kind(), BoardSyntaxErrorKind::InvalidHexobanLayout { .. });
 
             let res = GameBoard::parsed(illegal_scheme2, Tessellation::Hexoban);
             assert!(res.is_err());
             let err = res.err().unwrap();
-            assert!(matches!(
-                err.kind(),
-                BoardSyntaxErrorKind::InvalidHexobanLayout { .. }
-            ));
+            assert_matches!(err.kind(), BoardSyntaxErrorKind::InvalidHexobanLayout { .. });
         }
 
         #[test]
