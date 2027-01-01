@@ -18,6 +18,7 @@ Notable changes to `sokoban-elements`.
 
 ### Changed
 
+- The minimum supported Rust version is 1.96. Before, it was 1.88.
 - `FileFormat::read()` needs only `BufRead`, and no longer `Seek`. It can read from `std::io::stdin().lock()` or from `&[u8]`.
 - Messages of `TooManyBoxes`, `TooManyGoals` and `TooManyPushers` errors name the limit, like `BoxID::MAX + 1`, instead of printing it as a number.
 
