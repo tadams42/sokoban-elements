@@ -74,11 +74,15 @@ Most behavior depends on the tessellation of the board. To keep the API simple, 
 and no generics** are used for this. The parent type does `match self.tessellation` and calls into a
 submodule for that tessellation. `Tessellation` and `SavedGame` do exactly that.
 
-Tessellations share some behavior of `GameBoard`, so its `match` calls types that implement the
-internal traits `BoardParser`, `BoardPrinter` and `BoardResizer` from `src/game_board/parser.rs`.
-`Hexoban` overrides a lot and the others use the defaults.
+Board text is shared between tessellations, so `parsed()` and `printed()` of `GameBoard` call types
+that implement the internal traits `BoardParser` and `BoardPrinter` from `src/game_board/parser.rs`.
+`Hexoban` overrides both and the others use the defaults.
 
 **Don't try to unify these two systems.** Follow the local pattern.
+
+Editing a board has no dispatch of its own. `resizing.rs` and `transform.rs` take `Tessellation` as
+an argument, and ask it which moves are allowed: `shifted_raw()` for resizing,
+`is_rigid_translation()` and `transformed_raw()` for mirroring and rotation.
 
 - **Never add a `_` arm to a `match` on `Tessellation`.** Without one, a new variant is a compile
   error at every `match`. That is also why the enum has no `#[non_exhaustive]`.
@@ -94,14 +98,16 @@ internal traits `BoardParser`, `BoardPrinter` and `BoardResizer` from `src/game_
 1. All rows have the same width.
 2. A board without columns or without rows is empty.
 
-`GameBoard` enforces this, not the helpers in its submodules. Helpers may leave rows of zero length
-behind, and the private `GameBoard::normalize_dimensions()` cleans up after them. **A new
-`&mut self` method must call it.** Nothing reports it if you forget. `parsed()` goes through the
-same cleanup, while `new()` and `parsed_from_tiles()` build a valid board directly.
+The private type `TileGrid` from `src/game_board/tile_grid.rs` enforces this, so methods that edit
+a board don't have to. **Keep its fields private, and don't add a method that changes the number of
+tiles in place.** An edit that changes the size makes a new grid.
 
-The public `GameBoard::normalize()` is a different, _destructive_ operation. It rewrites board
-content: turns every non-playable tile into floor, reconstructs walls and crops. Two things are easy
-to break:
+**An edit that moves tiles must go through `Reindexing`** from `src/game_board/reindexing.rs`. It
+finds an offset that keeps tile shapes and neighbors. Copying tiles to other positions directly
+compiles, and breaks every tessellation except Sokoban.
+
+`GameBoard::normalize()` is a _destructive_ operation. It rewrites board content: turns every
+non-playable tile into floor, reconstructs walls and crops. Two things are easy to break:
 
 - It keeps `playable_area ∪ significant_walls`, and crops to the same set. Cropping only to
   `bounds(significant_walls)` would delete a playable tile on the board edge, because there is no
@@ -269,14 +275,16 @@ directory.
 function is:
 
 - **`game_board.rs`**: what `GameBoard` itself promises. Each dispatching method reaches the right
-  implementation, every `&mut self` method calls `normalize_dimensions()`, rules for empty boards,
-  checks over `Tessellation::ALL`, and methods that do _not_ dispatch (`grow()`, `normalize()`,
-  `enclose()`, serde).
-- **`game_board/parser.rs`**: default bodies of `BoardParser`, `BoardPrinter` and `BoardResizer`,
-  which Sokoban, Trioban and Octoban share. That includes parity padding for Trioban and Octoban,
-  which is one rule for both.
-- **`game_board/<tessellation>_board.rs`**: geometry of that tessellation, which means overrides in
-  Hexoban and expected results of transforms.
+  implementation, rules for empty boards, checks over `Tessellation::ALL`, and methods implemented
+  there (`grow()`, `normalize()`, `enclose()`, serde).
+- **`game_board/tile_grid.rs`**: the two rules about board shape.
+- **`game_board/parser.rs`**: default bodies of `BoardParser` and `BoardPrinter`, which Sokoban,
+  Trioban and Octoban share.
+- **`game_board/resizing.rs`**: adding and removing lines, and trimming. That includes parity
+  padding for Trioban and Octoban, which is one rule for both.
+- **`game_board/transform.rs`**: mirroring and rotation, and the rule that picks an offset.
+- **`game_board/<tessellation>_board.rs`**: text of Hexoban boards, and expected results of edits
+  for that tessellation.
 - **`src/tessellation/<tessellation>.rs`**: the coordinate maps, in `mod test_transforms`.
 - **`manyban-engine`**: anything about _playing_ a board, even if the test looks like a board test.
 
@@ -285,7 +293,7 @@ Three traps:
 - **A test that uses only Sokoban is usually not about Sokoban.** Most use it as the simplest board
   for something `GameBoard` promises. Move a test down only when it is _about_ the tessellation.
 - **`trioban_board.rs` and `octoban_board.rs` are almost empty on purpose.** A test placed there
-  would really test `game_board/parser.rs` or `src/tessellation/`.
+  would really test `game_board/parser.rs`, `game_board/resizing.rs` or `src/tessellation/`.
 - **A parsing test that checks something about playing is still a parsing test.**
 
 Test modules are **self-contained**. Each has its own copy of fixtures and helpers, and shares

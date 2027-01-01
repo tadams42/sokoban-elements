@@ -2,8 +2,8 @@
 
 Internal reference for crate developers.
 
-Read this before touching `src/game_board/transform.rs`, `src/game_board/parser.rs`'s resizing
-hooks, or the `transformed_raw` / `is_rigid_translation` functions in `src/tessellation/`. It
+Read this before touching `reindexing.rs`, `resizing.rs` or `transform.rs` in `src/game_board/`, or
+the `transformed_raw`, `is_rigid_translation` and `shifted_raw` functions in `src/tessellation/`. It
 explains the geometry those rest on, why the obvious implementations are wrong, and which parts are
 deliberate choices rather than derived facts.
 
@@ -27,9 +27,9 @@ deliberate choices rather than derived facts.
 ## 0. At a glance
 
 `GameBoard` has rigid `mirror(MirrorAxis)` and tessellation-step `rotate(Rotation)` operations
-backed by one coordinate-transform engine. Resizing is ultimately exact and batched rather than
-rounded to a period: Trioban and Octoban preserve geometry during odd Top or Left shifts by adding
-one perpendicular padding line, while Hexoban Top shifts use a specialized internal odd-r reindex.
+that move tiles through the same function as resizing, `Reindexing::new()`. Resizing is exact and
+batched rather than rounded to a period: Trioban and Octoban preserve geometry during odd Top or Left
+shifts by adding one perpendicular padding line, while Hexoban shifts alternate rows by one column.
 `trim()` and `normalize()` crop all four edges in one operation so that compensation is chosen once
 from the original rectangle. `enclose()` goes the other way, growing the edges the play area reaches
 and then walling them, and it is the only operation that makes a board *closed*. Public docs warn
@@ -48,8 +48,8 @@ For Hexoban, only `Top` operations need special handling: an odd batch reindexes
 and adds at most one column. Left is an ordinary integer translation; `Bottom` and `Right` do not
 move retained cells. Sokoban never needs perpendicular compensation.
 
-All public editing methods restore the width-normalization invariant. Once an operation empties a
-board, later edge additions cannot grow it back; `GameBoard::grow` can, because it is not a
+All rows of a board always have the same width, because `TileGrid` can't hold anything else. Once an
+operation empties a board, later edge additions cannot grow it back; `GameBoard::grow` can, because it is not a
 per-edge operation.
 
 ---
@@ -165,6 +165,11 @@ Justification for the two "even" rows, in real coordinates:
   shift, which is not expressible as an integer column shift. See §7 — this one has a way out that
   the other two do not.
 
+`is_rigid_translation()` is only about integer translations. `Tessellation::shifted_raw(x, y, dx, dy)`
+returns the new position of a tile for every shift that is possible, including the Hexoban one from
+§7, or `None` when there is none. Resizing uses `shifted_raw()`, transforms use
+`is_rigid_translation()`.
+
 `Tessellation::translation_period()` reports the smallest axis-aligned integer translation
 preserving each tiling:
 
@@ -184,7 +189,7 @@ applies exact counts and compensates differently (§6). The four values are pinn
 
 ## 4. The transform maps
 
-All **unanchored** — they may return negative coordinates. Re-anchoring is the engine's job (§5).
+All **unanchored** — they may return negative coordinates. Moving them back on board is the job of `Reindexing` (§5).
 Implemented as `transformed_raw()` per tessellation.
 
 |         | mirror vertical (left↔right) | mirror horizontal (top↔bottom) | rotate clockwise                                                                |
@@ -258,37 +263,43 @@ Hand-check of the conjugation on Sokoban: `M(x,y) = (-x,y)`, `CW(x,y) = (-y,x)`,
 
 `src/game_board/transform.rs`. Public surface is `MirrorAxis {Horizontal, Vertical}` and
 `Rotation {Clockwise, CounterClockwise}`, driving `GameBoard::mirror()` and `GameBoard::rotate()`.
-Internally everything funnels through `BoardTransform` and one function:
+Internally both turn into a `BoardTransform` and go through one function:
 
 ```rust
-pub(super) fn transformed(body: &ParsedBoard, tessellation: Tessellation, transform: BoardTransform)
-    -> ParsedBoard
+Reindexing::new(source, exact, map, shift)
 ```
 
-1. Assert width-normalization. Empty board in → empty board out and in this case `mirror` and
-   `rotate` are no-ops.
-2. Map every cell through `transformed_raw`, tracking `min_x`, `min_y`, `max_x`, `max_y`.
-3. **Anchor rule** (`best_anchor`). Start from the tight anchor `(-min_x, -min_y)`. Consider the
-   four candidates obtained by adding `(0,0)`, `(1,0)`, `(0,1)`, `(1,1)`. Discard those where
-   `is_rigid_translation(dx, dy)` fails — at least one always survives, since every predicate in §3
-   has period at most two on each axis. Among the survivors take the one minimising
-   `new_width * new_height`. The comparison is strict `<` over the candidate order, so **an exact
-   area tie adds a column, not a row.**
-4. Allocate a `Floor`-filled grid of the resulting size and copy each tile to its image.
+It is in `src/game_board/reindexing.rs`, and resizing (§6) uses it too. `source` is the rectangle of
+tiles to keep, `map` is the geometric part, `shift` says which offsets are rigid, and `exact` fixes
+the offset on an axis when the caller has asked for it. A transform keeps the whole board, maps with
+`transformed_raw()` and fixes nothing.
+
+1. Map every position in `source`, and find the smallest `x` and `y`. Without any positions the
+   result is the empty board, so `mirror` and `rotate` do nothing to an empty board.
+2. **Offset rule.** The tight offset `(-min_x, -min_y)` moves tiles next to the top and left edge. If
+   it is rigid, use it. Otherwise add one column or one row of floor there, whichever gives the
+   smaller board. The comparison is strict `<` and the column is tried first, so **an exact area tie
+   adds a column, not a row.** Adding both is never needed: Trioban and Octoban are then rigid
+   without either, and Hexoban with only the row.
+3. Make a floor grid of the resulting size and copy each tile to its new position.
 
 Two consequences worth remembering:
 
 - **Not every destination cell has a preimage.** Hexoban's vertical mirror carries even and odd
   rows onto interleaved column ranges, so the result legitimately has floor cells with no source.
   That is not a bug.
-- **`GameBoard::mirror()` and `rotate()` do not use the `match self.tessellation` dispatch** that
-  the other editing methods use — the tessellation is a parameter to the engine instead. Deliberate:
-  it keeps eight arms off the miswire surface.
+- **No edit uses `match self.tessellation`** in `GameBoard`. The tessellation is a parameter of the
+  functions in `transform.rs` and `resizing.rs`, and they pass it on to `Tessellation`. That leaves
+  fewer `match` arms that could be wired to the wrong tessellation.
 
-Why the anchor rule is the interesting part: it is the **only free choice in the whole design**.
-The maps are forced by geometry; the anchor is a convention. Minimum area with a documented
-tie-break makes it deterministic, and `(1,0)` costing a column of `H` cells versus `(0,1)` costing
-a row of `W` cells is why a fixed lexicographic order would have been wrong about half the time.
+The offset rule is the **only free choice in the whole design**. The maps are forced by geometry, the
+offset is a convention. `(1,0)` costs a column of `H` cells and `(0,1)` a row of `W` cells, so always
+preferring one of them would give the larger board about half the time.
+
+Area decides only between a column and a row, and never against the tight offset. For integer
+translations that makes no difference, because the tight board is also the smallest. It matters for
+the Hexoban half-column shift (§7), which is tight and can still give a larger area than an added
+row. Picking by area alone would then leave a blank row on top of a trimmed board.
 
 Transforms keep their complete bounding box and never inspect content. Repeated rotation therefore
 grows the board — six 60° steps return the original content but not the original size. Tightening
@@ -303,7 +314,7 @@ saturating with a comment is the clean way through.
 
 ## 6. Resizing, trimming and cropping
 
-`src/game_board/parser.rs`. This is where the implementation diverged most from the original design
+`src/game_board/resizing.rs`. This is where the implementation diverged most from the original design
 (§9), so it is worth reading carefully.
 
 ### Exact counts, with perpendicular compensation
@@ -329,15 +340,8 @@ For Trioban and Octoban, `(dx + dy)` must be even, so an odd shift is made rigid
 | add/remove Bottom | exact, height only | exact, height only      |
 | add/remove Right  | exact, width only  | exact, width only       |
 
-In the code this is a single line per hook — for example in `add_rows_top`:
-
-```rust
-let extra_left = usize::from(!Self::TESSELLATION.is_rigid_translation(0, to_i64(count)));
-*body = copied_rect(body, source, extra_left, count);
-```
-
-`BoardResizer` carries `const TESSELLATION: Tessellation;`, declared once per implementor. That is
-a new arm of the miswire family; all four are pinned by test.
+In the code there is no separate rule for this. `count` fixes the offset on one axis, and the offset
+rule from §5 picks 0 or 1 lines on the other.
 
 **Batching is observable, and that is intentional.** Adding two Top rows to a Trioban board in one
 call adds no column; two separate one-row calls add two. A removal can shrink one dimension while
@@ -351,9 +355,8 @@ consequences worth knowing:
 
 - Removals saturate. `remove_rows(Top, 42)` on a 11-row board removes 11, it is not an error.
   Removing every column removes the rows with it, per the invariant above.
-- An emptied board cannot be grown back one edge at a time. Because `normalize_dimensions()` runs at
-  the end of *each* call, `add_rows` on an empty board produces zero-length rows that are
-  immediately collapsed away, and `add_columns` has no rows to add to.
+- An emptied board cannot be grown back one edge at a time. It has no width to give to new rows and no
+  rows to widen, so `add_rows` and `add_columns` return 0 and leave it empty.
 
 ### Growing is the one resize that is not per-edge
 
@@ -365,11 +368,9 @@ It is the one resizing operation that takes no edge, and it needs none: it only 
 **Bottom** and **Right**, which "Exact counts, with perpendicular compensation" above establishes
 as dimension-local in every tessellation. So it adds no perpendicular padding line, existing tiles
 keep their `(x, y)`, and —
-like the transform engine (§5) — it needs no `match self.tessellation`. The primitive is the free
-`grown()` in `parser.rs`, alongside `normalize_dimensions()`, deliberately *not* a `BoardResizer`
-method: a four-arm dispatch for a tessellation-independent operation would be a new arm of the
-miswire family for nothing. The empty board needs no special case there either — it has no rows to
-widen, and every row it then gains is built at the wanted width.
+like all other edits — it needs no `match self.tessellation`. It is `resized()` in `resizing.rs`,
+which also does all Bottom and Right edits. The empty board needs no special case there, because
+`resized()` makes a new grid of the wanted size and has no tiles to copy into it.
 
 `NonZeroU16` caps a request at 65535 and `usize: From<u16>` is guaranteed, so no dimension
 arithmetic here can overflow. The only saturation in play is the one `Size2D::size()` already
@@ -393,8 +394,7 @@ through Top or Left would pass everything else and fail only that.
   tile on the board edge has no off-board neighbour that could become a significant wall, so it fell
   outside that rectangle and was cropped away despite having just been retained. On a board whose
   playable area does not touch the edge the two rectangles coincide, which is why it went unnoticed;
-- `best_crop_offset()` picks the rigid anchor with the smallest resulting area, same tie-break as
-  the transform engine — a tie adds a column;
+- `Reindexing::new()` picks the offset by the rule from §5, the same one that transforms use;
 - a rectangle with no retained cells becomes the empty board and gets no compensation. `normalize()`
   is the exception: an empty retained set means the board has no pusher, hence no playable area and
   no significant walls, so there is nothing to normalize *around* and the board is left untouched
@@ -452,27 +452,32 @@ which is a rigid motion but *not* an integer translation. It costs one column of
 one row of height. Trioban and Octoban have no equivalent escape: their two tile shapes are
 genuinely different, and no shift turns one into the other.
 
-`HexobanBoardParser::reindexed_rect()` implements this directly on the dense internal board:
+`hexoban::shifted_raw()` implements this, and `Reindexing::new()` does the rest:
 
 - even Top shifts preserve width;
 - odd shifts offset alternating source rows by one column;
 - if the retained rows span both parities, the bounding box gains one column;
-- if only one row parity remains, its minimum offset is subtracted so the width stays tight;
+- if only odd rows remain, all of them move one column to the right. Candidate offset `-1` takes that
+  column back, so the width stays tight;
 - the calculation depends only on dimensions and row parity — **never on which cells happen to be
   floor**.
 
-The same helper serves odd Top addition, odd Top removal, and combined Hexoban cropping. Left,
-Bottom and Right are ordinary. Parsing and printing still go through the external text form, but
-editing no longer does.
+This serves odd Top addition, odd Top removal and cropping. Left, Bottom and Right are ordinary.
+Parsing and printing still go through the external text form, but editing no longer does.
+
+In doubled coordinates, where a tile is at `X = 2x + (y mod 2)`, the shift is an ordinary one:
+`X` changes by `2dx + (dy mod 2)` for every tile. Printed text uses the same coordinates, with
+one column added on the left (§2).
 
 Note the split this creates: `translation_period()` reports `1×2` for Hexoban because that is the
 integer-translation fact, while Hexoban resizing *can* move by one row because it uses a
 half-column-adjusted rigid motion instead. Both statements are true; they are about different
 things.
 
-The shared transform engine (§5) deliberately does **not** exploit this — it uses integer
-re-anchoring only. Integer anchoring is sufficient for every mirror and rotation, and keeping the
-engine uniform across tessellations was judged worth an occasional extra padding column.
+Transforms (§5) deliberately do **not** exploit this and use integer translations only. That is
+sufficient for every mirror and rotation, and it keeps the size of a board stable. A horizontal
+mirror of a 6×4 board gives 6×5, and after that every mirror gives 6×5 again. With half-column
+shifts it would give 7×4, 8×4, 9×4 and so on, because each of them moves alternate rows by a column.
 
 ---
 
@@ -552,9 +557,14 @@ vocabulary.
    to preserve the tiling, and it avoids an operation that silently does nothing.
 2. **`translation_period()` was decoupled from resize granularity** and became informational (§3).
 3. **`trim()`/`normalize()` crop once** rather than editing four edges in sequence (§6).
-4. **Both axes got batched hooks.** `BoardResizer` now has `add_rows_top/bottom`,
-   `remove_rows_top/bottom`, `add_columns_left/right`, `remove_columns_left/right`. Sokoban, Trioban
-   and Octoban share `copied_rect()`; Hexoban overrides only the Top operations.
+4. **One function finds the offset for every edit.** There used to be five: `best_anchor()` for
+   transforms, `best_crop_offset()` for cropping, one line in each Top and Left hook, and
+   `reindexed_rect()` for Hexoban. Resizing was an internal trait, `BoardResizer`, that Hexoban
+   partly overrode. With the half-column shift in `Tessellation::shifted_raw()` nothing was left to
+   override, so the trait and its dispatch were removed.
+5. **The area rule got a condition.** It was "smallest area", and is now "no added line if possible,
+   otherwise smallest area" (§5). Results are the same as before. Cropping of Hexoban boards never
+   followed the old rule, and with it some would get a blank top row.
 
 ---
 
@@ -731,10 +741,11 @@ carry the weight here.
 Dropping Hexoban's `y.rem_euclid(2)` term or Trioban's `-y - 1` is coarser and trips the property
 tests too, but likewise fails the new per-tessellation ones first.
 
-`best_anchor`'s rule is pinned in `transform.rs`'s `mod test_anchoring`: exact resulting dimensions,
-the exact-area tie-break (relaxing `<` to `<=` fails those two tests and nothing else), and the
-padding cells with no preimage that §5 calls "not a bug". Note the dimensions there are the
-*engine's*, computed from §4 plus the minimal-area rule — not the figures in the probe run above,
+The offset rule of `Reindexing::new()` is pinned in `transform.rs`'s `mod test_anchoring`: exact
+resulting dimensions, the exact-area tie-break, and the padding cells with no preimage that §5 calls
+"not a bug". That a tight offset wins even when it doesn't give the smallest area is pinned by
+`hexoban_trim_of_a_tall_board_leaves_no_blank_row` in `hexoban_board.rs`. Note the dimensions there are the
+*engine's*, computed from §4 plus the offset rule — not the figures in the probe run above,
 which takes the first valid candidate instead.
 
 Board level: `game_board/sokoban_board.rs` asserts a full rotated board as text, and
@@ -748,7 +759,7 @@ Beyond the transform property, the suite pins: exact return counts and cell coor
 even Top/Left additions and removals; adjacency, injectivity and tile-shape preservation across
 parity-sensitive tessellations and batch sizes; one batch versus repeated one-line calls; all-floor
 boards, single-row/column boards, saturated removal and empty results; content-independent padding;
-smallest-area crop selection and the column tie-break; combined Hexoban trimming and Trioban/Octoban
+crop offset selection and the column tie-break; combined Hexoban trimming and Trioban/Octoban
 normalization; and text and serde round trips after dimension-changing edits.
 
 ---
@@ -769,10 +780,8 @@ normalization; and text and serde round trips after dimension-changing edits.
   concern; §2 and §7 explain why.
 - **`rem_euclid` / `div_euclid`, never `%` and `/`,** in the raw maps. They operate on negative
   coordinates, and Rust's `%` and `/` truncate toward zero.
-- **Every `&mut self` method on `GameBoard` must call `normalize_dimensions()`.** It is the one way
-  the width-normalization invariant leaks, and it leaks silently. `enclose()` is the newest one that
-  has to. The exception is an early return that mutates nothing — `normalize()` and `enclose()` both
-  bail out on a board with no play area, and there the invariant already holds.
+- **Every edit that moves tiles must go through `Reindexing`.** Copying tiles to other positions
+  directly compiles, and looks right on Sokoban boards.
 - **The `match self` arms in `src/tessellation.rs` are easy to miswire** — all four have the same
   shape and the module names echo the variant names. Commit "fix: `Tessellation` dispatched
   `Sokoban` and `Hexoban` to each other's module" fixed exactly that. `tessellation::tests` is the
