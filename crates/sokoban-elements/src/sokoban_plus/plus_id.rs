@@ -12,14 +12,12 @@ use crate::{PieceIdError, PieceIdErrorKind};
 ///
 /// # Serde
 ///
-/// With the `serde` feature, this serializes as a bare integer and deserializes through
+/// This serializes as a bare integer and deserializes through
 /// [`TryFrom`](std::convert::TryFrom), so `0` is rejected. See [`BoxID`](crate::BoxID).
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(try_from = "u16", into = "u16")
+#[derive(
+    Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[serde(try_from = "u16", into = "u16")]
 pub struct PlusID(NonZeroU16);
 
 impl PlusID {
@@ -216,7 +214,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "serde")]
     mod test_plus_id_serde {
         use std::error::Error;
 

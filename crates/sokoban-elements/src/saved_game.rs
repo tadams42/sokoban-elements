@@ -78,8 +78,7 @@ use crate::Tessellation;
 ///
 /// # Serde
 ///
-/// With the `serde` feature, `SavedGame` is a map whose steps are the same text a `.sok` file would
-/// carry:
+/// `SavedGame` serializes as a map whose steps are the same text a `.sok` file would carry:
 ///
 /// ```json
 /// {
@@ -107,12 +106,10 @@ use crate::Tessellation;
 /// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// # #[cfg(feature = "serde")] {
 /// let saved_game = SavedGame::parsed("lurd", Tessellation::Sokoban)?;
 ///
 /// let json = serde_json::to_string(&saved_game)?;
 /// assert_eq!(serde_json::from_str::<SavedGame>(&json)?, saved_game);
-/// # }
 /// #     Ok(())
 /// # }
 /// ```
@@ -355,7 +352,6 @@ impl Index<usize> for SavedGame {
     fn index(&self, index: usize) -> &Self::Output { &self.steps[index] }
 }
 
-#[cfg(feature = "serde")]
 mod serde_impl {
     use serde::de::Error as _;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -588,7 +584,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "serde")]
     mod serde {
         use std::error::Error;
 

@@ -47,7 +47,7 @@ The tag `vX.Y.Z` must not exist locally or on `origin` (`git ls-remote --tags or
 
 ```sh
 cargo +nightly fmt --all --check
-cargo clippy --no-deps --workspace --all-targets --all-features --locked -- -D warnings
+cargo clippy --no-deps --workspace --all-targets --locked -- -D warnings
 cargo tests --locked
 cargo docs --locked
 python3 scripts/check_doc_images.py
@@ -70,12 +70,11 @@ cargo release X.Y.Z --workspace --execute --no-confirm --no-publish --no-push
 ```
 
 This bumps both crates, puts the `## vX.Y.Z (date)` heading under `## unreleased` in `CHANGELOG.md`,
-updates the version in `src/lib.rs.md`, commits `build: bumped version to vX.Y.Z` and creates the
-lightweight tag `vX.Y.Z`.
+commits `build: bumped version to vX.Y.Z` and creates the lightweight tag `vX.Y.Z`.
 
-`git show --stat HEAD` must list exactly these files: `CHANGELOG.md`, `Cargo.lock`, `Cargo.toml`,
-`crates/manyban-engine/Cargo.toml` and `crates/sokoban-elements/src/lib.rs.md`. If it doesn't,
-**stop**. Nothing is pushed yet, so the commit and tag can be redone.
+`git show --stat HEAD` must list exactly these files: `CHANGELOG.md`, `Cargo.lock`, `Cargo.toml` and
+`crates/manyban-engine/Cargo.toml`. If it doesn't, **stop**. Nothing is pushed yet, so the commit
+and tag can be redone.
 
 `python3 scripts/release_notes.py X.Y.Z` prints the notes the GitHub release will get. Check that
 they hold this version's entries and nothing else.

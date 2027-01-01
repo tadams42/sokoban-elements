@@ -13,8 +13,19 @@ use crate::game_board::BoardTransform;
 use crate::{Direction, DirectionsSet, Size2D, TileShape};
 
 /// Sokoban game variants.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(
+    Debug,
+    Copy,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub enum Tessellation {
     /// Classic Sokoban game variant.
     ///

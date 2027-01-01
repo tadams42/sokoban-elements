@@ -2,7 +2,6 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Read, Seek, Write};
 use std::path::Path;
 
-#[cfg(feature = "json")]
 use super::json_file_format::{JsonReader, JsonWriter};
 use super::slc_file_format::{SlcReader, SlcWriter};
 use super::sok_file_format::{SokReader, SokWriter};
@@ -21,13 +20,8 @@ use crate::{Collection, Puzzle, Tessellation};
 /// | `.xsb`         | Only [`Sokoban`](Tessellation::Sokoban) puzzles                                         |
 /// | `.txt`         | Only [`Sokoban`](Tessellation::Sokoban) puzzles                                         |
 /// | `.slc`         | Only [`Sokoban`](Tessellation::Sokoban) puzzles                                         |
-#[cfg_attr(
-    feature = "json",
-    doc = "| `.json`        | Any [`Tessellation`] puzzles, allows mixing different [`Tessellation`] in the same file |"
-)]
-// An explicit empty doc line, because `cargo +nightly fmt` strips a bare `///` that follows an
-// attribute - and without the blank line the paragraph below is swallowed as a table row.
-#[doc = ""]
+/// | `.json`        | Any [`Tessellation`] puzzles, allows mixing different [`Tessellation`] in the same file |
+///
 /// If file format restricts [`Tessellation`] of [`Puzzle`] in it, `sokoban_elements`
 /// will:
 ///
@@ -43,13 +37,9 @@ use crate::{Collection, Puzzle, Tessellation};
 /// - make writer for individual Puzzles
 ///   - with optional metadata
 ///   - with optional saved games
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-// Required by `Json` being `#[cfg(feature = "json")]`, and not removable while any variant is
-// feature-gated. Cargo features are additive across a build graph, so a crate that never enables
-// `json` can still be compiled with it on by an unrelated dependency - and an exhaustive `match`
-// over this enum in *that* crate would then stop compiling. Matches inside this crate keep their
-// exhaustiveness checking regardless.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+// `#[non_exhaustive]` makes adding a file format a non-breaking change. Matches inside this crate
+// keep their exhaustiveness checking regardless.
 #[non_exhaustive]
 pub enum FileFormat {
     /// XML format associated with [Sokoban for Windows](https://www.sourcecode.se/sokoban/index.php).
@@ -254,7 +244,7 @@ pub enum FileFormat {
     /// ```
     SokobanYASC,
 
-    /// JSON serialized [`Collection`], available with the `json` cargo feature.
+    /// JSON serialized [`Collection`].
     ///
     /// Files typically end with `.json` extension.
     ///
@@ -288,7 +278,6 @@ pub enum FileFormat {
     ///   board in it also reads as an empty collection.
     ///
     /// </div>
-    #[cfg(feature = "json")]
     Json,
 }
 
@@ -299,7 +288,6 @@ impl FileFormat {
     const TSB_EXT: &'static str = "tsb";
     const XSB_EXT: &'static str = "xsb";
     const SOK_EXT: &'static str = "sok";
-    #[cfg(feature = "json")]
     const JSON_EXT: &'static str = "json";
 
     /// File extension for given file format.
@@ -311,7 +299,6 @@ impl FileFormat {
             FileFormat::Xsb => FileFormat::XSB_EXT,
             FileFormat::Hsb => FileFormat::HSB_EXT,
             FileFormat::Tsb => FileFormat::TSB_EXT,
-            #[cfg(feature = "json")]
             FileFormat::Json => FileFormat::JSON_EXT,
         }
     }
@@ -319,14 +306,12 @@ impl FileFormat {
     /// [`Some`] if file format restricts allowed [`Tessellation`], otherwise [`None`].
     pub fn restricted_to_tessellation(&self) -> Option<Tessellation> {
         match self {
-            FileFormat::SokobanSLC => Some(Tessellation::Sokoban),
-            FileFormat::Xsb => Some(Tessellation::Sokoban),
-            FileFormat::Txt => Some(Tessellation::Sokoban),
+            FileFormat::SokobanSLC | FileFormat::Xsb | FileFormat::Txt => {
+                Some(Tessellation::Sokoban)
+            }
             FileFormat::Tsb => Some(Tessellation::Trioban),
             FileFormat::Hsb => Some(Tessellation::Hexoban),
-            FileFormat::SokobanYASC => None,
-            #[cfg(feature = "json")]
-            FileFormat::Json => None,
+            FileFormat::SokobanYASC | FileFormat::Json => None,
         }
     }
 
@@ -342,7 +327,6 @@ impl FileFormat {
             Self::HSB_EXT => Some(Self::Hsb),
             Self::TSB_EXT => Some(Self::Tsb),
             Self::SOK_EXT => Some(Self::SokobanYASC),
-            #[cfg(feature = "json")]
             Self::JSON_EXT => Some(Self::Json),
             _ => None,
         }
@@ -406,7 +390,6 @@ impl FileFormat {
             | FileFormat::Txt => {
                 SokReader::new(tessellation_hint, settings.legacy_sokoban_plus).read(src)
             }
-            #[cfg(feature = "json")]
             FileFormat::Json => JsonReader::new().read(src),
         }
     }
@@ -521,7 +504,6 @@ impl FileFormat {
                 SokWriter::new(restrict_tessellation, true, settings)
                     .write_collection(collection, &mut dest)
             }
-            #[cfg(feature = "json")]
             FileFormat::Json => JsonWriter::new().write_collection(collection, &mut dest),
         }?;
 
@@ -598,33 +580,21 @@ mod tests {
         };
     }
 
-    /// Held as a slice rather than pushed under a `#[cfg]` statement, so that the `mut` in the
-    /// functions below stays used when the feature is off.
-    #[cfg(feature = "json")]
-    const JSON_FORMATS: &[FileFormat] = &[FileFormat::Json];
-    #[cfg(not(feature = "json"))]
-    const JSON_FORMATS: &[FileFormat] = &[];
-
     fn all_file_formats() -> Vec<FileFormat> {
-        let mut retv = vec![
+        vec![
             FileFormat::SokobanYASC,
             FileFormat::SokobanSLC,
             FileFormat::Txt,
             FileFormat::Xsb,
             FileFormat::Hsb,
             FileFormat::Tsb,
-        ];
-        retv.extend_from_slice(JSON_FORMATS);
-
-        retv
+            FileFormat::Json,
+        ]
     }
 
     /// The lossless formats, ie. the ones that can hold a whole [`Collection`].
     fn lossless_file_formats() -> Vec<FileFormat> {
-        let mut retv = vec![FileFormat::SokobanYASC];
-        retv.extend_from_slice(JSON_FORMATS);
-
-        retv
+        vec![FileFormat::SokobanYASC, FileFormat::Json]
     }
 
     fn small_collection() -> Result<Collection, IoReadError> {

@@ -10,8 +10,9 @@
 ///
 /// In [`Octoban`](crate::Tessellation::Octoban) tessellation, board is laid on alternating squares
 /// and octagons. Again, shape of each tile depends on position of that tile.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(
+    Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum TileShape {
     Square,
     Hexagon,
@@ -21,8 +22,9 @@ pub enum TileShape {
 }
 
 /// What kind of game board element is one tile of that board.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(
+    Debug, Copy, Clone, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
 pub enum TileKind {
     Box,
     BoxOnGoal,

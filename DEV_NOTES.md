@@ -13,16 +13,15 @@ cargo +nightly fmt
 It can be useful to build docs with warnings:
 
 ```sh
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --package sokoban-elements
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --package manyban-engine
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --package sokoban-elements
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --package manyban-engine
 ```
 
-Linting requires `--all-targets` and `--all-features` so that it lints both, the code using optional
-crate features and the code for tests:
+Linting requires `--all-targets` so that it also lints the code for tests:
 
 ```sh
-cargo check --workspace --all-targets --all-features
-cargo clippy --no-deps --workspace --all-targets --all-features
+cargo check --workspace --all-targets
+cargo clippy --no-deps --workspace --all-targets
 ```
 
 `clippy` skips re-linting files unchanged since the last build (incremental cache). To get a fresh
@@ -30,13 +29,13 @@ lint of all local source without recompiling dependencies use:
 
 ```sh
 cargo clean --package sokoban-elements --package manyban-engine
-cargo clippy --no-deps --workspace --all-targets --all-features
+cargo clippy --no-deps --workspace --all-targets
 ```
 
-Running tests requires `--all-features` so that tests using optional crate features are also ran:
+Running tests:
 
 ```sh
-cargo test --all-features
+cargo test
 ```
 
 There are `cargo` aliases set up for most of these commands in `./.cargo/config.toml`:

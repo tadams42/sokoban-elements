@@ -74,7 +74,6 @@ impl IoReadError {
     ///
     /// Distinguishing the two is up to the caller: downcast `source()` to
     /// `serde_json::Error` and inspect its `classify()`.
-    #[cfg(feature = "json")]
     pub(in crate::io) fn new_json_syntax_error(source: serde_json::Error) -> Self {
         Self(Box::new(IoReadErrorPayload {
             kind:   IoReadErrorKind::JsonSyntaxError { ln: source.line() },

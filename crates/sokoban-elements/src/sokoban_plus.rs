@@ -99,7 +99,7 @@ use crate::{BoxID, GoalID, PieceIdError, PieceIdErrorKind};
 ///
 /// # Serde
 ///
-/// With the `serde` feature, `SokobanPlus` is a pair of dense arrays with one slot per piece and
+/// `SokobanPlus` serializes as a pair of dense arrays with one slot per piece and
 /// `null` where a piece has no `Sokoban+ ID`:
 ///
 /// ```json
@@ -574,7 +574,6 @@ impl SokobanPlus {
     }
 }
 
-#[cfg(feature = "serde")]
 mod serde_impl {
     use serde::de::Error as _;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -922,7 +921,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "serde")]
     mod serde {
         use std::error::Error;
 
@@ -962,8 +960,7 @@ mod tests {
 
         /// A dropped interior gap shifts every later ID. The textual form pads them (see
         /// `it_pads_interior_gaps_in_boxorder_and_goalorder`), but nothing routes the array form
-        /// through the textual one, and these tests only run under `--all-features` - so the array
-        /// form needs a guard of its own.
+        /// through the textual one, so the array form needs a guard of its own.
         #[test]
         fn it_preserves_interior_gaps() -> Result<(), Box<dyn Error>> {
             let mut sokoban_plus = SokobanPlus::new();

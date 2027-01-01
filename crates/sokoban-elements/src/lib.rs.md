@@ -12,7 +12,7 @@
 - it supports `Classic`, `Sokoban+` and `Multiban` variants of game rules
 - it supports reading and writing of common Sokoban file formats like [SokobanYASC] `.sok`, [Sokoban
   for Windows] `.slc` and traditional [XSokoban] `.xsb`
-- it can read and write whole collections as `.json`, with the `json` feature
+- it can read and write whole collections as `.json`
 
 Intended use is for any kind of sokoban program that needs to be able to read game files, have a
 nice API for representing objects it had read, edit game boards and write edits back to files. Crate
@@ -244,21 +244,15 @@ Replaying a saved game against its board - to check that it solves the puzzle, t
 metrics, or to turn a reverse solution into the forward one it mirrors - is out of scope for this
 crate. This crate parses and prints saved games; it does not play them.
 
-## Feature flags
+## Serde and JSON
 
-| Feature | Default | Description                                                          |
-| ------- | ------- | -------------------------------------------------------------------- |
-| `serde` | no      | `Serialize` / `Deserialize` for the public types                     |
-| `json`  | no      | `.json` file format (`FileFormat::Json`). Implies `serde`            |
+`Collection`, `Puzzle` and the types they contain implement `serde`'s `Serialize` and `Deserialize`.
+So do the piece structs and IDs, `TileKind`, `TileShape`, `Direction`, `Step`, `SolvingMode`,
+`HorizontalEdge`, `VerticalEdge`, `FileFormat`, `ReaderSettings` and `WriterSettings`. Other types,
+such as `Point2D` and `StaticBoardAnalysis`, do not.
 
-```toml
-[dependencies]
-sokoban-elements = { version = "0.3.0", features = ["json"] }
-```
-
-`serde` alone pulls in no JSON parser, so it stays useful for compact formats like `bincode` or
-`MessagePack`. A `.json` file is exactly the `Collection` wire format below, pretty printed; like
-`.sok` it is lossless and may mix tessellations, and unlike `.sok` any JSON library can read it.
+A `.json` file (`FileFormat::Json`) is exactly the `Collection` wire format, pretty printed. Like
+`.sok` it is lossless and may mix tessellations. Unlike `.sok`, any JSON library can read it.
 
 Most types serialize the obvious way. Three do not, because their invariants live in their
 constructors rather than in their fields, and deserialization is routed back through those

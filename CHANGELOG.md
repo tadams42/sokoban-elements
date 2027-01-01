@@ -7,6 +7,7 @@ Notable changes to `sokoban-elements`.
 ### Breaking changes
 
 - `SokobanPlus::parsed()` and `parsed_legacy()` return the new `SokobanPlusSyntaxErrorKind::InvalidPlusID` for a `Sokoban+ ID` larger than `PlusID::MAX`, with `PieceIdError` as its source. Before, they returned `ParseIntError`.
+- The `serde` and `json` cargo features are removed, and what they enabled is always available. Remove them from `features` in your `Cargo.toml`, because `cargo` rejects unknown features.
 
 ### Added
 

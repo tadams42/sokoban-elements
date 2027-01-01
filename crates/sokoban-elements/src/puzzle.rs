@@ -4,7 +4,7 @@ use crate::{GameBoard, SavedGame, SokobanPlus};
 ///
 /// # Serde
 ///
-/// With the `serde` feature, every field except `board` may be omitted. See
+/// When deserializing, every field except `board` may be omitted. See
 /// [`GameBoard`](crate::GameBoard), [`SavedGame`](crate::SavedGame) and
 /// [`SokobanPlus`](crate::SokobanPlus) for their wire formats.
 // `deny_unknown_fields` deliberately does *not* belong here, unlike on the three hand-written
@@ -16,17 +16,16 @@ use crate::{GameBoard, SavedGame, SokobanPlus};
 // `ReaderSettings` and `WriterSettings` in `src/io/settings.rs`.
 //
 // Nor may these fields grow a `skip_serializing_if` - see the serde rules in `src/lib.rs`.
-#[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Puzzle {
     pub board:        GameBoard,
-    #[cfg_attr(feature = "serde", serde(default))]
+    #[serde(default)]
     pub title:        String,
-    #[cfg_attr(feature = "serde", serde(default))]
+    #[serde(default)]
     pub author:       String,
-    #[cfg_attr(feature = "serde", serde(default))]
+    #[serde(default)]
     pub notes:        String,
-    #[cfg_attr(feature = "serde", serde(default))]
+    #[serde(default)]
     pub sokoban_plus: Option<SokobanPlus>,
     /// ⚠️ Puzzle may pair a Hexoban board with a Sokoban saved game — nothing validates this.
     ///
@@ -36,17 +35,13 @@ pub struct Puzzle {
     ///
     /// [`SavedGame`] and [`GameBoard`] are independent types and callers are responsible for
     /// maintaining relationships between their instances.
-    #[cfg_attr(feature = "serde", serde(default))]
+    #[serde(default)]
     pub saved_games:  Vec<SavedGame>,
 }
 
 /// Collection of Sokoban puzzles and accompanying metadata.
-#[derive(Debug, Default, Clone, PartialEq)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(default)
-)]
+#[derive(Debug, Default, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Collection {
     pub title:      String,
     pub author:     String,
@@ -73,7 +68,7 @@ impl Collection {
     }
 }
 
-#[cfg(all(test, feature = "serde"))]
+#[cfg(test)]
 mod tests {
     use std::error::Error;
 

@@ -12,7 +12,7 @@
 - it supports `Classic`, `Sokoban+` and `Multiban` variants of game rules
 - it supports reading and writing of common Sokoban file formats like [SokobanYASC] `.sok`, [Sokoban
   for Windows] `.slc` and traditional [XSokoban] `.xsb`
-- it can read and write whole collections as `.json`, with the `json` feature
+- it can read and write whole collections as `.json`
 
 Intended use is for any kind of sokoban program that needs to be able to read game files, have a
 nice API for representing objects it had read, edit game boards and write edits back to files. Crate

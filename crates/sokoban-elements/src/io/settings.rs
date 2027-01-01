@@ -1,12 +1,8 @@
 use super::FileFormat;
 
 /// Settings for [`FileFormat`] writer.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(default)
-)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct WriterSettings {
     pub file_format: FileFormat,
 
@@ -34,12 +30,8 @@ impl Default for WriterSettings {
 }
 
 /// Settings for [`FileFormat`] reader.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(default)
-)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct ReaderSettings {
     pub file_format: FileFormat,
 

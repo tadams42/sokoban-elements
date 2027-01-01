@@ -32,28 +32,22 @@ cargo test                                      # lib tests + doctests
 cargo test game_board::tests                    # one module, submodules included
 cargo test it_pads_short_rows                   # substring filter - may match several tests
 cargo test game_board::tests::test_parsing::it_pads_short_rows_to_board_width -- --exact   # one
-cargo test --all-features                       # the only way to run the serde tests
 ```
 
 `.cargo/config.toml` defines aliases that bundle the flags this crate wants everywhere
-(`--all-features` so optional-feature code is covered, `--all-targets` so `#[cfg(test)]` code is
-linted). Prefer them over retyping the long forms:
+(`--all-targets` so `#[cfg(test)]` code is linted). Prefer them over retyping the long forms:
 
 ```sh
-cargo chk        # check   --workspace --all-targets --all-features
-cargo clp        # clippy  --no-deps --workspace --all-targets --all-features
-cargo tests      # test    --workspace --all-features   (`cargo tests --doc` for doctests only)
-cargo docs       # doc     --no-deps --all-features --package sokoban-elements
-cargo nextests   # nextest run --workspace --all-features --show-progress only
+cargo chk        # check   --workspace --all-targets
+cargo clp        # clippy  --no-deps --workspace --all-targets
+cargo tests      # test    --workspace   (`cargo tests --doc` for doctests only)
+cargo docs       # doc     --no-deps --package sokoban-elements
+cargo nextests   # nextest run --workspace --show-progress only
 cargo self-clean # cleans build artifacts only for crates in this workspace
 ```
 
 `cargo-nextest` is installed and much faster, but it **runs no doctests**, so `cargo nextests` has
 to be paired with `cargo tests --doc` — and this crate keeps a lot of behavior in doctests.
-
-Every serde test is `#[cfg(feature = "serde")]` (Cargo has no optional dev-dependencies), so plain
-`cargo test` runs **none** of them. Use `cargo test --all-features` — or `cargo tests` — when
-touching anything they cover.
 
 `cargo docs` denies rustdoc warnings on its own, via `[build] rustdocflags` in
 `.cargo/config.toml`. Do not "simplify" that key to `[env] RUSTDOCFLAGS` — the comment on it
@@ -199,25 +193,23 @@ so in `Reverse` it builds boxes from goal tiles and goals from box tiles, and ta
 constructors are `pub` rather than `pub(crate)`: they carry the `BoxID`/`GoalID` bound checks the
 engine has to apply to the reversed arrangement.
 
-## Optional `serde` and `json` features
+## Serde and JSON
 
-Both off by default: `serde = ["dep:serde"]` and `json = ["dep:serde_json", "serde"]`. They are
-separate so that `serde` alone drags in no JSON parser — it stays usable for the compact formats
-noted below. `serde_json` is *also* an unconditional dev-dependency, since the serde tests are gated
-on `serde` and must still build under `--features serde` alone.
+Both are unconditional, and the crate has no cargo features. They used to be optional; JSON is one
+of the file formats this crate exists to read and write, so don't gate them again.
 
-`json` adds `FileFormat::Json` (`src/io/json_file_format.rs`), whose whole implementation is
-`serde_json::to_writer_pretty`/`from_str` over a `Collection`. `src/io/tests_data/small_collection.json`
-is generated from its `.sok` twin, so regenerate both together.
+`FileFormat::Json` is implemented in `src/io/json_file_format.rs`, by
+`serde_json::to_writer_pretty`/`from_str` over a `Collection`.
+`src/io/tests_data/small_collection.json` is generated from its `.sok` twin, so regenerate both
+together.
 
-Impls are attached with
-`#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]` next to the existing
-`#[derive(..)]`, using fully-qualified paths so no file needs a feature-gated `use`.
+Impls are attached by adding `serde::Serialize, serde::Deserialize` to the type's `#[derive(..)]`,
+using fully-qualified paths. rustfmt merges a separate `#[derive(..)]` into the first one.
 
 Three types are different. `GameBoard`, `SavedGame` and `SokobanPlus` have private fields plus
-invariants that only their constructors enforce, so each has a hand-written impl in a
-`#[cfg(feature = "serde")] mod serde_impl` at the bottom of its file, delegating to a private
-`XxxRepr` mirror struct that carries `deny_unknown_fields`:
+invariants that only their constructors enforce, so each has a hand-written impl in a `mod serde_impl`
+at the bottom of its file, delegating to a private `XxxRepr` mirror struct that carries
+`deny_unknown_fields`:
 
 - `GameBoard` → `{ tessellation, board }`, `printed(true)` out and `parsed()` back in.
   **`printed(true)` is load-bearing**: with `false` the default printer trims trailing floor columns
@@ -296,9 +288,9 @@ Lints are configured in the workspace `Cargo.toml`; both crates use them unchang
 - Use `usize::from`/`TryFrom` instead of `as`.
 - `.clippy.toml` permits `unwrap`/`expect` in tests, so tests need no ceremony.
 
-Baseline is **zero** warnings under every feature combination. Two things that will otherwise let
-you "confirm" a clean tree that isn't one: a warning in test code only appears with `--all-targets`,
-and clippy caches aggressively — `cargo clean -p sokoban-elements -p manyban-engine` first.
+Baseline is **zero** warnings. Two things that will otherwise let you "confirm" a clean tree that
+isn't one: a warning in test code only appears with `--all-targets`, and clippy caches aggressively —
+`cargo clean -p sokoban-elements -p manyban-engine` first.
 
 ### Tests
 

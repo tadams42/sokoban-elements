@@ -39,15 +39,13 @@ use super::errors::{PieceIdError, PieceIdErrorKind};
 ///
 /// # Serde
 ///
-/// With the `serde` feature, this serializes as a bare integer and deserializes through
+/// This serializes as a bare integer and deserializes through
 /// [`TryFrom`](std::convert::TryFrom), so the [`BoxID::MAX`] bound is enforced on the way in. The
 /// same applies to [`GoalID`], [`PusherID`] and [`PlusID`](crate::PlusID).
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(try_from = "u16", into = "u16")
+#[derive(
+    Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[serde(try_from = "u16", into = "u16")]
 pub struct BoxID(u16);
 
 /// Goal identifier.
@@ -55,12 +53,10 @@ pub struct BoxID(u16);
 /// See [`BoxID`] docs on how these identifiers are assigned and managed.
 ///
 /// It can't be larger than [`GoalID::MAX`].
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(try_from = "u16", into = "u16")
+#[derive(
+    Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[serde(try_from = "u16", into = "u16")]
 pub struct GoalID(u16);
 
 /// Pusher identifier.
@@ -68,12 +64,10 @@ pub struct GoalID(u16);
 /// See [`BoxID`] docs on how these identifiers are assigned and managed.
 ///
 /// It can't be larger than [`PusherID::MAX`].
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(try_from = "u16", into = "u16")
+#[derive(
+    Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
+#[serde(try_from = "u16", into = "u16")]
 pub struct PusherID(u16);
 
 macro_rules! implement_piece_id_construct_from_int {
@@ -404,7 +398,6 @@ mod tests {
         assert!(PusherID::from(0) != 1_isize);
     }
 
-    #[cfg(feature = "serde")]
     mod test_piece_id_serde {
         use std::error::Error;
 

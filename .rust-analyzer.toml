@@ -6,9 +6,7 @@
 #
 # ```
 # "rust-analyzer.cargo.allTargets": true,
-# "rust-analyzer.cargo.features": "all",
 # "rust-analyzer.check.command": "clippy",
-# "rust-analyzer.check.features": "all",
 # "rust-analyzer.check.allTargets": true,
 # // "rust-analyzer.rustfmt.overrideCommand": [
 # //   "rustup",
@@ -24,11 +22,6 @@
 
 ###########################################################
 [cargo]
-# List of features to activate.
-# Default: []
-# Set this to "all" to pass --all-features to cargo.
-features = "all"
-
 # Pass --all-targets to cargo invocation.
 allTargets = true
 
@@ -55,9 +48,6 @@ extraArgs = [
     # Run Clippy only on the given crate, without linting the dependencies
     "--no-deps",
 ]
-
-# Defaults to cargo.features.
-features = "all"
 
 # Defaults to cargo.allTargets.
 allTargets = true

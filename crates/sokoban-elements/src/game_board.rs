@@ -205,7 +205,7 @@ use crate::{
 ///
 /// # Serde
 ///
-/// With the `serde` feature, `GameBoard` is a two field map of the printed board and the
+/// `GameBoard` serializes as a two field map of the printed board and the
 /// [`Tessellation`] needed to parse it back:
 ///
 /// ```json
@@ -221,7 +221,6 @@ use crate::{
 /// use sokoban_elements::*;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// # #[cfg(feature = "serde")] {
 /// #[rustfmt::skip]
 /// let board_text = [
 ///     "#####",
@@ -234,7 +233,6 @@ use crate::{
 ///
 /// let json = serde_json::to_string(&board)?;
 /// assert_eq!(serde_json::from_str::<GameBoard>(&json)?, board);
-/// # }
 /// #     Ok(())
 /// # }
 /// ```
@@ -1143,7 +1141,6 @@ impl GameBoard {
     }
 }
 
-#[cfg(feature = "serde")]
 mod serde_impl {
     use serde::de::Error as _;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -2177,7 +2174,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "serde")]
     mod test_serde {
 
         use super::*;

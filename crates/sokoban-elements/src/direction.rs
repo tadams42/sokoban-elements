@@ -17,8 +17,9 @@ use itertools::{self, Itertools};
 /// Note though that `Direction` doesn't try to encode or resolve what is or isn't allowed, it
 /// just enumerates all possible directions.
 #[repr(u8)]
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(
+    Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum Direction {
     Up        = 0,
     NorthEast = 1,

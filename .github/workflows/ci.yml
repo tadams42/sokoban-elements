@@ -19,26 +19,14 @@ env:
 
 jobs:
   test:
-    name: test (${{ matrix.features }})
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # Every serde test is `#[cfg(feature = "serde")]`, so plain `cargo test` runs none of
-        # them - while `--all-features` alone never proves the crate still builds bare. These are
-        # the four combinations that matter.
-        features:
-          - --no-default-features
-          - --features serde
-          - --features json
-          - --all-features
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # Plain `cargo test` and not `cargo nextest`: nextest runs no doctests, and this crate keeps
       # a lot of behavior in them.
-      - run: cargo test --workspace --locked ${{ matrix.features }}
+      - run: cargo test --workspace --locked
 
   fmt:
     name: rustfmt (nightly)
@@ -60,9 +48,9 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      # `--all-targets` so `#[cfg(test)]` code is linted too, `--all-features` so optional-feature
-      # code is. The workspace lints are `warn`, so `-D warnings` is what makes the job fail.
-      - run: cargo clippy --no-deps --workspace --all-targets --all-features --locked -- -D warnings
+      # `--all-targets` so `#[cfg(test)]` code is linted too. The workspace lints are `warn`, so
+      # `-D warnings` is what makes the job fail.
+      - run: cargo clippy --no-deps --workspace --all-targets --locked -- -D warnings
 
   docs:
     runs-on: ubuntu-latest
@@ -74,8 +62,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # Two invocations because the crates document separately - `cargo docs` is aliased to
       # `--package sokoban-elements` only.
-      - run: cargo doc --no-deps --all-features --locked --package sokoban-elements
-      - run: cargo doc --no-deps --all-features --locked --package manyban-engine
+      - run: cargo doc --no-deps --locked --package sokoban-elements
+      - run: cargo doc --no-deps --locked --package manyban-engine
 
   doc-images:
     name: doc image links
@@ -115,4 +103,4 @@ jobs:
         with:
           toolchain: "1.88"
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check --workspace --all-targets --all-features --locked
+      - run: cargo check --workspace --all-targets --locked
