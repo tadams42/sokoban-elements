@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::io::{BufRead, Write};
 
 use itertools::Itertools;
@@ -94,8 +95,8 @@ impl SlcReader {
                     if level_node.tag_name().name() == TAG_LEVEL {
                         let board: String = level_node
                             .children()
-                            .filter(|l| l.tag_name().name() == TAG_LINE && l.text().is_some())
-                            .filter_map(|l| l.text())
+                            .filter(|l| l.tag_name().name() == TAG_LINE)
+                            .map(|l| Self::board_row(l.text().unwrap_or_default()))
                             .join("\n");
 
                         let board =
@@ -127,6 +128,16 @@ impl SlcReader {
         }
 
         Ok(collection)
+    }
+
+    /// Parsing a board drops blank lines at its top and bottom, so a row without text is given
+    /// visible floors.
+    fn board_row(text: &str) -> Cow<'_, str> {
+        if is_blank(text) {
+            Cow::Owned("-".repeat(text.chars().count().max(1)))
+        } else {
+            Cow::Borrowed(text)
+        }
     }
 
     #[expect(clippy::as_conversions)]
@@ -286,6 +297,25 @@ mod tests {
                              --------#########--"};
 
         assert_eq!(collection.puzzles[2].board.printed(true), board);
+
+        Ok(())
+    }
+
+    #[test]
+    fn rows_without_text_are_floors() -> Result<(), IoReadError> {
+        let data = indoc! {"
+            <SokobanLevels>
+              <LevelCollection>
+                <Level><L></L><L>#####</L><L/><L>#@$.#</L><L>   </L></Level>
+              </LevelCollection>
+            </SokobanLevels>"};
+
+        let collection = SlcReader::parse(data)?;
+
+        assert_eq!(
+            collection.puzzles[0].board.printed(true),
+            "-----\n#####\n-----\n#@$.#\n-----"
+        );
 
         Ok(())
     }
