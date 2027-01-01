@@ -209,7 +209,7 @@ impl Parser {
             }
         }
 
-        Ok((retv, is_reverse, Self::current_move_marker_index(input)))
+        Ok((retv, is_reverse, Self::current_move_marker_index(&decoded)))
     }
 
     fn direction_to_char(
@@ -290,8 +290,11 @@ impl Parser {
         Ok(true)
     }
 
-    fn current_move_marker_index(input: &str) -> usize {
-        input
+    /// Index of the step that follows the current move marker, or `0` if there is no marker.
+    ///
+    /// `decoded` must already be run-length decoded, because the index counts steps.
+    fn current_move_marker_index(decoded: &str) -> usize {
+        decoded
             .chars()
             .filter(|c| {
                 Self::is_move_char(*c) || Self::is_push_char(*c) || *c == Self::CURRENT_POSITION
@@ -373,6 +376,27 @@ mod tests {
         let input = "[drlu]\t\r    rul*D[]{lurd}";
         let (_, _, current_idx) = Parser::parse(input, Tessellation::Sokoban)?;
         assert_eq!(current_idx, 7);
+
+        Ok(())
+    }
+
+    #[test]
+    fn when_input_is_run_length_encoded_it_finds_current_move_in_decoded_steps()
+    -> Result<(), SavedGameSyntaxError> {
+        for (encoded, decoded) in [
+            ("3u*r", "uuu*r"),
+            ("2(ul)*r", "ulul*r"),
+            ("[3u]2R*d", "[uuu]RR*d"),
+            ("12l\n2(3(dr)R) * u", "lllllllllllldrdrdrRdrdrdrR*u"),
+        ] {
+            let (steps, _, current_idx) = Parser::parse(encoded, Tessellation::Sokoban)?;
+            let (expected_steps, _, expected_idx) = Parser::parse(decoded, Tessellation::Sokoban)?;
+
+            assert_eq!(steps, expected_steps, "{encoded}");
+            assert_eq!(current_idx, expected_idx, "{encoded}");
+            // The marker is right before the last step.
+            assert_eq!(current_idx, steps.len() - 1, "{encoded}");
+        }
 
         Ok(())
     }
