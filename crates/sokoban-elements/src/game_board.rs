@@ -855,13 +855,13 @@ impl GameBoard {
     /// every on-board position next to the play area and not in it is already a wall, because that
     /// is why the flood stopped there.
     ///
-    /// One row or column is added to each edge the play area reaches, and then every [empty
-    /// floor](TileKind::is_empty_floor()) tile on the resulting outer edge becomes a
-    /// [`TileKind::Wall`]. Edges are grown [`HorizontalEdge::Bottom`], [`VerticalEdge::Right`],
-    /// [`HorizontalEdge::Top`], [`VerticalEdge::Left`], because only [`HorizontalEdge::Top`] and
-    /// [`VerticalEdge::Left`] shift content and may add a perpendicular padding line. Those padding
-    /// lines are floor too, so walling the outer edge afterwards seals them without tracking where
-    /// they landed.
+    /// One row or column is added to each edge the play area reaches, and every tile added this way
+    /// is a [`TileKind::Wall`]. Every [empty floor](TileKind::is_empty_floor()) tile on the
+    /// resulting outer edge becomes a wall too. Edges are grown [`HorizontalEdge::Bottom`],
+    /// [`VerticalEdge::Right`], [`HorizontalEdge::Top`], [`VerticalEdge::Left`], because only
+    /// [`HorizontalEdge::Top`] and [`VerticalEdge::Left`] shift content and may add a perpendicular
+    /// padding line. When both are grown, a padding line can end up next to the outer edge instead
+    /// of on it, so walling only the outer edge would leave it walkable.
     ///
     /// Nothing is overwritten but floor, so no piece, goal or wall is ever lost. Two consequences:
     ///
@@ -927,18 +927,28 @@ impl GameBoard {
             return Ok(());
         }
 
-        if touches_bottom {
-            self.add_rows(HorizontalEdge::Bottom, 1);
-        }
-        if touches_right {
-            self.add_columns(VerticalEdge::Right, 1);
-        }
-        if touches_top {
-            self.add_rows(HorizontalEdge::Top, 1);
-        }
-        if touches_left {
-            self.add_columns(VerticalEdge::Left, 1);
-        }
+        let grow_edges = |board: &mut Self| {
+            if touches_bottom {
+                board.add_rows(HorizontalEdge::Bottom, 1);
+            }
+            if touches_right {
+                board.add_columns(VerticalEdge::Right, 1);
+            }
+            if touches_top {
+                board.add_rows(HorizontalEdge::Top, 1);
+            }
+            if touches_left {
+                board.add_columns(VerticalEdge::Left, 1);
+            }
+        };
+
+        // Where tiles end up depends only on their positions, so a board that has only walls grows
+        // in the same way, and floors in it are then exactly the added tiles.
+        let mut added = self.clone();
+        added.data.tiles_mut().fill(TileKind::Wall);
+
+        grow_edges(self);
+        grow_edges(&mut added);
 
         let (width, height) = (self.width(), self.height());
         for y in 0..height {
@@ -947,7 +957,8 @@ impl GameBoard {
                     || y == 0
                     || x.saturating_add(1) == width
                     || y.saturating_add(1) == height;
-                if is_outer_edge && self[(x, y)].is_empty_floor() {
+                let is_added = added[(x, y)].is_empty_floor();
+                if (is_outer_edge || is_added) && self[(x, y)].is_empty_floor() {
                     self[(x, y)] = TileKind::Wall;
                 }
             }
@@ -2008,6 +2019,67 @@ mod tests {
                 assert_eq!(board.goals_count(), 1, "{tessellation:?}");
                 assert_invariant(&board);
             }
+
+            Ok(())
+        }
+
+        /// Top and Left may each add a padding line, and the second one pushes the first away from
+        /// the outer edge. All of them have to become walls.
+        #[test]
+        fn enclose_never_changes_the_playable_area() -> Result<(), BoardSyntaxError> {
+            let (width, height): (usize, usize) = (3, 2);
+            let others = [TileKind::Floor, TileKind::Wall, TileKind::Goal];
+
+            for tessellation in Tessellation::ALL {
+                // All boards of this size that have one pusher and no boxes
+                for pusher in 0..width * height {
+                    for layout in 0..3_usize.pow(5) {
+                        let mut rest = layout;
+                        let mut tiles = vec![TileKind::Pusher; width * height];
+                        for (idx, tile) in tiles.iter_mut().enumerate() {
+                            if idx != pusher {
+                                *tile = others[rest % 3];
+                                rest /= 3;
+                            }
+                        }
+
+                        let source =
+                            GameBoard::parsed_from_tiles(&tiles, width, height, tessellation)?;
+                        let mut board = source.clone();
+                        board.enclose()?;
+
+                        let context = format!("{tessellation:?}\n{}", source.printed(true));
+                        assert_eq!(
+                            analysis_of(&board)?.playable_area().iter().count(),
+                            analysis_of(&source)?.playable_area().iter().count(),
+                            "{context}"
+                        );
+                        assert!(analysis_of(&board)?.is_playable_area_confined(), "{context}");
+
+                        let once = board.clone();
+                        board.enclose()?;
+                        assert_eq!(board, once, "{context}");
+                    }
+                }
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn enclose_walls_padding_lines_inside_of_the_outer_edge() -> Result<(), BoardSyntaxError> {
+            let source = indoc! {"-@-$.#
+            ######"};
+            let mut board = GameBoard::parsed(source, Tessellation::Trioban)?;
+            board.enclose()?;
+
+            assert_eq!(
+                board.printed(true),
+                indoc! {"########
+                         ########
+                         ##-@-$.#
+                         ########"}
+            );
 
             Ok(())
         }

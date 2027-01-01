@@ -414,11 +414,16 @@ on-board position beside the play area and not in it is already a wall, because 
 stopped there. So enclosing only has to make room:
 
 1. grow one line on each edge the play area's bounding box touches, then
-2. turn every `TileKind::is_empty_floor()` tile on the resulting outer edge into a wall.
+2. turn every tile added in step 1, and every `TileKind::is_empty_floor()` tile on the resulting
+   outer edge, into a wall.
 
-Step 2 is what keeps it a single pass with no offset arithmetic: every line added in step 1 is floor,
-and so is any perpendicular padding line Top or Left brought with it, so walling the outer edge seals
-all of them without tracking where they landed. Growth only ever moves content *away* from an edge,
+Walling only the outer edge is not enough, and was a bug. Top and Left may each bring a perpendicular
+padding line, and when both are grown, the line added by one of them can end up next to the outer
+edge instead of on it. There it stayed floor, so the play area grew into it. Added tiles are found
+without offset arithmetic, by growing a second board of the same size that has only walls. Where tiles
+end up depends only on their positions, so floors in the second board are exactly the added tiles.
+
+Growth only ever moves content *away* from an edge,
 so an edge the play area did not touch is still untouched afterwards, and any non-floor tile
 surviving on such an edge is dead content the play area cannot reach.
 

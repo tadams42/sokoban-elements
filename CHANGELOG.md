@@ -33,6 +33,7 @@ Notable changes to `sokoban-elements`.
 - Writing `.sok` and the other text formats replaces line breaks in titles, authors and other one-line values with spaces. Before, the title was lost.
 - Reading `.sok` and the other text formats accepts titles that look like a board row, like `#1` or `Bob`. Before, they were read as an extra puzzle, or the whole file failed to load.
 - Reading `.sok` and the other text formats keeps lines like `-----` in notes as text. Before, they were read as an extra puzzle.
+- `GameBoard::enclose()` no longer makes the playable area larger. On Trioban, Hexoban and Octoban boards that are open on more than one edge, some of the added tiles stayed floor, and the board could stay open. Now all of them are walls.
 
 ## v0.3.0 (2026-12-29)
 
