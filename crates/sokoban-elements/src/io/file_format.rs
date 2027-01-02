@@ -267,7 +267,9 @@ pub enum FileFormat {
     ///   the title from notes.
     /// - A line in notes that looks like a board or moves is written in quotes, ie. `'Sue'`. The
     ///   quotes stay there when the file is read back. Lines like `-----` are not quoted.
-    /// - A title that looks like a tag, ie. `Author: Bob`, is also written into notes.
+    /// - The same is done with any title that has `:` or `=` in it, ie. `Level 1: Intro`. Readers
+    ///   of this crate don't need it, except for real tags like `Author: Bob`. `SokobanYASC` does,
+    ///   because it doesn't accept such title lines.
     /// - A board that would be read back as text is an error,
     ///   [`BoardNotAllowedByFileFormat`](crate::IoWriteErrorKind::BoardNotAllowedByFileFormat), and
     ///   nothing is written. See the rules for reading below. Blank boards are left out.
@@ -311,7 +313,8 @@ pub enum FileFormat {
     ///
     /// [`Xsb`](Self::Xsb), [`Txt`](Self::Txt), [`Hsb`](Self::Hsb) and [`Tsb`](Self::Tsb) files are
     /// read in the same way. They are written without notes, so there a title that looks like a
-    /// board, moves or a tag is written in quotes, ie. `'Bob'`.
+    /// board, moves or a tag is written in quotes, ie. `'Bob'`. Titles like `Level 1: Intro` are
+    /// written as they are.
     SokobanYASC,
 
     /// JSON serialized [`Collection`].

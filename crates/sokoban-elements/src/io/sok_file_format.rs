@@ -783,6 +783,24 @@ mod tests {
             Ok(())
         }
 
+        /// `SokobanYASC` doesn't accept them as title lines.
+        #[test]
+        fn titles_with_tag_delimiters_are_written_into_notes()
+        -> Result<(), Box<dyn std::error::Error>> {
+            for title in ["Level 1: Intro", "2+2=4"] {
+                let original = collection(BOARD, title)?;
+                let text = written(&original, false)?;
+                assert_eq!(read(&text)?.puzzles, original.puzzles, "{title}");
+                assert!(text.contains(&format!("\nLevel 2\n\n{BOARD}\n\nTitle: {title}\n")));
+                assert!(text.contains(&format!("\nSave game 1/1\nR\n\nTitle: {title}\n")));
+
+                let text = written(&original, true)?;
+                assert_eq!(titles(&read(&text)?), [title, title]);
+            }
+
+            Ok(())
+        }
+
         #[test]
         fn when_there_are_no_notes_ambiguous_titles_are_quoted()
         -> Result<(), Box<dyn std::error::Error>> {

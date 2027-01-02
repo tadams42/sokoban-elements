@@ -6,7 +6,7 @@ use super::super::file_format::FileFormatWriter;
 use super::super::{IoWriteError, WriterSettings};
 use super::helpers::{
     AUTHOR, BOXORDER, COLLECTION, DATE_CREATED, DATE_OF_LAST_CHANGE, GOALORDER, RAW_FILE_NOTES,
-    SOLVER, TITLE, VARIANT,
+    SOLVER, TAG_DELIMITERS, TITLE, VARIANT,
 };
 use super::reader::is_tag_line;
 use crate::game_board::{MIN_BOARD_WIDTH, is_board_line, is_floor_line};
@@ -73,23 +73,31 @@ impl WrittenTitle {
         let title = single_line(title);
 
         if title.is_empty() {
-            Self {
+            return Self {
                 line: default_title,
                 tag:  None,
-            }
-        } else if !is_ambiguous(&title) && !is_tag_line(&title) {
-            Self {
-                line: title,
-                tag:  None,
-            }
-        } else if has_notes {
+            };
+        }
+
+        let is_misread = is_ambiguous(&title) || is_tag_line(&title);
+        // `SokobanYASC` takes any line with a colon for a tag, and before the first puzzle also any
+        // line with `=`. It adds `Level 1: Intro` to notes of the previous puzzle. We read such
+        // titles correctly, so they stay as they are when there is no place for the tag.
+        let is_misread_by_others = title.contains(TAG_DELIMITERS);
+
+        if has_notes && (is_misread || is_misread_by_others) {
             Self {
                 line: default_title,
                 tag:  Some(title),
             }
-        } else {
+        } else if is_misread {
             Self {
                 line: quoted(&title),
+                tag:  None,
+            }
+        } else {
+            Self {
+                line: title,
                 tag:  None,
             }
         }

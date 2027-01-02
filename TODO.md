@@ -29,31 +29,6 @@ Comparison of two boards:
 - compare all combinations of rotated and mirrored boards between two boards
 - of course, comparison should work only for boards of the same tessellation
 
-## Titles with a colon?
-
-SokobanYASC doesn't accept a title line that has `:` in it, because it looks like a tag, ie.
-`Author: Name`. It also doesn't accept `=` in the title of the first puzzle. We write these titles
-as they are. So when SokobanYASC opens our file, puzzle `Level 1: Intro` loses its title, and the
-title line ends up in notes of whatever is before it.
-
-We read such files correctly. This is only about other programs reading files written by us.
-
-Known from the SokobanYASC source, `ConvertLastLinesToATitle()` in `SokFile_.pas`. It was not tried
-in the program itself.
-
-Possible solution: `SokWriter` already writes some titles into notes as `Title: ...`, and both
-SokobanYASC and `SokReader` prefer that one over the title line. Do the same when the title has `:`
-or `=`. To decide:
-
-- What to write as the title line? With the real title, SokobanYASC still adds that line to notes of
-  the previous puzzle. With the default one, ie. `Level 2`, it doesn't, but the file is less readable
-  for humans.
-- Is it worth it? Titles with a colon are common, so this changes how many ordinary files are
-  written.
-- `.xsb`, `.txt`, `.hsb` and `.tsb` are written without notes, so this can't help there.
-- Titles of saved games have the same problem. `SokWriter` picks titles of puzzles and of saved games
-  in two places, see "One place that decides how `SokWriter` writes a title".
-
 ## Adding and removing lines is written four times
 
 `add_rows()`, `remove_rows()`, `add_columns()` and `remove_columns()` in
