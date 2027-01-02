@@ -60,10 +60,6 @@ impl Parser {
     pub const PUSHER_CHANGE_BEGIN: char = '{';
     pub const PUSHER_CHANGE_END: char = '}';
 
-    pub const RLE_GROUP_START: char = Rle::GROUP_START;
-    pub const RLE_GROUP_END: char = Rle::GROUP_END;
-    pub const RLE_EOL: char = Rle::EOL;
-
     /// Is character one of move-without-pushing-a-box characters?
     ///
     /// Not all tessellations use or recognize all push step characters. This

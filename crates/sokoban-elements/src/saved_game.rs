@@ -20,6 +20,7 @@ pub use solving_mode::SolvingMode;
 pub use step::Step;
 
 use crate::Tessellation;
+use crate::rle::Rle;
 
 /// Sequence of pusher steps with accompanying metadata (ie. title, author, etc..).
 ///
@@ -136,23 +137,25 @@ pub struct SavedGame {
     pub current_move_idx: usize,
 }
 
-/// Tests if `input` contains only characters that are valid in saved game strings.
+/// Tests if `line` has only characters that are valid in saved game strings, for any tessellation.
 ///
-/// This method doesn't test if `input` is a valid saved game. The only way to do that is
-/// to actually [parse](SavedGame::parsed()) it.
+/// This is a quick first look at a line of a file, and not a test for a valid saved game. Only
+/// [parsing](SavedGame::parsed()) can tell that.
+///
+/// Lines with only whitespace and digits are rejected, for the same reasons as in
+/// [`is_board_line()`](crate::game_board::is_board_line). A blank line separates moves from what is
+/// around them, and digits are only counts of run-length encoding. The `.sok` specification says it
+/// too: "Each line must, however, have at least one proper non-digit character".
 pub(crate) fn is_saved_game_line(line: &str) -> bool {
     !line
         .chars()
         .all(|c| c.is_whitespace() || c.is_ascii_digit())
         && line.chars().all(|c| {
-            c.is_ascii_digit()
-                || c.is_whitespace()
+            c.is_whitespace()
+                || Rle::is_rle_char(c)
                 || Parser::is_move_char(c)
                 || Parser::is_push_char(c)
                 || Parser::is_saved_game_marker(c)
-                || (c == Parser::RLE_EOL)
-                || (c == Parser::RLE_GROUP_START)
-                || (c == Parser::RLE_GROUP_END)
         })
 }
 

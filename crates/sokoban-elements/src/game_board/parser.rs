@@ -26,7 +26,6 @@ impl ParserCommon {
     // pub const PUSHER_ON_BOX: char = '!';
 
     pub const RLE_GROUP_START: char = Rle::GROUP_START;
-    pub const RLE_GROUP_END: char = Rle::GROUP_END;
     pub const RLE_EOL: char = Rle::EOL;
 
     /// Tile that `ch` stands for, or `None` if it is not a tile.
@@ -54,35 +53,38 @@ impl ParserCommon {
     }
 }
 
-/// Tests if `input` contains only characters that are valid in game board strings.
+/// Tests if `c` can be in a board line, but doesn't stand for a tile.
+const fn is_not_a_tile(c: char) -> bool { c.is_whitespace() || Rle::is_rle_char(c) }
+
+/// Tests if `line` has only characters that are valid in game board strings.
 ///
-/// This method doesn't test if `input` is a valid game board. The only way to do that is
-/// to actually [`parse`](crate::GameBoard::parsed()) it.
+/// This is a quick first look at a line of a file, and not a test for a valid board. Only
+/// [parsing](crate::GameBoard::parsed()) can tell that.
+///
+/// # Lines with only whitespace and digits are rejected
+///
+/// A space is a floor, so a line of spaces could be a floor-only row. But text formats use blank
+/// lines to separate title, board, notes and saved games, and nothing else tells where a board
+/// ends. A blank line is therefore always a separator. Who writes the file has to write at least
+/// one visible floor, `-` or `_`, in a floor-only row. [`BoardPrinter::print()`] does that.
+///
+/// Digits are only counts of run-length encoding. Without anything to count, `12` is not a row. In
+/// files it is usually a title, and `3  ` is a line of spaces.
 pub(crate) fn is_board_line(line: &str) -> bool {
     !line
         .chars()
         .all(|c| c.is_whitespace() || c.is_ascii_digit())
-        && line.chars().all(|c| {
-            c.is_whitespace()
-                || c.is_ascii_digit()
-                || ParserCommon::tile_kind(c).is_some()
-                || (c == ParserCommon::RLE_EOL)
-                || (c == ParserCommon::RLE_GROUP_START)
-                || (c == ParserCommon::RLE_GROUP_END)
-        })
+        && line
+            .chars()
+            .all(|c| is_not_a_tile(c) || ParserCommon::tile_kind(c).is_some())
 }
 
 /// Tests if `line` is a [board line](is_board_line) that has nothing but floors in it.
 pub(crate) fn is_floor_line(line: &str) -> bool {
     is_board_line(line)
-        && line.chars().all(|c| {
-            c.is_whitespace()
-                || c.is_ascii_digit()
-                || ParserCommon::is_empty_floor(c)
-                || (c == ParserCommon::RLE_EOL)
-                || (c == ParserCommon::RLE_GROUP_START)
-                || (c == ParserCommon::RLE_GROUP_END)
-        })
+        && line
+            .chars()
+            .all(|c| is_not_a_tile(c) || ParserCommon::is_empty_floor(c))
 }
 
 /// Tests if `line` is a [board line](is_board_line) that starts and ends with a wall, ignoring

@@ -48,6 +48,11 @@ impl Rle {
     /// Real boards and saved games are orders of magnitude smaller than this.
     pub const MAX_DECODED_LEN: usize = 16 * 1024 * 1024;
 
+    /// Tests if `c` can be in a board or moves only because of run-length encoding.
+    pub const fn is_rle_char(c: char) -> bool {
+        c.is_ascii_digit() || matches!(c, Self::GROUP_START | Self::GROUP_END | Self::EOL)
+    }
+
     /// Decodes run-length encoded string.
     ///
     /// # Arguments
