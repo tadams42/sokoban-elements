@@ -4,6 +4,8 @@ Notable changes to `sokoban-elements`.
 
 ## unreleased
 
+## v0.4.0 (2027-01-02)
+
 ### Breaking changes
 
 - `DirectionsSetIter` and the iterator returned by `Point2D::neighbors()` are no longer `Copy`. Advancing a copy left the original where it was. Use `clone()` where a copy is needed.
