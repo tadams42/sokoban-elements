@@ -244,8 +244,8 @@ SokobanYASC, JSoko, this repository and several puzzle archives.
   third is read without its top rows.
 - The remaining 30 boards had one row. 29 were lines of ordinary text, like `.` or `#`, and one was
   `*+` in a forum quote.
-- Seven more files could be read. One of them is `doc/puzzles/SokoSave_hexoban.sok`, where the title
-  `dws001` was read as moves.
+- Seven more files could be read. One of them is `SokoSave_hexoban.sok`, where the title `dws001` was
+  read as moves. That file is now in `hexoban-online-fr/` of the `sokoban-puzzles-archive` repository.
 - 82 puzzles in two collections had the title of another puzzle, because of `Title:` tags directly
   below boards. 250 titles had a colon in them.
 - No saved game became text.

@@ -7,5 +7,4 @@
 # `Sumary`) that must stay, because tests assert on the text as written.
 extend-exclude = [
     "crates/*/src/io/tests_data/",
-    "crates/*/doc/puzzles/",
 ]
