@@ -43,12 +43,7 @@ fn reindexing(
     width: usize, height: usize, tessellation: Tessellation, transform: BoardTransform,
 ) -> Reindexing {
     Reindexing::new(
-        BoardRect {
-            left: 0,
-            top: 0,
-            width,
-            height,
-        },
+        BoardRect::whole(width, height),
         ExactOffset::default(),
         |x, y| tessellation.transformed_raw(transform, x, y),
         |(x, y), (dx, dy)| {

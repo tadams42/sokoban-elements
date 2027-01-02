@@ -111,29 +111,3 @@ Each of these is a separate decision:
 - **A count before `|`.** `5#2|#@$.#|5#` was read as a board with an empty row in the middle. Now it is
   text, because `2|` has nothing to repeat. SokobanYASC reads it as text too. `5#||#@$.#|5#` still
   works.
-
-## Adding and removing lines is written four times
-
-`add_rows()`, `remove_rows()`, `add_columns()` and `remove_columns()` in
-`src/game_board/resizing.rs` have the same structure: return early when there is nothing to do, then
-call `moved()` for Top and Left, or `resized()` for Bottom and Right. They differ in the axis and in
-the sign of the offset.
-
-Two independent steps, the first one is easy:
-
-1. Add a constructor for `BoardRect` that covers the whole board, ie. `TileGrid::rect()` or
-   `BoardRect::whole(width, height)`. It replaces the literal with `left: 0, top: 0` in `add_rows()`,
-   `add_columns()` and in `reindexing()` of `src/game_board/transform.rs`.
-2. Join the four functions, or only add with remove. Before doing it, check that the result is easier
-   to read than four short functions. Arguments for axis and sign may turn out worse.
-
-Keep in mind:
-
-- An early return for adding tests the _other_ dimension: rows can't be added to a board without
-  columns. Removing limits `count` to what the board has.
-- All four return the number of lines that the caller asked for, after that limit. A padding line on
-  the other axis is not counted.
-- Top and Left must keep going through `Reindexing`.
-
-Tests are in `resizing.rs`, and expected results for each tessellation are in
-`src/game_board/<tessellation>_board.rs`.

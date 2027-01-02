@@ -55,16 +55,8 @@ pub(super) fn add_rows(
             moved(
                 grid,
                 tessellation,
-                BoardRect {
-                    left: 0,
-                    top: 0,
-                    width,
-                    height,
-                },
-                ExactOffset {
-                    dx: None,
-                    dy: Some(to_i64(count)),
-                },
+                BoardRect::whole(width, height),
+                ExactOffset::vertical(to_i64(count)),
             )
         }
         HorizontalEdge::Bottom => resized(grid, width, height.saturating_add(count)),
@@ -89,15 +81,11 @@ pub(super) fn remove_rows(
                 grid,
                 tessellation,
                 BoardRect {
-                    left: 0,
                     top: count,
-                    width,
                     height: height - count,
+                    ..BoardRect::whole(width, height)
                 },
-                ExactOffset {
-                    dx: None,
-                    dy: Some(-to_i64(count)),
-                },
+                ExactOffset::vertical(-to_i64(count)),
             )
         }
         HorizontalEdge::Bottom => resized(grid, width, height - count),
@@ -120,16 +108,8 @@ pub(super) fn add_columns(
             moved(
                 grid,
                 tessellation,
-                BoardRect {
-                    left: 0,
-                    top: 0,
-                    width,
-                    height,
-                },
-                ExactOffset {
-                    dx: Some(to_i64(count)),
-                    dy: None,
-                },
+                BoardRect::whole(width, height),
+                ExactOffset::horizontal(to_i64(count)),
             )
         }
         VerticalEdge::Right => resized(grid, width.saturating_add(count), height),
@@ -155,14 +135,10 @@ pub(super) fn remove_columns(
                 tessellation,
                 BoardRect {
                     left: count,
-                    top: 0,
                     width: width - count,
-                    height,
+                    ..BoardRect::whole(width, height)
                 },
-                ExactOffset {
-                    dx: Some(-to_i64(count)),
-                    dy: None,
-                },
+                ExactOffset::horizontal(-to_i64(count)),
             )
         }
         VerticalEdge::Right => resized(grid, width - count, height),
@@ -304,6 +280,22 @@ mod tests {
             assert_eq!(board.add_columns(VerticalEdge::Right, 3), 3);
             assert_eq!(board.remove_rows(HorizontalEdge::Bottom, 2), 2);
             assert_eq!(board.remove_columns(VerticalEdge::Right, 42), 8);
+        }
+
+        #[test]
+        fn adding_lines_to_an_empty_board_adds_nothing() {
+            for tessellation in Tessellation::ALL {
+                let mut board = GameBoard::new(0, 0, tessellation);
+
+                for edge in [HorizontalEdge::Top, HorizontalEdge::Bottom] {
+                    assert_eq!(board.add_rows(edge, 2), 0, "{tessellation:?} {edge:?}");
+                    assert_empty(&board);
+                }
+                for edge in [VerticalEdge::Left, VerticalEdge::Right] {
+                    assert_eq!(board.add_columns(edge, 2), 0, "{tessellation:?} {edge:?}");
+                    assert_empty(&board);
+                }
+            }
         }
 
         #[test]

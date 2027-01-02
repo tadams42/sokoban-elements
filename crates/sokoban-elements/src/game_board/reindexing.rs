@@ -18,6 +18,16 @@ pub(super) struct BoardRect {
 }
 
 impl BoardRect {
+    /// Covers the whole board of given size.
+    pub(super) const fn whole(width: usize, height: usize) -> Self {
+        Self {
+            left: 0,
+            top: 0,
+            width,
+            height,
+        }
+    }
+
     fn positions(self) -> impl Iterator<Item = (usize, usize)> {
         (self.top..self.top.saturating_add(self.height)).flat_map(move |y| {
             (self.left..self.left.saturating_add(self.width)).map(move |x| (x, y))
@@ -31,6 +41,22 @@ impl BoardRect {
 pub(super) struct ExactOffset {
     pub(super) dx: Option<i64>,
     pub(super) dy: Option<i64>,
+}
+
+impl ExactOffset {
+    pub(super) const fn horizontal(dx: i64) -> Self {
+        Self {
+            dx: Some(dx),
+            dy: None,
+        }
+    }
+
+    pub(super) const fn vertical(dy: i64) -> Self {
+        Self {
+            dx: None,
+            dy: Some(dy),
+        }
+    }
 }
 
 /// New board size, and new position for each of the moved tiles.
