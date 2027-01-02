@@ -159,6 +159,39 @@ pub(crate) fn is_saved_game_line(line: &str) -> bool {
         })
 }
 
+/// Tests if `line` can be a part of moves on a board of this [`Tessellation`], while
+/// [`is_saved_game_line()`] accepts moves of all tessellations.
+///
+/// This keeps words out of saved games. `Sue` is not a move line in Sokoban, because `S` and `e`
+/// are not directions there. `Dull` is one in all tessellations, and it can't be told apart from
+/// moves.
+pub(crate) fn is_moves_line(line: &str, tessellation: Tessellation) -> bool {
+    is_saved_game_line(line)
+        && line
+            .chars()
+            .filter(char::is_ascii_alphabetic)
+            .all(|c| Parser::char_to_direction(tessellation, c).is_ok())
+}
+
+/// Tests if `moves`, joined from consecutive [move lines](is_moves_line), is a saved game.
+///
+/// - It has to have a move or a bracket. Otherwise `***` in notes would be a saved game, because
+///   `*` marks the current move.
+/// - It can't [end with a digit](ends_with_digit), because nothing comes after it that could be
+///   repeated. That makes `ur2` text. Only the last line is tested. `SokobanYASC` breaks long moves
+///   at a fixed width, so `4U` can be split between two lines.
+pub(crate) fn is_moves_block(moves: &str) -> bool {
+    moves.contains(|c: char| {
+        c.is_ascii_alphabetic()
+            || (c != Parser::CURRENT_POSITION && Parser::is_saved_game_marker(c))
+    }) && !ends_with_digit(moves)
+}
+
+/// Tests if `text` ends with a digit, not counting whitespace after it.
+pub(crate) fn ends_with_digit(text: &str) -> bool {
+    text.trim_end().ends_with(|c: char| c.is_ascii_digit())
+}
+
 impl SavedGame {
     /// Constructs `SavedGame` from parsed string of moves in context of [`Tessellation`].
     ///

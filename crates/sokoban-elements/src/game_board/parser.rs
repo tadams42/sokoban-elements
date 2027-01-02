@@ -1,8 +1,13 @@
+use std::borrow::Cow;
+
 use super::errors::{BoardSyntaxError, BoardSyntaxErrorKind};
 use super::tile_grid::TileGrid;
 use crate::TileKind;
 use crate::rle::Rle;
 use crate::utilities::is_blank;
+
+pub(crate) const MIN_BOARD_WIDTH: usize = 3;
+const MIN_BOARD_HEIGHT: usize = 3;
 
 pub struct ParserCommon;
 
@@ -24,9 +29,6 @@ impl ParserCommon {
     pub const PUSHER_ON_GOAL_ALT2: char = 'M';
     pub const WALL: char = '#';
     // pub const PUSHER_ON_BOX: char = '!';
-
-    pub const RLE_GROUP_START: char = Rle::GROUP_START;
-    pub const RLE_EOL: char = Rle::EOL;
 
     /// Tile that `ch` stands for, or `None` if it is not a tile.
     ///
@@ -87,25 +89,86 @@ pub(crate) fn is_floor_line(line: &str) -> bool {
             .all(|c| is_not_a_tile(c) || ParserCommon::is_empty_floor(c))
 }
 
-/// Tests if `line` is a [board line](is_board_line) that starts and ends with a wall, ignoring
-/// floors around them.
-pub(crate) fn is_walled_line(line: &str) -> bool {
-    let is_padding = |c: char| {
-        c.is_whitespace()
-            || c.is_ascii_digit()
-            || ParserCommon::is_empty_floor(c)
-            || (c == ParserCommon::RLE_GROUP_START)
-    };
-    let is_floor = |c: char| ParserCommon::is_empty_floor(c) || c.is_whitespace();
-
+/// Tests if `line` can be one or more rows of a board, while [`is_board_line()`] looks only at
+/// characters.
+///
+/// The rules are those of `SokobanYASC`, and they are what keeps titles out of boards:
+///
+/// - The first tile that isn't a floor is a wall or a box on goal. `Mop` is not a row.
+/// - There is no run-length count without something to repeat. `#1` is not a row.
+///
+/// Floor-only rows are accepted. They are a part of the board only together with other rows, see
+/// [`is_board_block()`].
+pub(crate) fn is_board_row(line: &str) -> bool {
     is_board_line(line)
-        && line
-            .trim_start_matches(is_padding)
-            .starts_with(ParserCommon::WALL)
-        && line
-            .trim_end_matches(is_floor)
-            .ends_with(ParserCommon::WALL)
+        && !Rle::has_dangling_count(line)
+        && decoded_rows(&decoded_or_raw(line)).all(|row| {
+            let first = row
+                .chars()
+                .filter(|c| !is_not_a_tile(*c))
+                .find_map(|c| ParserCommon::tile_kind(c).filter(|tile| !tile.is_empty_floor()));
+
+            matches!(first, None | Some(TileKind::Wall | TileKind::BoxOnGoal))
+        })
 }
+
+/// Tests if `text`, which is made of consecutive [board rows](is_board_row), is a board.
+///
+/// A board has at least three rows that are at least three tiles wide and have something besides
+/// floors. This is also a rule of `SokobanYASC`. No smaller board can be closed and have room to
+/// push a box, while lines of notes, like `***`, often look like one.
+///
+/// Floors at the end of a row may be left out, and then a row can be too short. In Trioban that
+/// happens even to closed boards, because one wall is enough to close a triangle from above:
+///
+/// ```txt
+///  #
+/// #@$.#
+///   #
+/// ```
+///
+/// Short rows count too when `text` has a pusher and its widest row is wide enough. Text like
+/// `***`, `*`, `***` has no pusher.
+///
+/// Broken run-length encoding doesn't decide that `text` is not a board. Its rows are counted as
+/// they are written and their width is ignored, because it can't be known. Parsing the board then
+/// reports the error, and the board doesn't silently become text.
+pub(crate) fn is_board_block(text: &str) -> bool {
+    let is_broken = Rle::decode(text, false).is_err();
+    let decoded = decoded_or_raw(text);
+    let is_wide = |row: &str| row.chars().count() >= MIN_BOARD_WIDTH;
+    let has_pusher = decoded.chars().any(|c| {
+        matches!(
+            ParserCommon::tile_kind(c),
+            Some(TileKind::Pusher | TileKind::PusherOnGoal)
+        )
+    });
+    let is_width_ignored = is_broken || (has_pusher && decoded_rows(&decoded).any(is_wide));
+
+    decoded_rows(&decoded)
+        .filter(|row| {
+            (is_width_ignored || is_wide(row))
+                && !row
+                    .chars()
+                    .all(|c| is_not_a_tile(c) || ParserCommon::is_empty_floor(c))
+        })
+        .nth(MIN_BOARD_HEIGHT - 1)
+        .is_some()
+}
+
+/// Tests if text formats can hold the board that is written as `text`. Readers would take any other
+/// board for text.
+pub(crate) fn is_readable_board(text: &str) -> bool {
+    text.lines().all(is_board_row) && is_board_block(text)
+}
+
+fn decoded_or_raw(text: &str) -> Cow<'_, str> {
+    Rle::decode(text, false).map_or(Cow::Borrowed(text), Cow::Owned)
+}
+
+/// Decoding replaces row separators with line breaks, but text that can't be decoded still has
+/// them.
+fn decoded_rows(text: &str) -> impl Iterator<Item = &str> { text.split(['\n', Rle::EOL]) }
 
 pub(super) trait BoardParser {
     fn parse(board: &str) -> Result<TileGrid, BoardSyntaxError> {
@@ -204,6 +267,109 @@ mod tests {
 
     use super::*;
     use crate::{GameBoard, Tessellation};
+
+    mod test_recognizing_boards {
+        use super::*;
+
+        #[test]
+        fn lines_with_only_whitespace_and_digits_are_not_board_lines() {
+            for line in ["", "   ", "\t", "12", "3  "] {
+                assert!(!is_board_line(line), "{line:?}");
+                assert!(!is_floor_line(line), "{line:?}");
+            }
+            for line in ["-", " _ ", "3-", "2(3-)|"] {
+                assert!(is_floor_line(line), "{line:?}");
+            }
+        }
+
+        #[test]
+        fn rows_start_with_a_wall_or_a_box_on_goal() {
+            for line in [
+                "#",
+                "  #@#",
+                "*$*",
+                "B  B",
+                "4-#@$.#4-",
+                "---",
+                "5#|#@$.#|5#",
+                "2(3(-#))|",
+            ] {
+                assert!(is_board_row(line), "{line:?}");
+            }
+            for line in [
+                "@$.#",
+                "Mop",
+                "--$#",
+                "5#|@$.#|5#",
+                "(3.)#",
+                "text",
+                "",
+                "   ",
+            ] {
+                assert!(!is_board_row(line), "{line:?}");
+            }
+        }
+
+        #[test]
+        fn rows_have_no_count_without_something_to_repeat() {
+            for line in ["#1", "#50 (3)", "# 12", "#4|###", "#1 "] {
+                assert!(!is_board_row(line), "{line:?}");
+            }
+        }
+
+        #[test]
+        fn boards_have_three_rows_with_something_besides_floors() {
+            for text in [
+                "###\n###\n###",
+                "3(3#|)",
+                "5#|#@$.#|5#",
+                "###\n-\n###\n###",
+                "  #\n  #\n  #",
+            ] {
+                assert!(is_board_block(text), "{text:?}");
+            }
+            for text in [
+                "###\n###",
+                "###\n---\n###",
+                "---\n###\n---",
+                "##\n##\n##",
+                "###|###|",
+                "-\n-\n-",
+            ] {
+                assert!(!is_board_block(text), "{text:?}");
+            }
+        }
+
+        #[test]
+        fn short_rows_count_when_there_is_a_pusher_and_a_wide_row() {
+            for text in [
+                " #\n#@$.#\n  #",
+                "##\n#+$#\n -#.#",
+                "#\n#@\n###",
+                "#|#@|###",
+            ] {
+                assert!(is_board_block(text), "{text:?}");
+            }
+            for text in ["***\n*\n***", " #\n#$.#\n  #", "##\n#@\n##", "#\n#@.#"] {
+                assert!(!is_board_block(text), "{text:?}");
+            }
+        }
+
+        #[test]
+        fn rows_of_broken_run_length_encoding_are_still_counted() {
+            assert!(is_board_block("5#|#(@$.#|5#"));
+            assert!(is_board_block("99999999999999999999999#\n#\n#"));
+            assert!(!is_board_block("5#|#(@$.#"));
+        }
+
+        #[test]
+        fn boards_that_would_be_read_as_text_are_not_readable() {
+            assert!(is_readable_board("-----\n#####\n#@$.#\n#####\n-----"));
+            assert!(!is_readable_board("#@$.#"));
+            assert!(!is_readable_board("#####\n-@$.#\n#####"));
+            assert!(!is_readable_board("###\n###\n###\n@--"));
+        }
+    }
 
     /// The default `BoardParser::parse` / `BoardPrinter::print` bodies, exercised through
     /// Sokoban - the tessellation that overrides nothing.

@@ -12,6 +12,9 @@ Notable changes to `sokoban-elements`.
 - The `serde` and `json` cargo features are removed, and what they enabled is always available. Remove them from `features` in your `Cargo.toml`, because `cargo` rejects unknown features.
 - `StaticBoardAnalysis::new()` takes a `&GameBoard` and optional `SokobanPlus`, instead of tiles, size, tessellation and `SokobanPlus`. If you have only tiles, make a board with `GameBoard::parsed_from_tiles()` first.
 - `StaticBoardAnalysis::build_pusher()`, `build_box()` and `build_goal()` are now `Pusher::new()`, `Boxbox::new()` and `Goal::new()`. Arguments and errors are the same.
+- Reading `.sok` and the other text formats follows the rules of SokobanYASC for boards. A board has at least three rows that are at least three tiles wide and have something besides floors, and each row starts with a wall or a box on goal. When there is a pusher, only one of these rows has to be that wide, because floors at the end of a row may be left out. Anything else is read as text, without an error. Before, boards of any size and shape were read.
+- Writing such a board to `.sok` and the other text formats returns the new `IoWriteErrorKind::BoardNotAllowedByFileFormat`, and nothing is written. `.json` and `.slc` still accept it.
+- Reading `.sok` and the other text formats takes a line for moves only if all its letters are moves in the tessellation of the puzzle. If the `Game:` tag is missing or wrong, moves can become notes without an error. Before, reading the file failed.
 
 ### Added
 
@@ -36,11 +39,13 @@ Notable changes to `sokoban-elements`.
 - `GameBoard::printed(false)` prints a floor-only row as `-` instead of a blank line. Before, writing a board with such a row with default settings lost data: `.sok` and the other text formats read it back as two puzzles or without its outer rows, and `.slc` dropped the row.
 - `SavedGame::parsed()` sets the correct `current_move_idx` when moves before the `*` marker are run-length encoded. Before, `3u*r` gave 1 instead of 3.
 - Writing `.sok` keeps the title of the first puzzle when the collection has no title, author or notes.
-- Writing `.sok` keeps titles that look like a board row or moves, like `Bob` or `Dull`, by writing them as `Title: Bob` in notes. `.xsb`, `.txt`, `.hsb` and `.tsb` have no notes, so there the title is written in quotes. Before, such titles were read back as extra puzzles or saved games, or the whole file failed to load.
+- Writing `.sok` keeps titles that look like a board row, moves or a tag, like `Bob`, `Dull` or `Author: Me`, by writing them as `Title: Bob` in notes. `.xsb`, `.txt`, `.hsb` and `.tsb` have no notes, so there the title is written in quotes. Before, such titles were read back as extra puzzles or saved games, or the whole file failed to load.
 - Writing `.sok` puts quotes around lines in notes that look like a board row or moves. Before, they were read back as extra puzzles or saved games, or the whole file failed to load.
 - Writing `.sok` and the other text formats replaces line breaks in titles, authors and other one-line values with spaces. Before, the title was lost.
-- Reading `.sok` and the other text formats accepts titles that look like a board row, like `#1` or `Bob`. Before, they were read as an extra puzzle, or the whole file failed to load.
-- Reading `.sok` and the other text formats keeps lines like `-----` in notes as text. Before, they were read as an extra puzzle.
+- Reading `.sok` and the other text formats accepts titles and notes that look like a board row or moves, like `#1`, `Bob`, `Sue` or `dws001`. Before, they were read as an extra puzzle, or the whole file failed to load. Titles like `Mop` and `#1` can also be directly above the board.
+- Reading `.sok` and the other text formats doesn't use tags as titles, except for `Game: 2` and others with an unknown tessellation name. Before, `Title: Foo` directly below a board became the title of the next puzzle, and its own puzzle had none.
+- Reading `.sok` and the other text formats keeps a saved game when a line that ends with a digit, like `r1`, is directly below it. The line becomes a note. Before, reading the file failed.
+- Reading `.sok` and the other text formats keeps lines like `-----` and `***` in notes as text. Before, they were read as an extra puzzle.
 - `GameBoard::enclose()` no longer makes the playable area larger. On Trioban, Hexoban and Octoban boards that are open on more than one edge, some of the added tiles stayed floor, and the board could stay open. Now all of them are walls.
 - Writing a puzzle that isn't Sokoban to `.slc` returns an error, as documented. Before, the puzzle was left out without an error.
 - `FileFormat::save_to_file()` keeps the existing file when the collection has a puzzle with a tessellation that the file format doesn't allow. Before, it returned an error, but the file was already overwritten. `FileFormat::write()` also writes nothing in that case.

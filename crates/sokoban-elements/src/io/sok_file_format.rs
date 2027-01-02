@@ -264,7 +264,7 @@ mod tests {
         let puzzle = "A title\n\n#####\n#@$.#\n#####\n\n";
 
         for (rest, expected) in [
-            ("save\nRnE\n", IoReadErrorKind::SavedGameSyntaxError { ln: 8 }),
+            ("save\nR[u\n", IoReadErrorKind::SavedGameSyntaxError { ln: 8 }),
             (
                 "Game: Foo\n",
                 IoReadErrorKind::UnknownTessellationName {
@@ -281,7 +281,7 @@ mod tests {
                 IoReadErrorKind::SokobanPlusSyntaxError { ln: 8 },
             ),
             (
-                "B title\n\n99999999999#\n#@#\n",
+                "B title\n\n99999999999#\n#@#\n###\n",
                 IoReadErrorKind::BoardSyntaxError { ln: 9 },
             ),
         ] {
@@ -422,7 +422,7 @@ mod tests {
         Ok(())
     }
 
-    /// Titles and notes that look like boards or moves. See `SokReader::find_text_lines()`.
+    /// Titles and notes that look like boards or moves. See docs of `SokReader`.
     mod test_ambiguous_lines {
         use super::*;
         use crate::{Collection, GameBoard, Puzzle, SavedGame};
@@ -487,13 +487,219 @@ mod tests {
         }
 
         #[test]
-        fn boards_with_one_row_are_still_boards() -> Result<(), IoReadError> {
-            let collection = read("#@$.#\n\n#@$.#\n\n  5#\n")?;
-            assert_eq!(sizes(&collection), [(5, 1), (5, 1), (7, 1)]);
+        fn boards_with_less_than_three_rows_are_text() -> Result<(), IoReadError> {
+            for small in [
+                "#@$.#",
+                "4-#@$.#4-",
+                "#@$.#(2-)",
+                "####\n#@.#",
+                "###|#@#",
+                "*",
+                "@$.",
+            ] {
+                let collection = read(&format!("A\n\n{small}\n\n{BOARD}\n\n{small}\n"))?;
 
-            let collection = read("One\n\n@$.\n\nTwo\n\n.$@\n")?;
-            assert_eq!(titles(&collection), ["One", "Two"]);
-            assert_eq!(sizes(&collection), [(3, 1), (3, 1)]);
+                assert_eq!(sizes(&collection), [(5, 3)], "{small}");
+                assert_eq!(collection.puzzles[0].notes, small);
+            }
+
+            Ok(())
+        }
+
+        /// Also in `SokobanYASC`, where these lines don't belong to the board either.
+        #[test]
+        fn lines_that_cannot_be_rows_end_the_board() -> Result<(), IoReadError> {
+            for title in ["Mop", "#1", "dws001", "@$.", "50"] {
+                let collection = read(&format!("{title}\n{BOARD}\n\n{title}\n{BOARD}\n{title}"))?;
+
+                assert_eq!(titles(&collection), [title, title]);
+                assert_eq!(sizes(&collection), [(5, 3), (5, 3)], "{title}");
+                assert_eq!(collection.puzzles[1].notes, title);
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn banners_in_notes_are_not_a_board() -> Result<(), IoReadError> {
+            for notes in [
+                "-----\nBob\n-----",
+                "***\n*\n***\nfoo",
+                "***",
+                "|",
+                "(",
+                "3(",
+            ] {
+                let collection = read(&format!("First\n\n{BOARD}\n\nAbove\n{notes}\n"))?;
+
+                assert_eq!(sizes(&collection), [(5, 3)], "{notes}");
+                assert_eq!(collection.puzzles[0].notes, format!("Above\n{notes}"));
+                assert!(collection.puzzles[0].saved_games.is_empty(), "{notes}");
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn broken_run_length_encoding_is_an_error_and_not_text() {
+            for board in [
+                "5#|#(@$.#|5#",
+                "#####\n#@$.#)\n#####",
+                "#####\n99999999999#\n#@$.#\n#####",
+            ] {
+                let error = read(&format!("A\n\n{board}\n")).unwrap_err();
+
+                assert_eq!(error.kind(), &IoReadErrorKind::BoardSyntaxError { ln: 3 }, "{board}");
+            }
+        }
+
+        #[test]
+        fn words_with_letters_of_other_tessellations_are_not_moves() -> Result<(), IoReadError> {
+            let collection = read(&format!("Sue\n\n{BOARD}\n\nBy\nSue\nfoo\n\nSue\nR\n"))?;
+            let puzzle = &collection.puzzles[0];
+            assert_eq!(puzzle.notes, "By\nSue\nfoo");
+            assert_eq!(puzzle.saved_games.len(), 1);
+            assert_eq!(puzzle.saved_games[0].title, "Sue");
+            assert_eq!(puzzle.saved_games[0].printed_steps(), "R");
+
+            // In Octoban all of its letters are moves.
+            let collection = read(&format!("{BOARD}\n\nGame: Octoban\n\nSue\n"))?;
+            assert_eq!(collection.puzzles[0].saved_games[0].printed_steps(), "Sue");
+
+            Ok(())
+        }
+
+        #[test]
+        fn moves_cannot_end_with_a_digit() -> Result<(), IoReadError> {
+            // `w` and `s` are not moves in Sokoban, so `dws001` alone would not test the digit.
+            for title in ["ur2", "dws001"] {
+                let collection = read(&format!("{BOARD}\n\n{title}\n\n{BOARD}\n\nll4\nUr\n"))?;
+
+                assert_eq!(titles(&collection), ["", title]);
+                assert!(collection.puzzles[0].saved_games.is_empty(), "{title}");
+                // Some programs may split a count from its move when they wrap lines.
+                assert_eq!(collection.puzzles[1].saved_games[0].printed_steps(), "llUUUUr");
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn lines_that_end_with_a_digit_below_moves_are_notes() -> Result<(), IoReadError> {
+            for (text, moves, notes) in [
+                ("llR\nr1", "llR", "r1"),
+                ("llR\nr1\nu2 \nfoo", "llR", "r1\nu2 \nfoo"),
+                ("ll4\nU\nr1", "llUUUU", "r1"),
+            ] {
+                let collection = read(&format!("{BOARD}\n\nA\n{text}\n"))?;
+                assert_eq!(collection.puzzles[0].saved_games.len(), 1, "{text:?}");
+                let saved_game = &collection.puzzles[0].saved_games[0];
+
+                assert_eq!(saved_game.title, "A");
+                assert_eq!(saved_game.printed_steps(), moves);
+                assert_eq!(saved_game.notes, notes);
+            }
+
+            let collection = read(&format!("{BOARD}\n\nu2\nr1\n"))?;
+            assert!(collection.puzzles[0].saved_games.is_empty());
+            assert_eq!(collection.puzzles[0].notes, "u2\nr1");
+
+            Ok(())
+        }
+
+        #[test]
+        fn tags_are_not_title_lines() -> Result<(), IoReadError> {
+            let collection = read(&format!(
+                "Title: Collection\n\n{BOARD}\nTitle: One\n\n{BOARD}\nTitle: Two\n\nAuthor: Me\n\n\
+                 Level 3: Intro\n\n{BOARD}\n"
+            ))?;
+
+            assert_eq!(collection.title, "Collection");
+            assert_eq!(titles(&collection), ["One", "Two", "Level 3: Intro"]);
+            assert_eq!(collection.puzzles[1].author, "Me");
+
+            Ok(())
+        }
+
+        #[test]
+        fn no_known_tag_is_a_title_line() -> Result<(), IoReadError> {
+            for tag in [
+                "Author: Me",
+                "Title: Foo",
+                "Collection: Foo",
+                "goalorder: 1",
+                "boxorder: 1",
+                "Solver: Me",
+                "Game: Sokoban",
+                "Date Created: today",
+                "Date of Last Change: today",
+            ] {
+                for tag in [tag.to_string(), tag.to_uppercase(), tag.replace(':', " =")] {
+                    let collection = read(&format!("{BOARD}\n\n{tag}\n\n{BOARD}\n"))?;
+
+                    assert_eq!(collection.puzzles[1].title, "", "{tag}");
+                }
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn game_tag_with_unknown_name_can_be_a_title() -> Result<(), Box<dyn std::error::Error>> {
+            let text = format!("Game: 1\n\n{BOARD}\n\nGame: 2\n\n{BOARD}\n\nGame: 3\nR\n");
+            let collection = read(&text)?;
+
+            assert_eq!(titles(&collection), ["Game: 1", "Game: 2"]);
+            assert_eq!(collection.puzzles[1].saved_games[0].title, "Game: 3");
+            assert_eq!(read(&written(&collection, false)?)?.puzzles, collection.puzzles);
+            assert_eq!(titles(&read(&written(&collection, true)?)?), ["Game: 1", "Game: 2"]);
+
+            // Where a title can't be, it is still an error.
+            for (text, ln) in [
+                (format!("Game: chess\nfoo\n\n{BOARD}\n"), 1),
+                (format!("{BOARD}\n\nGame: chess\nfoo\n\n{BOARD}\n"), 5),
+                (format!("{BOARD}\n\nGame: chess\nGame: Hexoban\n"), 5),
+            ] {
+                let name = "chess".to_string();
+                let error = read(&text).unwrap_err();
+                assert_eq!(error.kind(), &IoReadErrorKind::UnknownTessellationName { ln, name });
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn last_game_tag_above_moves_is_used() -> Result<(), IoReadError> {
+            for (header, text, expected) in [
+                ("Game: Trioban\nGame: Octoban\n\nA", "", Tessellation::Octoban),
+                ("A", "Game: Trioban\nGame: Octoban", Tessellation::Octoban),
+                // `***` is not moves, so the tag below it still counts.
+                ("A", "***\nGame: Octoban", Tessellation::Octoban),
+                // Neither is `ur2`.
+                ("A", "ur2\nGame: Octoban", Tessellation::Octoban),
+                // `Sue` is moves only in Octoban.
+                ("A", "Game: Octoban\nSue\nGame: Trioban", Tessellation::Octoban),
+                ("A", "Sue\nGame: Octoban", Tessellation::Octoban),
+            ] {
+                let collection = read(&format!("{header}\n\n{BOARD}\n\n{text}\n"))?;
+
+                assert_eq!(
+                    collection.puzzles[0].board.tessellation(),
+                    expected,
+                    "{header} {text}"
+                );
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn game_tag_below_a_saved_game_is_its_note() -> Result<(), IoReadError> {
+            let collection = read(&format!("{BOARD}\n\nFirst\nR\n\nGame: chess\n"))?;
+            let puzzle = &collection.puzzles[0];
+
+            assert_eq!(puzzle.board.tessellation(), Tessellation::Sokoban);
+            assert_eq!(puzzle.saved_games[0].notes, "Game: chess");
 
             Ok(())
         }
@@ -507,7 +713,9 @@ mod tests {
         }
 
         /// Titles that [`SokReader`] would take for a board or moves without help from the writer.
-        const AMBIGUOUS_TITLES: [&str; 9] = [
+        const AMBIGUOUS_TITLES: [&str; 11] = [
+            "Title: Foo",
+            "Author=Bob",
             "#1",
             "# 12",
             "Bob",
@@ -647,6 +855,138 @@ mod tests {
                 assert_eq!(puzzle.saved_games.len(), 2);
                 assert_eq!(puzzle.saved_games[0].notes, expected);
                 assert_eq!(puzzle.saved_games[0].printed_steps(), "R");
+            }
+
+            Ok(())
+        }
+
+        /// Without visible floors, some rows of these boards are shorter than three tiles.
+        #[test]
+        fn boards_with_short_rows_round_trip() -> Result<(), Box<dyn std::error::Error>> {
+            for (text, tessellation) in [
+                ("-#---\n#@$.#\n--#--", Tessellation::Trioban),
+                ("##--\n#@$#\n-#.#\n----", Tessellation::Trioban),
+                ("#--\n#--\n###", Tessellation::Sokoban),
+                ("#--\n#--\n###", Tessellation::Octoban),
+            ] {
+                let mut original = collection(BOARD, "A")?;
+                original.puzzles[0].saved_games.clear();
+                original.puzzles[1].saved_games.clear();
+                original.puzzles[1].board = GameBoard::parsed(text, tessellation)?;
+                original.puzzles.push(original.puzzles[0].clone());
+
+                let text = written(&original, false)?;
+                assert_eq!(read(&text)?.puzzles, original.puzzles, "{text}");
+                // `SokobanYASC` doesn't count shorter rows.
+                let short_row = |row: &str| row.starts_with([' ', '#']) && row.len() < 3;
+                assert!(!text.lines().any(short_row), "{text}");
+            }
+
+            Ok(())
+        }
+
+        /// Other programs and people leave out floors at the end of a row.
+        #[test]
+        fn closed_trioban_boards_with_short_rows_are_boards() -> Result<(), IoReadError> {
+            for board in [" #\n#@$.#\n  #", "##\n#@$#\n -#.#"] {
+                let collection = read(&format!("A\n\n{board}\n\nGame: Trioban\n"))?;
+
+                assert_eq!(titles(&collection), ["A"], "{board}");
+                assert_eq!(collection.puzzles[0].board.height(), 3, "{board}");
+            }
+
+            Ok(())
+        }
+
+        /// Goes through many titles, boards and notes that are hard to read back. What was written
+        /// has to be read as the same puzzles.
+        #[test]
+        fn hard_titles_boards_and_notes_round_trip() -> Result<(), Box<dyn std::error::Error>> {
+            let titles = [
+                "Plain",
+                "Bob",
+                "Dull",
+                "Sue",
+                "Mop",
+                "#1",
+                "dws001",
+                "-----",
+                "|",
+                "(",
+                "3(",
+                "***",
+                "*",
+                "Level 1: Intro",
+                "a = b",
+                "Author: Bob",
+                "Title: X",
+                "[]",
+                "50",
+            ];
+            let boards = [
+                "#####\n#@$.#\n#####",
+                "-----\n#####\n#@$.#\n#####",
+                "#####\n#@$.#\n#####\n-----",
+                "###\n---\n#@#\n###",
+                "***\n*@*\n***",
+                // Without visible floors, two rows are too short.
+                "#--\n#@-\n###",
+            ];
+            let notes = [
+                "",
+                "plain",
+                "-----\nfoo",
+                "|\nfoo",
+                "(\nfoo",
+                "3(",
+                "***",
+                "Bob",
+                "Sue",
+                "foo\n\nDull",
+                "#1",
+                "dws001",
+                "a\n\nLevel 1: Intro",
+                "Bob\n---\nBob\n---\nBob",
+                "-----\nfoo\n-----",
+            ];
+            // Ambiguous lines in notes are written in quotes, and quotes stay when they are read.
+            let unquoted = |notes: &str| notes.replace('\'', "");
+
+            for title in titles {
+                // All puzzles with this title are in one collection. Reading many small ones takes
+                // too long.
+                let mut original = Collection::new();
+                for (board, notes) in itertools::iproduct!(boards, notes) {
+                    let mut puzzle = collection(board, title)?.puzzles.remove(0);
+                    puzzle.notes = notes.to_string();
+                    puzzle.saved_games.truncate(1);
+                    puzzle.saved_games[0].notes = notes.to_string();
+
+                    // Without saved games, the next title comes directly after notes of the puzzle.
+                    let mut without_saved_games = puzzle.clone();
+                    without_saved_games.saved_games.clear();
+                    original.puzzles.extend([puzzle, without_saved_games]);
+                }
+
+                for print_visible_floor in [true, false] {
+                    let settings = WriterSettings {
+                        print_visible_floor,
+                        ..WriterSettings::default()
+                    };
+                    let mut data: Vec<u8> = Vec::new();
+                    SokWriter::new(false, settings).write_collection(&original, &mut data)?;
+                    let mut reread = read(&String::from_utf8(data)?)
+                        .map_err(|error| format!("{title}: {error}"))?;
+
+                    for (puzzle, expected) in reread.puzzles.iter_mut().zip(&original.puzzles) {
+                        puzzle.notes = unquoted(&puzzle.notes);
+                        for saved_game in &mut puzzle.saved_games {
+                            saved_game.notes = unquoted(&saved_game.notes);
+                        }
+                        assert_eq!(puzzle, expected);
+                    }
+                    assert_eq!(reread.puzzles.len(), original.puzzles.len(), "{title}");
+                }
             }
 
             Ok(())

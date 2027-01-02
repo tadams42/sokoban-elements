@@ -190,6 +190,14 @@ pub enum IoWriteErrorKind {
     /// [`FileFormat::restricted_to_tessellation()`](crate::FileFormat::restricted_to_tessellation()).
     VariantNotAllowedByFileFormat { variant: Tessellation },
 
+    /// Text file formats can't hold this board, because readers would take it for text.
+    ///
+    /// Such a board has less than three rows that are at least three tiles wide and have something
+    /// besides floors, or it has a row that doesn't start with a wall or a box on goal. See
+    /// "Special cases not covered by the specification" in docs of
+    /// [`FileFormat::SokobanYASC`](crate::FileFormat::SokobanYASC).
+    BoardNotAllowedByFileFormat,
+
     /// No [`FileFormat`](crate::FileFormat) uses this file extension.
     InvalidFileExtension { ext: String },
 }
@@ -212,8 +220,9 @@ impl IoWriteError {
     /// Index in [`Collection::puzzles`](crate::Collection::puzzles) of the puzzle that can't be
     /// written.
     ///
-    /// Only [`IoWriteErrorKind::VariantNotAllowedByFileFormat`] is about a single puzzle. For all
-    /// other kinds this is `0`.
+    /// Only [`IoWriteErrorKind::VariantNotAllowedByFileFormat`] and
+    /// [`IoWriteErrorKind::BoardNotAllowedByFileFormat`] are about a single puzzle. For all other
+    /// kinds this is `0`.
     pub fn puzzle_idx(&self) -> usize { self.0.puzzle_idx }
 
     pub(in crate::io) fn new_io_error(source: std::io::Error, puzzle_idx: usize) -> Self {
@@ -229,6 +238,14 @@ impl IoWriteError {
     ) -> Self {
         Self(Box::new(IoWriteErrorPayload {
             kind: IoWriteErrorKind::VariantNotAllowedByFileFormat { variant },
+            puzzle_idx,
+            source: None,
+        }))
+    }
+
+    pub(in crate::io) fn new_board_not_allowed_error(puzzle_idx: usize) -> Self {
+        Self(Box::new(IoWriteErrorPayload {
+            kind: IoWriteErrorKind::BoardNotAllowedByFileFormat,
             puzzle_idx,
             source: None,
         }))
@@ -254,6 +271,15 @@ impl Display for IoWriteError {
                 write!(
                     f,
                     "writing \"{variant:?}\" game variant into this file format is not allowed"
+                )
+            }
+
+            IoWriteErrorKind::BoardNotAllowedByFileFormat => {
+                write!(
+                    f,
+                    "writing board of puzzle {} into this file format is not allowed, because it \
+                    would be read back as text",
+                    self.0.puzzle_idx
                 )
             }
 

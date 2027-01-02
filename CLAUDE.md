@@ -88,7 +88,7 @@ an argument, and ask it which moves are allowed: `shifted_raw()` for resizing,
   error at every `match`. That is also why the enum has no `#[non_exhaustive]`.
 - **A wrong arm compiles.** `Tessellation::Sokoban` that calls `hexoban_board::do_something()` is
   caught only by tests.
-- **`variant_name()` and `SokReader::parse_tessellation_str()` have to agree.** They are in
+- **`variant_name()` and `SokNotesTags::tessellation_named()` have to agree.** They are in
   `writer.rs` and `reader.rs` under `src/io/sok_file_format/`. The writer matches on the variant, so
   a new one is a compile error there. The reader matches on text, so a new tessellation would be
   written under a name that the reader rejects.
@@ -146,11 +146,19 @@ diagrams in docs, are at the top of `src/rle/parser.rs` and `src/saved_game/pars
 from `crates/sokoban-elements/`.
 
 **Nothing in `.sok` marks a board or moves, so both are recognized by their characters.** `Bob`
-looks like a board row and `Dull` looks like moves. In `SokWriter`, titles go through
-`is_ambiguous()`, notes through `write_notes()` and one-line values through `construct_tagged()`.
-Free text written in any other way can be read back as an extra puzzle, or make the whole file
-unreadable. The reader's side is `SokReader::find_text_lines()`. The rules are public, in docs of
-`FileFormat::SokobanYASC`, so keep them up to date.
+looks like a board row and `Dull` looks like moves. Read
+`doc/dev-notes/file-formats.md` before changing any of this. Two things break silently:
+
+- **`SokReader` decides for blocks of lines, never for a single line.** `is_board_line()` and
+  `is_saved_game_line()` only look at characters. `is_board_row()` with `is_board_block()`, and
+  `is_moves_line()` with `is_moves_block()`, decide.
+- **In `SokWriter`, titles go through `WrittenTitle`**, notes through `write_notes()` and one-line
+  values through `construct_tagged()`. Free text written in any other way can be read back as an
+  extra puzzle, or make the whole file unreadable. `FileFormat::check_puzzles()` refuses boards that
+  would be read as text. It has to test what `SokWriter::board_text()` returns, because that is what
+  gets written. Text printed in any other way can have rows of a different width.
+
+The rules are public, in docs of `FileFormat::SokobanYASC`, so keep them up to date.
 
 ## Error type convention
 

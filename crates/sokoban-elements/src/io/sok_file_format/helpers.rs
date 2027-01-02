@@ -15,7 +15,20 @@ pub const VARIANT: &str = "Game";
 pub const DATE_CREATED: &str = "Date Created";
 pub const DATE_OF_LAST_CHANGE: &str = "Date of Last Change";
 pub const RAW_FILE_NOTES: &str = "::";
-pub const TAG_DELIMITERS: &str = "=:";
+pub const TAG_DELIMITERS: [char; 2] = ['=', ':'];
+
+/// Every tag that `SokReader` takes out of notes.
+pub const KNOWN_TAGS: [&str; 9] = [
+    AUTHOR,
+    TITLE,
+    COLLECTION,
+    GOALORDER,
+    BOXORDER,
+    SOLVER,
+    VARIANT,
+    DATE_CREATED,
+    DATE_OF_LAST_CHANGE,
+];
 
 #[derive(Debug, Clone)]
 pub struct NumberedLine {

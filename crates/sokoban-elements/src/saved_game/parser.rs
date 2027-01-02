@@ -227,7 +227,7 @@ impl Parser {
         }
     }
 
-    fn char_to_direction(
+    pub fn char_to_direction(
         tessellation: Tessellation, move_char: char,
     ) -> Result<Direction, SavedGameSyntaxError> {
         match tessellation {

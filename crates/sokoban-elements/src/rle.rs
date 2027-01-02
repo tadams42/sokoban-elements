@@ -53,6 +53,19 @@ impl Rle {
         c.is_ascii_digit() || matches!(c, Self::GROUP_START | Self::GROUP_END | Self::EOL)
     }
 
+    /// Tests if `line` has a count with nothing to repeat: at the end, before
+    /// [`GROUP_END`](Rle::GROUP_END) or before [`EOL`](Rle::EOL).
+    ///
+    /// A count belongs to what comes after it, so the digit in `#1` is not a count.
+    pub fn has_dangling_count(line: &str) -> bool {
+        let line = line.trim_end();
+        let next = line.chars().skip(1).map(Some).chain(std::iter::once(None));
+
+        line.chars().zip(next).any(|(c, next)| {
+            c.is_ascii_digit() && matches!(next, None | Some(Self::GROUP_END | Self::EOL))
+        })
+    }
+
     /// Decodes run-length encoded string.
     ///
     /// # Arguments
@@ -103,3 +116,18 @@ impl Display for RleSyntaxError {
 }
 
 impl Error for RleSyntaxError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_belong_to_what_comes_after_them() {
+        for line in ["", "3#", "3(#-)", "2 #", "#", "12-3#"] {
+            assert!(!Rle::has_dangling_count(line), "{line:?}");
+        }
+        for line in ["#1", "#1  ", "7", "(#3)", "#3|#", "3#12"] {
+            assert!(Rle::has_dangling_count(line), "{line:?}");
+        }
+    }
+}

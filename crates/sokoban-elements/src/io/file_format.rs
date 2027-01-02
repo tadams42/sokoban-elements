@@ -6,6 +6,7 @@ use super::json_file_format::{JsonReader, JsonWriter};
 use super::slc_file_format::{SlcReader, SlcWriter};
 use super::sok_file_format::{SokReader, SokWriter};
 use super::{IoReadError, IoWriteError, ReaderSettings, WriterSettings};
+use crate::game_board::is_readable_board;
 use crate::{Collection, Tessellation};
 
 /// All supported Sokoban file formats.
@@ -67,7 +68,7 @@ pub enum FileFormat {
     /// - [`Collection`] writer reports error if trying to write [`Puzzle`](crate::Puzzle) that is
     ///   not [`Sokoban`](Tessellation::Sokoban), but it silently skips writing unsupported data for
     ///   supported tessellation!
-    /// - titles that look like a board or moves are written in quotes, see
+    /// - titles that look like a board, moves or a tag are written in quotes, see
     ///   [`SokobanYASC`](Self::SokobanYASC)
     ///
     /// </div>
@@ -85,7 +86,7 @@ pub enum FileFormat {
     /// - [`Collection`] writer reports error if trying to write [`Puzzle`](crate::Puzzle) that is
     ///   not [`Sokoban`](Tessellation::Sokoban), but it silently skips writing unsupported data for
     ///   supported tessellation!
-    /// - titles that look like a board or moves are written in quotes, see
+    /// - titles that look like a board, moves or a tag are written in quotes, see
     ///   [`SokobanYASC`](Self::SokobanYASC)
     ///
     /// </div>
@@ -104,7 +105,7 @@ pub enum FileFormat {
     /// - [`Collection`] writer reports error if trying to write [`Puzzle`](crate::Puzzle) that is
     ///   not [`Hexoban`](Tessellation::Hexoban), but it silently skips writing unsupported data for
     ///   supported tessellation!
-    /// - titles that look like a board or moves are written in quotes, see
+    /// - titles that look like a board, moves or a tag are written in quotes, see
     ///   [`SokobanYASC`](Self::SokobanYASC)
     ///
     /// </div>
@@ -123,7 +124,7 @@ pub enum FileFormat {
     /// - [`Collection`] writer reports error if trying to write [`Puzzle`](crate::Puzzle) that is
     ///   not [`Trioban`](Tessellation::Trioban), but it silently skips writing unsupported data for
     ///   supported tessellation.
-    /// - titles that look like a board or moves are written in quotes, see
+    /// - titles that look like a board, moves or a tag are written in quotes, see
     ///   [`SokobanYASC`](Self::SokobanYASC)
     ///
     /// </div>
@@ -254,6 +255,11 @@ pub enum FileFormat {
     /// characters, and some of these characters are letters and digits. Titles and notes can
     /// therefore look like a board (`Bob`, `#1`) or like moves (`Dull`, `Sue`).
     ///
+    /// A blank line always separates title, board, notes and moves, also when it has spaces in it.
+    /// A space is a floor too, but a row with only spaces can't be told apart from a separator. A
+    /// floor-only row has to have at least one visible floor, `-` or `_`. A line with only digits
+    /// is neither a board nor moves, because digits only count what comes after them.
+    ///
     /// When writing:
     ///
     /// - A title that looks like a board or moves is replaced by a default one, ie. `Level 1`. The
@@ -261,10 +267,20 @@ pub enum FileFormat {
     ///   the title from notes.
     /// - A line in notes that looks like a board or moves is written in quotes, ie. `'Sue'`. The
     ///   quotes stay there when the file is read back. Lines like `-----` are not quoted.
+    /// - A title that looks like a tag, ie. `Author: Bob`, is also written into notes.
+    /// - A board that would be read back as text is an error,
+    ///   [`BoardNotAllowedByFileFormat`](crate::IoWriteErrorKind::BoardNotAllowedByFileFormat), and
+    ///   nothing is written. See the rules for reading below. Blank boards are left out.
     /// - Line breaks in titles and other values that take one line are replaced by spaces.
     /// - A board row that has only floors is written with at least one `-`. If it is the first row,
     ///   the title is also written into notes. `SokobanYASC` doesn't treat that row as a part of
     ///   the board and would use it as the title.
+    /// - Floors at the end of a row are not written, unless
+    ///   [`print_visible_floor`](crate::WriterSettings::print_visible_floor) is `true` or the row
+    ///   would have less than three tiles.
+    /// - Saved games without moves are left out.
+    /// - [`Collection::email`] and [`Collection::url`] are not written. Use [`Json`](Self::Json) to
+    ///   keep them.
     /// - [`current_move_idx`](crate::SavedGame::current_move_idx) of a saved game is deliberately
     ///   not written, so after writing and reading back it is `0`. Use [`Json`](Self::Json) to keep
     ///   it.
@@ -274,18 +290,28 @@ pub enum FileFormat {
     /// - The `*` marker in moves of a saved game sets its
     ///   [`current_move_idx`](crate::SavedGame::current_move_idx). Without the marker it is `0`,
     ///   and not the position after the last move as the specification says.
-    /// - `SokobanYASC` ignores boards with less than three rows. This crate reads boards of any
-    ///   size.
-    /// - A single line that looks like a board is a title if there is a blank line before it, and
-    ///   either blank lines and a board or directly moves after it. It is still a board if it
-    ///   starts and ends with a wall, or if it has `|` in it.
+    /// - Consecutive lines are a board if at least three rows in them are at least three tiles wide
+    ///   and have something besides floors. Anything smaller is text. `SokobanYASC` does the same.
+    ///   When there is a pusher, only one of these rows has to be that wide, because floors at the
+    ///   end of a row may be left out.
+    /// - A board row starts with a wall or a box on goal, not counting floors before it. It doesn't
+    ///   end with a digit. Any other line is text and the board ends there, even if there is no
+    ///   blank line between them. `Mop` and `#1` directly above a board are its title.
+    /// - An open board, with a row that starts with something else, is therefore read only in part
+    ///   or as text. There is no error.
     /// - Lines that have only floors, ie. `-----`, are a board only together with other board rows.
-    /// - Titles and notes that look like moves can't be told apart from moves, so they are read as
-    ///   moves. Reading fails if these are not valid moves for the [`Tessellation`] of the puzzle.
+    /// - A line has moves if all letters in it are moves in the [`Tessellation`] of the puzzle.
+    ///   `Sue` is text in Sokoban puzzles. When tessellation of the puzzle is missing or wrong,
+    ///   moves can become notes without an error.
+    /// - Moves don't end with a digit, so `ur2` is text. Directly below other moves, only that line
+    ///   is text.
+    /// - `Dull` is a valid saved game in all tessellations, so it is always read as moves.
+    /// - A line with a known tag, ie. `Title: Foo` or `Author: Name`, is never a title line. Other
+    ///   lines with a colon can be, and so can `Game: 2`, because `2` is not a [`Tessellation`].
     ///
     /// [`Xsb`](Self::Xsb), [`Txt`](Self::Txt), [`Hsb`](Self::Hsb) and [`Tsb`](Self::Tsb) files are
     /// read in the same way. They are written without notes, so there a title that looks like a
-    /// board or moves is written in quotes, ie. `'Bob'`.
+    /// board, moves or a tag is written in quotes, ie. `'Bob'`.
     SokobanYASC,
 
     /// JSON serialized [`Collection`].
@@ -297,8 +323,8 @@ pub enum FileFormat {
     /// stores complete [`Collection`], [`Puzzle`](crate::Puzzle) and
     /// [`SavedGame`](crate::SavedGame) data along with [`Sokoban+`](crate::SokobanPlus), and it
     /// allows mixing [`Tessellation`]s in one file.
-    /// [`SokobanYASC`](Self::SokobanYASC) does the same, except for
-    /// [`current_move_idx`](crate::SavedGame::current_move_idx). See the `# Serde` sections of
+    /// [`SokobanYASC`](Self::SokobanYASC) also allows mixing them, but it doesn't keep everything,
+    /// see "Special cases not covered by the specification" there. See the `# Serde` sections of
     /// those types for the shape of each.
     ///
     /// <div class="warning">
@@ -474,7 +500,7 @@ impl FileFormat {
     /// Assumes `dest` is not buffered.
     ///
     /// Nothing is written if [`Collection`] has a [`Puzzle`](crate::Puzzle) with [`Tessellation`]
-    /// that the file format doesn't allow.
+    /// or a board that the file format doesn't allow.
     ///
     /// # Examples
     ///
@@ -540,7 +566,9 @@ impl FileFormat {
     where
         W: Write,
     {
-        settings.file_format.check_tessellations(collection)?;
+        settings
+            .file_format
+            .check_puzzles(collection, settings.print_visible_floor)?;
 
         let mut dest = BufWriter::new(dest);
 
@@ -561,25 +589,42 @@ impl FileFormat {
     }
 
     /// Writers don't check this on their own, so it has to be done before calling any of them.
-    fn check_tessellations(self, collection: &Collection) -> Result<(), IoWriteError> {
-        let Some(allowed) = self.restricted_to_tessellation() else {
-            return Ok(());
-        };
-
+    fn check_puzzles(
+        self, collection: &Collection, print_visible_floor: bool,
+    ) -> Result<(), IoWriteError> {
         for (puzzle_idx, puzzle) in collection.puzzles.iter().enumerate() {
             let tessellation = puzzle.board.tessellation();
-            if tessellation != allowed {
+            if self
+                .restricted_to_tessellation()
+                .is_some_and(|allowed| tessellation != allowed)
+            {
                 return Err(IoWriteError::new_variant_not_allowed_error(puzzle_idx, tessellation));
+            }
+
+            // Blank boards are left out of text formats, so they can't be misread.
+            if self.recognizes_boards_by_characters()
+                && !puzzle.board.is_blank()
+                && !is_readable_board(&SokWriter::board_text(&puzzle.board, print_visible_floor))
+            {
+                return Err(IoWriteError::new_board_not_allowed_error(puzzle_idx));
             }
         }
 
         Ok(())
     }
 
+    /// Tests if nothing in the file format marks where a board begins and ends.
+    const fn recognizes_boards_by_characters(self) -> bool {
+        match self {
+            Self::SokobanYASC | Self::Xsb | Self::Txt | Self::Hsb | Self::Tsb => true,
+            Self::SokobanSLC | Self::Json => false,
+        }
+    }
+
     /// Writes [`Collection`] to file.
     ///
     /// An existing file is overwritten. It is left as it is if [`Collection`] has a
-    /// [`Puzzle`](crate::Puzzle) with [`Tessellation`] that the file format doesn't allow.
+    /// [`Puzzle`](crate::Puzzle) with [`Tessellation`] or a board that the file format doesn't allow.
     ///
     /// ⚠️ [`WriterSettings::file_format`] is ignored and is instead constructed from
     /// `dest_file_path`.
@@ -587,14 +632,6 @@ impl FileFormat {
         collection: &Collection, dest_file_path: impl AsRef<Path>, settings: Option<WriterSettings>,
     ) -> Result<(), IoWriteError> {
         if let Some(file_format) = FileFormat::from_file_extension(&dest_file_path) {
-            // `write()` checks this too, but creating the file already deletes its old contents.
-            file_format.check_tessellations(collection)?;
-
-            // Deliberately unbuffered: `write()` does its own buffering and flushes it. Wrapping
-            // here too would add a second buffer that only `Drop` ever empties, discarding any
-            // error it hit.
-            let mut dest = File::create(&dest_file_path)?;
-
             let settings = if let Some(s) = settings {
                 WriterSettings { file_format, ..s }
             } else {
@@ -603,6 +640,14 @@ impl FileFormat {
                     ..WriterSettings::default()
                 }
             };
+
+            // `write()` checks this too, but creating the file already deletes its old contents.
+            file_format.check_puzzles(collection, settings.print_visible_floor)?;
+
+            // Deliberately unbuffered: `write()` does its own buffering and flushes it. Wrapping
+            // here too would add a second buffer that only `Drop` ever empties, discarding any
+            // error it hit.
+            let mut dest = File::create(&dest_file_path)?;
 
             FileFormat::write(&mut dest, collection, settings)
         } else {
@@ -706,7 +751,7 @@ mod tests {
     fn tiny_collection() -> Result<Collection, crate::BoardSyntaxError> {
         let mut collection = Collection::new();
         collection.puzzles.push(Puzzle {
-            board:        crate::GameBoard::parsed("#@$.#", Tessellation::Sokoban)?,
+            board:        crate::GameBoard::parsed("#####\n#@$.#\n#####", Tessellation::Sokoban)?,
             title:        "Tiny".to_string(),
             author:       String::new(),
             notes:        String::new(),
@@ -720,7 +765,7 @@ mod tests {
     fn with_trioban_puzzle() -> Result<Collection, crate::BoardSyntaxError> {
         let mut collection = tiny_collection()?;
         let mut puzzle = collection.puzzles[0].clone();
-        puzzle.board = crate::GameBoard::parsed("#@$.#", Tessellation::Trioban)?;
+        puzzle.board = crate::GameBoard::parsed("#####\n#@$.#\n#####", Tessellation::Trioban)?;
         collection.puzzles.push(puzzle);
 
         Ok(collection)
@@ -782,6 +827,79 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn when_a_board_would_be_read_as_text_nothing_is_written()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for (file_format, tessellation) in [
+            (FileFormat::SokobanYASC, Tessellation::Sokoban),
+            (FileFormat::Txt, Tessellation::Sokoban),
+            (FileFormat::Xsb, Tessellation::Sokoban),
+            (FileFormat::Hsb, Tessellation::Hexoban),
+            (FileFormat::Tsb, Tessellation::Trioban),
+            (FileFormat::SokobanSLC, Tessellation::Sokoban),
+            (FileFormat::Json, Tessellation::Sokoban),
+        ] {
+            for board in ["-----", "-#-#-\n#-@-#\n-@-#-\n#-#-#", "-#-#-"] {
+                let mut collection = tiny_collection()?;
+                collection.puzzles[0].board =
+                    crate::GameBoard::parsed("-#-#-\n#-@-#\n-#-#-", tessellation)?;
+                let mut puzzle = collection.puzzles[0].clone();
+                puzzle.board = crate::GameBoard::parsed(board, tessellation)?;
+                collection.puzzles.push(puzzle);
+
+                let mut data: Vec<u8> = Vec::new();
+                let result = FileFormat::write(
+                    &mut data,
+                    &collection,
+                    WriterSettings {
+                        file_format,
+                        ..WriterSettings::default()
+                    },
+                );
+
+                // Blank boards are left out.
+                if board == "-----"
+                    || matches!(file_format, FileFormat::SokobanSLC | FileFormat::Json)
+                {
+                    result?;
+                } else {
+                    let error = result.unwrap_err();
+                    assert_eq!(error.kind(), &IoWriteErrorKind::BoardNotAllowedByFileFormat);
+                    assert_eq!(error.puzzle_idx(), 1);
+                    assert!(data.is_empty(), "{file_format:?}");
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// What is checked has to be what is written, also without visible floors.
+    #[test]
+    fn boards_that_are_allowed_are_never_lost() -> Result<(), Box<dyn std::error::Error>> {
+        for (file_format, tessellation) in [
+            (FileFormat::SokobanYASC, Tessellation::Trioban),
+            (FileFormat::Tsb, Tessellation::Trioban),
+            (FileFormat::SokobanYASC, Tessellation::Sokoban),
+            (FileFormat::Xsb, Tessellation::Sokoban),
+        ] {
+            for board in ["-#---\n#@$.#\n--#--", "#--\n#--\n###"] {
+                let mut collection = tiny_collection()?;
+                collection.puzzles[0].board = crate::GameBoard::parsed(board, tessellation)?;
+                let file = tempfile::Builder::new()
+                    .suffix(&format!(".{}", file_format.file_extension()))
+                    .tempfile()?;
+
+                FileFormat::save_to_file(&collection, file.path(), None)?;
+                let reread = FileFormat::read_from_path(file.path(), None)?;
+
+                assert_eq!(reread.puzzles, collection.puzzles, "{file_format:?} {board}");
+            }
+        }
+
+        Ok(())
+    }
+
     /// Writers write into a buffer, so a broken destination is only found out when that buffer is
     /// emptied. Left to `BufWriter::drop()`, the error is discarded and writing reports success.
     #[test]
@@ -806,7 +924,7 @@ mod tests {
 
     #[test]
     fn it_reads_from_sources_that_cannot_seek() -> Result<(), IoReadError> {
-        let mut source: &[u8] = b"Tiny\n\n#@$.#\n";
+        let mut source: &[u8] = b"Tiny\n\n#####\n#@$.#\n#####\n";
         let collection = FileFormat::read(&mut source, ReaderSettings::default())?;
 
         assert_eq!(collection.puzzles.len(), 1);

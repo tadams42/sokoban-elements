@@ -8,10 +8,11 @@ use super::helpers::{
     AUTHOR, BOXORDER, COLLECTION, DATE_CREATED, DATE_OF_LAST_CHANGE, GOALORDER, RAW_FILE_NOTES,
     SOLVER, TITLE, VARIANT,
 };
-use crate::game_board::{is_board_line, is_floor_line};
+use super::reader::is_tag_line;
+use crate::game_board::{MIN_BOARD_WIDTH, is_board_line, is_floor_line};
 use crate::saved_game::is_saved_game_line;
 use crate::utilities::is_blank;
-use crate::{Collection, Puzzle, Tessellation};
+use crate::{Collection, GameBoard, Puzzle, Tessellation};
 
 const SOKOBAN_VARIANT: &str = "Sokoban";
 const HEXOBAN_VARIANT: &str = "Hexoban";
@@ -19,7 +20,7 @@ const TRIOBAN_VARIANT: &str = "Trioban";
 const OCTOBAN_VARIANT: &str = "Octoban";
 
 // Exhaustive, so a new `Tessellation` variant has to be named here. Add it to
-// `SokReader::parse_tessellation_str()` in the same commit: that one matches on text and will keep
+// `SokNotesTags::tessellation_named()` in the same commit: that one matches on text and will keep
 // compiling without the new name, leaving the writer able to emit what the reader rejects.
 const fn variant_name(tessellation: Tessellation) -> &'static str {
     match tessellation {
@@ -36,6 +37,9 @@ const fn variant_name(tessellation: Tessellation) -> &'static str {
 /// letters are among them: `Bob` looks like a board row, `Dull` and `Sue` look like moves. Written
 /// as they are, such titles and notes would become extra puzzles and saved games, or make the whole
 /// file unreadable.
+///
+/// This is stricter than [`SokReader`](super::SokReader), which needs more than one line to see a
+/// board. Other programs may have weaker rules.
 fn is_ambiguous(line: &str) -> bool { is_board_line(line) || is_saved_game_line(line) }
 
 /// Surrounds `line` with quotes, which are neither board nor move characters. `SokobanYASC` does
@@ -73,7 +77,7 @@ impl WrittenTitle {
                 line: default_title,
                 tag:  None,
             }
-        } else if !is_ambiguous(&title) {
+        } else if !is_ambiguous(&title) && !is_tag_line(&title) {
             Self {
                 line: title,
                 tag:  None,
@@ -128,6 +132,28 @@ impl SokWriter {
             suppress_extra,
             settings,
         }
+    }
+
+    /// Text of `board`, exactly as it is written. Use it also to test if the board can be read
+    /// back.
+    ///
+    /// Without visible floors, floors at the end of a row are left out. `SokobanYASC` doesn't count
+    /// rows with less than three tiles, and too few of the others make the whole board text. Such
+    /// rows get some of their floors back.
+    pub fn board_text(board: &GameBoard, print_visible_floor: bool) -> String {
+        let min_width = board.width().min(MIN_BOARD_WIDTH);
+
+        board
+            .printed(print_visible_floor)
+            .lines()
+            .map(|row| {
+                if is_floor_line(row) {
+                    row.to_string()
+                } else {
+                    format!("{row:-<min_width$}")
+                }
+            })
+            .join("\n")
     }
 
     fn write_saved_game<W>(
@@ -209,8 +235,7 @@ impl SokWriter {
             return Ok(());
         }
 
-        let board = puzzle.board.printed(self.settings.print_visible_floor);
-        let board = board.trim_end();
+        let board = Self::board_text(&puzzle.board, self.settings.print_visible_floor);
 
         let default_title = format!("Level {}", puzzle_idx + 1);
         let mut title = WrittenTitle::new(&puzzle.title, default_title, !self.suppress_extra);
