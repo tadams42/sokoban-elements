@@ -281,7 +281,7 @@ impl StaticBoardAnalysis {
     /// A board with no [`Pusher`] has no play area at all and is vacuously confined, as is the
     /// empty board.
     ///
-    /// See also: [`GameBoard::enclose()`]
+    /// See also: [`GameBoard::enclose()`] and [`GameBoard::normalize()`]
     pub fn is_playable_area_confined(&self) -> bool {
         let Some((top_left, bottom_right)) = self.playable_area().bounds() else {
             return true;

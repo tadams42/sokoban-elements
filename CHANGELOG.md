@@ -15,6 +15,7 @@ Notable changes to `sokoban-elements`.
 - Reading `.sok` and the other text formats follows the rules of SokobanYASC for boards. A board has at least three rows that are at least three tiles wide and have something besides floors, and each row starts with a wall or a box on goal. When there is a pusher, only one of these rows has to be that wide, because floors at the end of a row may be left out. Anything else is read as text, without an error. Before, boards of any size and shape were read.
 - Writing such a board to `.sok` and the other text formats returns the new `IoWriteErrorKind::BoardNotAllowedByFileFormat`, and nothing is written. `.json` and `.slc` still accept it.
 - Reading `.sok` and the other text formats takes a line for moves only if all its letters are moves in the tessellation of the puzzle. If the `Game:` tag is missing or wrong, moves can become notes without an error. Before, reading the file failed.
+- `GameBoard::normalize()` calls `enclose()` first, so its result is always a closed board and can be larger than the original. Before, a playable area that reached the board edge got no walls there, and on Trioban, Hexoban and Octoban boards it could become larger.
 
 ### Added
 

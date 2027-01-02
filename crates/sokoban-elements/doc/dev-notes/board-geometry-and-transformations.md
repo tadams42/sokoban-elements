@@ -32,7 +32,7 @@ batched rather than rounded to a period: Trioban and Octoban preserve geometry d
 shifts by adding one perpendicular padding line, while Hexoban shifts alternate rows by one column.
 `trim()` and `normalize()` crop all four edges in one operation so that compensation is chosen once
 from the original rectangle. `enclose()` goes the other way, growing the edges the play area reaches
-and then walling them, and it is the only operation that makes a board *closed*. Public docs warn
+and then walling them, which makes a board *closed*. `normalize()` calls it first. Public docs warn
 that all board editing invalidates positional IDs, Sokoban+, saved games, and Zobrist hashes.
 
 For a non-empty Trioban or Octoban board:
@@ -387,13 +387,10 @@ through Top or Left would pass everything else and fail only that.
 
 - `trim()` finds the bounding rectangle of cells that are not `TileKind::is_empty_floor()` — walls,
   boxes, goals and pushers all anchor it, so a goal-only or pusher-only edge line survives;
-- `normalize()` uses a different anchor: it replaces non-playable cells and reconstructs significant
-  walls first, then crops the bounding rectangle of everything it retained — the playable area
-  *union* the significant walls. Both halves matter. Anchoring on
-  `StaticBoardAnalysis::significant_walls()` alone was a bug: a playable
-  tile on the board edge has no off-board neighbour that could become a significant wall, so it fell
-  outside that rectangle and was cropped away despite having just been retained. On a board whose
-  playable area does not touch the edge the two rectangles coincide, which is why it went unnoticed;
+- `normalize()` uses a different anchor: it calls `enclose()`, replaces non-playable cells and
+  reconstructs significant walls, then crops the bounding rectangle of everything it retained — the
+  playable area *union* the significant walls. Enclosing first matters. Cropping may add a padding
+  line of floors, and on an open board that line could touch the playable area and make it larger;
 - `Reindexing::new()` picks the offset by the rule from §5, the same one that transforms use;
 - a rectangle with no retained cells becomes the empty board and gets no compensation. `normalize()`
   is the exception: an empty retained set means the board has no pusher, hence no playable area and

@@ -106,12 +106,11 @@ tiles in place.** An edit that changes the size makes a new grid.
 finds an offset that keeps tile shapes and neighbors. Copying tiles to other positions directly
 compiles, and breaks every tessellation except Sokoban.
 
-`GameBoard::normalize()` is a _destructive_ operation. It rewrites board content: turns every
-non-playable tile into floor, reconstructs walls and crops. Two things are easy to break:
+`GameBoard::normalize()` is a _destructive_ operation. It rewrites board content: encloses the board,
+turns every non-playable tile into floor, reconstructs walls and crops. Two things are easy to break:
 
-- It keeps `playable_area ∪ significant_walls`, and crops to the same set. Cropping only to
-  `bounds(significant_walls)` would delete a playable tile on the board edge, because there is no
-  position next to it that could become a significant wall.
+- It calls `enclose()` first. Cropping may add a padding line of floors, and on an open board pushers
+  could walk on it.
 - `playable_area()` is a flood fill that starts from pushers. A board with **no pusher** has no
   playable area and no significant walls, so `normalize()` returns early.
 

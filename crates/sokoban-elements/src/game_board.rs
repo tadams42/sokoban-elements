@@ -188,8 +188,8 @@ use crate::{
 /// [`enclose()`](Self::enclose) walls the play area in, so it is the operation that makes a board
 /// "closed".
 ///
-/// [`normalize()`](Self::normalize) does **not** produce a closed board. A play area that reaches
-/// the board edge is confined by the edge, not by a wall, and no wall is invented for it.
+/// [`normalize()`](Self::normalize) encloses the board first, so its result is closed too. It then
+/// removes everything that is not needed for playing and crops the board.
 ///
 /// # Edits invalidate emergent types and properties
 ///
@@ -978,14 +978,13 @@ impl GameBoard {
     /// All non-playable tiles are replaced by floors and missing walls around play area are
     /// reconstructed.
     ///
+    /// The board is [enclosed](Self::enclose) first, so the result is always closed. A board whose
+    /// play area reaches the board edge grows to make room for the walls, and can end up larger
+    /// than it was.
+    ///
     /// The reconstructed board is cropped once using the same smallest rigid anchor as
     /// [`trim()`](Self::trim). The crop is the bounding box of everything this method keeps: the
-    /// play area plus the reconstructed walls confining it.
-    ///
-    /// This does **not** make a board closed. A play area that reaches the board edge is confined
-    /// there by the edge itself rather than by a wall, and those edge tiles are kept as they are -
-    /// no wall is invented around them. [`enclose()`](Self::enclose) is the operation that makes
-    /// room and walls them, and the two compose: `board.enclose()?; board.normalize()?;`.
+    /// play area plus the walls confining it.
     ///
     /// A board with no [`Pusher`] has no play area to normalize around, and is left untouched.
     ///
@@ -1006,13 +1005,15 @@ impl GameBoard {
     /// - change immovable boxes on goal squares to walls
     /// - fill unnecessary illegal box squares
     pub fn normalize(&mut self) -> Result<(), BoardSyntaxError> {
+        // This has to be first. Cropping may add a padding line of floors, and only walls keep
+        // pushers from walking on it.
+        self.enclose()?;
+
         let analysis = StaticBoardAnalysis::new(self, None)?;
         let significant_walls = analysis.significant_walls();
 
         // Everything this method keeps: the play area itself plus the walls confining it. The crop
-        // below has to be anchored on this same set - anchoring it on the significant walls alone
-        // discards playable tiles that reach the board edge, which have no off-board neighbor that
-        // could become a significant wall.
+        // below is anchored on this same set.
         let mut retained = significant_walls.clone();
         for pos in analysis.playable_area() {
             retained.add_point(pos);
@@ -1834,14 +1835,17 @@ mod tests {
         }
 
         #[test]
-        fn normalize_keeps_playable_tiles_on_the_board_edge() -> Result<(), BoardSyntaxError> {
-            // A play area reaching the board edge is confined by the edge itself, so those tiles
-            // have no off-board neighbor that could become a significant wall. They
-            // must survive anyway.
-            for source in ["-@-", "@#", "#@", "@--#", "#--@"] {
+        fn normalize_encloses_open_boards() -> Result<(), BoardSyntaxError> {
+            for (source, expected) in [
+                ("-@-", ["#####", "#-@-#", "#####"]),
+                ("@#", ["###", "#@#", "###"]),
+                ("#@", ["###", "#@#", "###"]),
+                ("@--#", ["#####", "#@--#", "#####"]),
+                ("#--@", ["#####", "#--@#", "#####"]),
+            ] {
                 let mut board = GameBoard::parsed(source, Tessellation::Sokoban)?;
                 board.normalize()?;
-                assert_eq!(board.printed(true), source, "{source}");
+                assert_eq!(board.printed(true), expected.join("\n"), "{source}");
             }
 
             Ok(())
@@ -1877,7 +1881,7 @@ mod tests {
                 let mut board = GameBoard::parsed("-@-$-.-", tessellation)?;
                 let before: Vec<_> = board
                     .iter()
-                    .filter(|(_, tile)| !tile.is_empty_floor())
+                    .filter(|(_, tile)| !tile.is_empty_floor() && *tile != TileKind::Wall)
                     .map(|((x, y), tile)| (tile, tessellation.tile_shape_from_pos(x, y)))
                     .collect();
 
@@ -1885,7 +1889,7 @@ mod tests {
 
                 let after: Vec<_> = board
                     .iter()
-                    .filter(|(_, tile)| !tile.is_empty_floor())
+                    .filter(|(_, tile)| !tile.is_empty_floor() && *tile != TileKind::Wall)
                     .map(|((x, y), tile)| (tile, tessellation.tile_shape_from_pos(x, y)))
                     .collect();
                 assert_eq!(after, before, "{tessellation:?}");
@@ -2118,20 +2122,112 @@ mod tests {
         }
 
         #[test]
-        fn enclose_then_normalize_yields_a_closed_normalized_board() -> Result<(), BoardSyntaxError>
+        fn normalize_gives_the_same_board_with_or_without_enclose() -> Result<(), BoardSyntaxError>
         {
-            let mut board = GameBoard::parsed("-@-$-.-", Tessellation::Sokoban)?;
+            for tessellation in Tessellation::ALL {
+                let mut board = GameBoard::new(3, 3, tessellation);
+                board[(1, 1)] = TileKind::Pusher;
+                board[(2, 1)] = TileKind::Box;
 
-            board.enclose()?;
-            board.normalize()?;
+                let mut enclosed_first = board.clone();
+                enclosed_first.enclose()?;
+                enclosed_first.normalize()?;
+                board.normalize()?;
 
-            assert!(analysis_of(&board)?.is_playable_area_confined());
-            assert_eq!(
-                board.printed(true),
-                indoc! {"#########
-                                                 #-@-$-.-#
-                                                 #########"}
-            );
+                assert_eq!(board, enclosed_first, "{tessellation:?}");
+            }
+
+            Ok(())
+        }
+    }
+
+    /// Examples picked by hand have missed bugs that depend on the shape of a board.
+    mod test_every_small_board {
+        use super::*;
+
+        fn playable_area_of(board: &GameBoard) -> Result<(usize, bool), BoardSyntaxError> {
+            let analysis = StaticBoardAnalysis::new(board, None)?;
+            Ok((
+                analysis.playable_area().iter().count(),
+                analysis.is_playable_area_confined(),
+            ))
+        }
+
+        /// Every board up to 3x3 that has one pusher, and walls or floors everywhere else.
+        fn every_small_board() -> Result<Vec<GameBoard>, BoardSyntaxError> {
+            let mut retv = Vec::new();
+
+            for tessellation in Tessellation::ALL {
+                for width in 1..=3_usize {
+                    for height in 1..=3_usize {
+                        let size = width * height;
+                        for pusher in 0..size {
+                            // Each bit is one tile. Skipping layouts that have a wall in place of
+                            // the pusher leaves each board only once.
+                            for walls in (0..1_usize << size).filter(|w| w >> pusher & 1 == 0) {
+                                let tiles: Vec<_> = (0..size)
+                                    .map(|idx| {
+                                        if idx == pusher {
+                                            TileKind::Pusher
+                                        } else if walls >> idx & 1 == 1 {
+                                            TileKind::Wall
+                                        } else {
+                                            TileKind::Floor
+                                        }
+                                    })
+                                    .collect();
+                                retv.push(GameBoard::parsed_from_tiles(
+                                    &tiles,
+                                    width,
+                                    height,
+                                    tessellation,
+                                )?);
+                            }
+                        }
+                    }
+                }
+            }
+
+            assert_eq!(retv.len(), 11012);
+            Ok(retv)
+        }
+
+        #[test]
+        fn printed_board_is_parsed_back() -> Result<(), BoardSyntaxError> {
+            for source in every_small_board()? {
+                let printed = source.printed(true);
+                let context = format!("{:?}\n{printed}", source.tessellation());
+
+                let parsed = GameBoard::parsed(&printed, source.tessellation());
+                assert_eq!(parsed.as_ref().ok(), Some(&source), "{context}\ngot: {parsed:?}");
+            }
+
+            Ok(())
+        }
+
+        #[test]
+        fn enclose_and_normalize_close_the_board_and_keep_the_size_of_the_playable_area()
+        -> Result<(), BoardSyntaxError> {
+            for source in every_small_board()? {
+                let context = format!("{:?}\n{}", source.tessellation(), source.printed(true));
+                let (playable_count, _) = playable_area_of(&source)?;
+
+                let mut enclosed = source.clone();
+                enclosed.enclose()?;
+                assert_eq!(
+                    playable_area_of(&enclosed)?,
+                    (playable_count, true),
+                    "enclose() {context}"
+                );
+
+                let mut normalized = source.clone();
+                normalized.normalize()?;
+                assert_eq!(
+                    playable_area_of(&normalized)?,
+                    (playable_count, true),
+                    "normalize() {context}"
+                );
+            }
 
             Ok(())
         }
