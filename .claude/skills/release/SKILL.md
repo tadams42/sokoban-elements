@@ -130,4 +130,4 @@ Don't wait for docs.rs. Its build queue can take days, and step 3 already built 
 Give the old and new version, the release commit, links to the GitHub release and the crates.io
 page, and any changelog entries you added in step 2.
 
-`sokoban-skins` depends on this crate. Don't update it unless asked.
+Other local projects may depend on this crate. Don't update them unless asked.
