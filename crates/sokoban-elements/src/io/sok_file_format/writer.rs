@@ -50,6 +50,54 @@ fn single_line(text: &str) -> String {
         .join(" ")
 }
 
+/// Where the title of a puzzle or a saved game is written.
+///
+/// Readers prefer a `Title:` tag over the title line. When the title line can't have the real
+/// title, the tag keeps it.
+struct WrittenTitle {
+    /// Text of the title line, always present.
+    line: String,
+
+    /// Value of the `Title:` tag in notes, if it is needed.
+    tag: Option<String>,
+}
+
+impl WrittenTitle {
+    /// `default_title` is used when `title` is empty, and as the title line when `title` can't be
+    /// there. `has_notes` tells if the file format has notes, where the tag can be written.
+    fn new(title: &str, default_title: String, has_notes: bool) -> Self {
+        let title = single_line(title);
+
+        if title.is_empty() {
+            Self {
+                line: default_title,
+                tag:  None,
+            }
+        } else if !is_ambiguous(&title) {
+            Self {
+                line: title,
+                tag:  None,
+            }
+        } else if has_notes {
+            Self {
+                line: default_title,
+                tag:  Some(title),
+            }
+        } else {
+            Self {
+                line: quoted(&title),
+                tag:  None,
+            }
+        }
+    }
+
+    /// Adds the tag even if the title line has the real title.
+    fn always_tagged(mut self) -> Self {
+        self.tag.get_or_insert_with(|| self.line.clone());
+        self
+    }
+}
+
 pub struct SokWriter {
     suppress_extra: bool,
     settings:       WriterSettings,
@@ -94,22 +142,16 @@ impl SokWriter {
             return Ok(());
         }
 
-        let title = single_line(&saved_game.title);
-        let is_title_ambiguous = is_ambiguous(&title);
-
-        if title.is_empty() || is_title_ambiguous {
-            // The title needs only these two counts, both of which are facts about the step
-            // sequence - so no board is involved and nothing has to be replayed.
-            let pushes_count = saved_game.pushes_count();
-            writeln!(
-                dest,
-                "Save game {}/{}",
-                saved_game.moves_count() + pushes_count,
-                pushes_count
-            )?;
-        } else {
-            writeln!(dest, "{title}")?;
-        }
+        // The default title needs only these two counts, both of which are facts about the step
+        // sequence - so no board is involved and nothing has to be replayed.
+        let pushes_count = saved_game.pushes_count();
+        let default_title = format!(
+            "Save game {}/{}",
+            saved_game.moves_count() + pushes_count,
+            pushes_count
+        );
+        let title = WrittenTitle::new(&saved_game.title, default_title, true);
+        writeln!(dest, "{}", title.line)?;
 
         // TODO: `current_move_idx` is not written, on purpose. The format has the `*` marker for it
         // and `SokReader` reads it, so revisit this decision if clients need the index in `.sok`.
@@ -132,8 +174,10 @@ impl SokWriter {
 
         let mut written = false;
 
-        // Readers prefer this one over the title line, so the real title is not lost.
-        if is_title_ambiguous && let Some(s) = Self::construct_tagged(TITLE, &title) {
+        if let Some(s) = title
+            .tag
+            .and_then(|title| Self::construct_tagged(TITLE, &title))
+        {
             writeln!(dest, "{s}")?;
             written = true;
         }
@@ -165,38 +209,28 @@ impl SokWriter {
             return Ok(());
         }
 
-        let default_title = format!("Level {}", puzzle_idx + 1);
-        let mut title = single_line(&puzzle.title);
-        if title.is_empty() {
-            title.clone_from(&default_title);
-        }
-        let is_title_ambiguous = is_ambiguous(&title);
-
-        if !is_title_ambiguous {
-            writeln!(dest, "{title}")?;
-        } else if self.suppress_extra {
-            // There are no notes to put the real title in.
-            writeln!(dest, "{}", quoted(&title))?;
-        } else {
-            writeln!(dest, "{default_title}")?;
-        }
-        writeln!(dest)?;
-
         let board = puzzle.board.printed(self.settings.print_visible_floor);
         let board = board.trim_end();
+
+        let default_title = format!("Level {}", puzzle_idx + 1);
+        let mut title = WrittenTitle::new(&puzzle.title, default_title, !self.suppress_extra);
+        // `SokobanYASC` doesn't see a leading floor-only row as a part of the board and takes it
+        // for the title line.
+        if board.lines().next().is_some_and(is_floor_line) {
+            title = title.always_tagged();
+        }
+
+        writeln!(dest, "{}", title.line)?;
+        writeln!(dest)?;
         writeln!(dest, "{board}")?;
         writeln!(dest)?;
 
         if !self.suppress_extra {
             let mut written = false;
 
-            // Readers prefer this one over the title line. That keeps the real title when the title
-            // line can't have it. It also helps `SokobanYASC` when the board starts with a
-            // floor-only row: `SokobanYASC` doesn't see that row as a part of the board and takes
-            // it for the title line.
-            let is_first_row_floor = board.lines().next().is_some_and(is_floor_line);
-            if (is_title_ambiguous || is_first_row_floor)
-                && let Some(s) = Self::construct_tagged(TITLE, &title)
+            if let Some(s) = title
+                .tag
+                .and_then(|title| Self::construct_tagged(TITLE, &title))
             {
                 writeln!(dest, "{s}")?;
                 written = true;
